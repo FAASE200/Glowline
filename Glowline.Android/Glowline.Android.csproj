@@ -36,8 +36,8 @@
 		<ApplicationId>com.faase200.glowline</ApplicationId>
 
 		<!-- Versions -->
-		<ApplicationDisplayVersion>0.9.41</ApplicationDisplayVersion>
-		<ApplicationVersion>9041</ApplicationVersion>
+		<ApplicationDisplayVersion>0.9.45</ApplicationDisplayVersion>
+		<ApplicationVersion>9045</ApplicationVersion>
 
 		<!-- To develop, package, and publish an app to the Microsoft Store, see: https://aka.ms/MauiTemplateUnpackaged -->
 		<WindowsPackageType>None</WindowsPackageType>
@@ -48,6 +48,24 @@
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
 		<TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
 	</PropertyGroup>
+
+	<!-- Release signing. Without a key, Release builds fall back to the Android
+	     debug key, which is different on every computer, so users could not
+	     update the app over an earlier install. Build with:
+	       $env:GLOWLINE_KEY_PASSWORD = '<password>'
+	       dotnet publish -c Release -f net10.0-android -p:GlowlineKeystore=<path to .keystore>
+	     The key lives outside the repository (see docs/android-signing.md). -->
+	<PropertyGroup Condition="'$(Configuration)' == 'Release' And '$(GlowlineKeystore)' != ''">
+		<AndroidKeyStore>true</AndroidKeyStore>
+		<AndroidSigningKeyStore>$(GlowlineKeystore)</AndroidSigningKeyStore>
+		<AndroidSigningKeyAlias>glowline</AndroidSigningKeyAlias>
+		<AndroidSigningKeyPass>env:GLOWLINE_KEY_PASSWORD</AndroidSigningKeyPass>
+		<AndroidSigningStorePass>env:GLOWLINE_KEY_PASSWORD</AndroidSigningStorePass>
+	</PropertyGroup>
+
+	<Target Name="WarnDebugKeyInRelease" BeforeTargets="Build" Condition="'$(Configuration)' == 'Release' And '$(GlowlineKeystore)' == ''">
+		<Warning Text="Release build without -p:GlowlineKeystore: the APK will be signed with the Android debug key and can't be updated over a properly signed one. See docs/android-signing.md." />
+	</Target>
 
 	<ItemGroup>
 		<!-- App Icon -->

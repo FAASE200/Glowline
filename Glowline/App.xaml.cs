@@ -892,16 +892,22 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        try { Updates?.ApplyPendingOnExit(restart: false); } catch { }
-        try { Hotkeys?.Dispose(); } catch { }
-        try { NowPlaying?.Dispose(); } catch { }
-        SoundSense?.Dispose();
-        Media?.Dispose();
-        if (Designs is not null)
-            Settings.Settings.ActiveDesign = _restoreDesignOnExit ? _originalDesign : Designs.CloneActive();
-        Settings?.Save();
-        _showEvent?.Dispose();
-        _mutex?.Dispose();
+        // Each step is independent: one failing must not skip saving the settings
+        // or releasing the single-instance mutex.
+        try { Updates?.ApplyPendingOnExit(restart: false); } catch (Exception ex) { Log.Write("exit updates: " + ex.Message); }
+        try { Hotkeys?.Dispose(); } catch (Exception ex) { Log.Write("exit hotkeys: " + ex.Message); }
+        try { NowPlaying?.Dispose(); } catch (Exception ex) { Log.Write("exit nowplaying: " + ex.Message); }
+        try { SoundSense?.Dispose(); } catch (Exception ex) { Log.Write("exit soundsense: " + ex.Message); }
+        try { Media?.Dispose(); } catch (Exception ex) { Log.Write("exit media: " + ex.Message); }
+        try
+        {
+            if (Designs is not null)
+                Settings.Settings.ActiveDesign = _restoreDesignOnExit ? _originalDesign : Designs.CloneActive();
+        }
+        catch (Exception ex) { Log.Write("exit design: " + ex.Message); }
+        try { Settings?.Save(); } catch (Exception ex) { Log.Write("exit settings: " + ex.Message); }
+        try { _showEvent?.Dispose(); } catch { }
+        try { _mutex?.Dispose(); } catch { }
         base.OnExit(e);
     }
 }

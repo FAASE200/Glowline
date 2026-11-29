@@ -21,8 +21,15 @@ public sealed class OverlayServer : IDisposable
     TcpListener? _listener;
     CancellationTokenSource? _cts;
     int _port;
-    volatile string _stateJson = "{}";
+    const int MaxConnections = 16;
+
+    // The JSON is built only when OBS asks for it, so a closed overlay costs nothing.
+    readonly object _stateLock = new();
+    NowPlayingHub.Snapshot? _snapshot;
+    string _stateJson = "{}";
+    NowPlayingHub.Snapshot? _jsonFor;
     volatile byte[]? _cover;
+    int _active;
 
     public bool IsRunning => _listener is not null;
 
@@ -42,8 +49,21 @@ public sealed class OverlayServer : IDisposable
 
     public void Update(NowPlayingHub.Snapshot snapshot, byte[]? cover)
     {
-        _stateJson = NowPlayingHub.ToJson(snapshot);
+        lock (_stateLock) _snapshot = snapshot;
         _cover = cover;
+    }
+
+    string StateJson()
+    {
+        lock (_stateLock)
+        {
+            if (!ReferenceEquals(_jsonFor, _snapshot))
+            {
+                _stateJson = NowPlayingHub.ToJson(_snapshot);
+                _jsonFor = _snapshot;
+            }
+            return _stateJson;
+        }
     }
 
     void Start(int port)
@@ -88,8 +108,22 @@ public sealed class OverlayServer : IDisposable
             {
                 return;
             }
-            _ = HandleAsync(client, ct);
+            // A browser source needs one connection at a time; more than a few
+            // means something is hammering the port, so drop the extras.
+            if (Interlocked.Increment(ref _active) > MaxConnections)
+            {
+                Interlocked.Decrement(ref _active);
+                client.Dispose();
+                continue;
+            }
+            _ = HandleCountedAsync(client, ct);
         }
+    }
+
+    async Task HandleCountedAsync(TcpClient client, CancellationToken ct)
+    {
+        try { await HandleAsync(client, ct).ConfigureAwait(false); }
+        finally { Interlocked.Decrement(ref _active); }
     }
 
     async Task HandleAsync(TcpClient client, CancellationToken ct)
@@ -121,7 +155,7 @@ public sealed class OverlayServer : IDisposable
                         await WriteAsync(stream, 200, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(OverlayPage.Html), timeout.Token);
                         break;
                     case "/state":
-                        await WriteAsync(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(_stateJson), timeout.Token);
+                        await WriteAsync(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(StateJson()), timeout.Token);
                         break;
                     case "/cover":
                         var cover = _cover;

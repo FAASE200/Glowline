@@ -8,7 +8,10 @@
            InstallerVersion="500"
            Language="1033">
     <MajorUpgrade DowngradeErrorMessage="A newer version of Glowline is already installed." />
-    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <!-- The cabinet stays outside the MSI. The per-user and all-users MSIs
+         produce the same cabinet, so the bundle stores the app only once
+         (the installer used to carry two full copies). -->
+    <MediaTemplate EmbedCab="no" CabinetTemplate="glowline{0}.cab" CompressionLevel="high" />
 
     <Icon Id="AppIcon" SourceFile="$(var.ProjectDir)\app.ico" />
     <Property Id="ARPPRODUCTICON" Value="AppIcon" />

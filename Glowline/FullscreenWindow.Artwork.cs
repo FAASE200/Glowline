@@ -78,12 +78,12 @@ public partial class FullscreenWindow
             var bytes = art.Bytes;
             if (bytes is null)
             {
-                if (!_artClearedForTrack && DateTime.Now - _artWaitSince > TimeSpan.FromSeconds(6))
+                if (!_artClearedForTrack && MonotonicClock.Now - _artWaitSince > TimeSpan.FromSeconds(6))
                 {
                     _artClearedForTrack = true;
                     FadeArtToPlaceholder();
                 }
-                _artNextAt = DateTime.Now.AddSeconds(1);
+                _artNextAt = MonotonicClock.Now.AddSeconds(1);
                 return;
             }
 
@@ -101,7 +101,7 @@ public partial class FullscreenWindow
             if (key != _artKey || !_isOpen) return;
             if (bmp is null)
             {
-                _artNextAt = DateTime.Now.AddSeconds(1);
+                _artNextAt = MonotonicClock.Now.AddSeconds(1);
                 return;
             }
 
@@ -118,7 +118,7 @@ public partial class FullscreenWindow
             else
             {
                 _artLoaded = true;
-                _artNextAt = DateTime.Now.AddSeconds(2.5);
+                _artNextAt = MonotonicClock.Now.AddSeconds(2.5);
             }
         }
         finally
@@ -284,9 +284,9 @@ public partial class FullscreenWindow
     {
         if (!_animatedReady) return;
         var active = ActiveAnimated;
-        if (AnimLog && (DateTime.Now - _animLogAt).TotalSeconds > 3)
+        if (AnimLog && (MonotonicClock.Now - _animLogAt).TotalSeconds > 3)
         {
-            _animLogAt = DateTime.Now;
+            _animLogAt = MonotonicClock.Now;
             Log.Write($"animated UI: pos={active.Position.TotalSeconds:F2} " +
                       $"playing={_animatedPlaying} opacity={active.Opacity:F2} " +
                       $"bright={_fusionLight} size={active.ActualWidth:F0}x{active.ActualHeight:F0}");

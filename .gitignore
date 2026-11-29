@@ -21,6 +21,7 @@ animframe.png
 
 # Generated installers
 *.msi
+*.cab
 *.exe
 *.wixpdb
 *.wixobj
