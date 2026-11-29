@@ -831,8 +831,8 @@ public partial class MainWindow : Window
                               (_artSource != "Player" || _artHighRes);
                 _artKey = track.Key;
                 _artLoaded = keepArt;
-                _artNextAt = DateTime.Now;
-                _artWaitSince = DateTime.Now;
+                _artNextAt = MonotonicClock.Now;
+                _artWaitSince = MonotonicClock.Now;
                 _artClearedForTrack = true;
                 if (!keepArt)
                 {
@@ -846,7 +846,7 @@ public partial class MainWindow : Window
                 _ = RefreshAnimatedStatusAsync(track);
             }
 
-            if (!_artBusy && DateTime.Now >= _artNextAt)
+            if (!_artBusy && MonotonicClock.Now >= _artNextAt)
                 _ = LoadArtAsync(track);
         }
 
@@ -902,12 +902,12 @@ public partial class MainWindow : Window
             var bytes = art.Bytes;
             if (bytes is null)
             {
-                if (!_artClearedForTrack && DateTime.Now - _artWaitSince > TimeSpan.FromSeconds(6))
+                if (!_artClearedForTrack && MonotonicClock.Now - _artWaitSince > TimeSpan.FromSeconds(6))
                 {
                     _artClearedForTrack = true;
                     FadeOutArt();
                 }
-                _artNextAt = DateTime.Now.AddSeconds(1);
+                _artNextAt = MonotonicClock.Now.AddSeconds(1);
                 return;
             }
 
@@ -925,7 +925,7 @@ public partial class MainWindow : Window
             if (key != _artKey) return;
             if (bmp is null)
             {
-                _artNextAt = DateTime.Now.AddSeconds(1);
+                _artNextAt = MonotonicClock.Now.AddSeconds(1);
                 return;
             }
 
@@ -959,7 +959,7 @@ public partial class MainWindow : Window
             else
             {
                 _artLoaded = true;
-                _artNextAt = DateTime.Now.AddSeconds(2.5);
+                _artNextAt = MonotonicClock.Now.AddSeconds(2.5);
             }
         }
         finally
@@ -1085,8 +1085,8 @@ public partial class MainWindow : Window
                   $"dur={dur,6} | {snap.Track?.DisplayName ?? "-"}");
         if (_diag.Count > 300) _diag.RemoveRange(0, _diag.Count - 300);
 
-        if ((DateTime.Now - _diagUiAt).TotalMilliseconds < 2000) return;
-        _diagUiAt = DateTime.Now;
+        if ((MonotonicClock.Now - _diagUiAt).TotalMilliseconds < 2000) return;
+        _diagUiAt = MonotonicClock.Now;
         DiagBox.Text = string.Join(Environment.NewLine, _diag);
         DiagBox.ScrollToEnd();
     }

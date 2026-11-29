@@ -93,8 +93,11 @@ public sealed class DiscordPresence : IDisposable
             object? activity = null;
             if (s.Title.Length > 0 && s.Playing)
             {
-                var now = DateTimeOffset.UtcNow;
-                var start = now - TimeSpan.FromSeconds(Math.Max(0, s.Position));
+                // Measure from when the position was read, not from when it is sent:
+                // sends can wait several seconds for Discord's rate limit, and using
+                // the send time would make the progress bar run behind by that wait.
+                var captured = s.CapturedAt == default ? DateTimeOffset.UtcNow : s.CapturedAt;
+                var start = captured - TimeSpan.FromSeconds(Math.Max(0, s.Position));
                 long? end = s.Duration is > 0 ? (start + TimeSpan.FromSeconds(s.Duration.Value)).ToUnixTimeMilliseconds() : null;
                 // "Apple Music · Glowline": the header of the card is always the
                 // Discord application's name, so the player goes in the line below.

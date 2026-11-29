@@ -28,7 +28,8 @@ public sealed class NowPlayingHub : IDisposable
         long CoverVersion,
         string CoverUrl = "",
         string Player = "",
-        string Translation = "");
+        string Translation = "",
+        DateTimeOffset CapturedAt = default);
 
     readonly DispatcherTimer _timer;
     readonly OverlayServer _overlay = new();
@@ -107,7 +108,7 @@ public sealed class NowPlayingHub : IDisposable
 
         Publish(new Snapshot(track.Key, track.Title, track.Artist, track.Album, lyrics.IsPlaying,
             position, track.DurationSeconds, line, romanized, next, hasLyrics, _coverVersion, _coverUrl,
-            PlayerNames.Friendly(track.SourceAppId), translation));
+            PlayerNames.Friendly(track.SourceAppId), translation, DateTimeOffset.UtcNow));
     }
 
     void Publish(Snapshot snapshot)

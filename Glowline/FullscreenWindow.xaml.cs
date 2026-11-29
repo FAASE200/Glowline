@@ -815,8 +815,8 @@ public partial class FullscreenWindow : Window
                           (_artSource != "Player" || _artHighRes);
             _artKey = track.Key;
             _artLoaded = keepArt;
-            _artNextAt = DateTime.Now;
-            _artWaitSince = DateTime.Now;
+            _artNextAt = MonotonicClock.Now;
+            _artWaitSince = MonotonicClock.Now;
             _artClearedForTrack = true;
             if (!keepArt)
             {
@@ -830,7 +830,7 @@ public partial class FullscreenWindow : Window
             _ = RefreshAnimatedAsync(track);
         }
 
-        if (!_artBusy && DateTime.Now >= _artNextAt)
+        if (!_artBusy && MonotonicClock.Now >= _artNextAt)
             _ = RefreshArtAsync(track);
     }
 
@@ -851,7 +851,7 @@ public partial class FullscreenWindow : Window
         _frameHooked = run;
         if (run)
         {
-            _lastFrame = DateTime.Now;
+            _lastFrame = MonotonicClock.Now;
             CompositionTarget.Rendering += OnFrame;
         }
         else
@@ -864,7 +864,7 @@ public partial class FullscreenWindow : Window
     {
         if (!_isOpen || !IsVisible || WindowState == WindowState.Minimized) return;
 
-        var now = DateTime.Now;
+        var now = MonotonicClock.Now;
         if (RenderOptions.ProcessRenderMode == RenderMode.SoftwareOnly &&
             (now - _lastFrame).TotalMilliseconds < 33)
             return;
@@ -1034,9 +1034,9 @@ public partial class FullscreenWindow : Window
             if (LightDurText.Text != durationText) LightDurText.Text = durationText;
         }
 
-        if ((DateTime.Now - _lastClockUi).TotalMilliseconds > 250)
+        if ((MonotonicClock.Now - _lastClockUi).TotalMilliseconds > 250)
         {
-            _lastClockUi = DateTime.Now;
+            _lastClockUi = MonotonicClock.Now;
             var text = FormatClock(pos);
             PosText.Text = text;
             LightPosText.Text = text;
