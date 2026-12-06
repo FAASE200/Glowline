@@ -437,5 +437,20 @@
   "VisualizerVideoFailed": "この動画は再生できません。MP4（H.264）ファイルをお試しください。",
   "VisualizerCreditsAnim": "アニメーション",
   "VisualizerAnimLetters": "1文字ずつ",
-  "VisualizerAnimLoop": "ループ"
+  "VisualizerAnimLoop": "ループ",
+  "VisualizerLyricsFont": "フォント",
+  "VisualizerFontDesign": "デザイン",
+  "VisualizerVerseTransition": "行の切り替え",
+  "VisualizerVerseRise": "浮上",
+  "VisualizerVerseScale": "拡大",
+  "VisualizerVerseBlur": "ぼかし",
+  "VisualizerVerseNone": "なし",
+  "VisualizerLibrary": "ライブラリ",
+  "VisualizerLibrarySave": "保存",
+  "VisualizerLibraryNameTip": "このビジュアライザーの名前",
+  "VisualizerLibraryHint": "今の背景、クレジット、歌詞を保存します。クリックすると使えます。",
+  "VisualizerLibraryEmpty": "保存したビジュアライザーはまだありません。",
+  "VisualizerLibraryApply": "このビジュアライザーを使う",
+  "VisualizerLibraryDelete": "削除",
+  "VisualizerLibraryDeleteConfirm": "「{0}」をライブラリから削除しますか？"
 }

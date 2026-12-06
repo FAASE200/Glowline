@@ -147,6 +147,8 @@ public sealed class DesignService
         v.LyricsY = Clamp(v.LyricsY, 0, 1, 0.55);
         v.LyricsWidthPercent = Clamp(v.LyricsWidthPercent, 25, 95, 64);
         v.LyricsScale = Clamp(v.LyricsScale, 0.6, 1.8, 1);
+        v.LyricsFont = VisualizerMediaStore.SanitizeFontName(v.LyricsFont);
+        if (!Enum.IsDefined(v.VerseTransition)) v.VerseTransition = VisualizerVerseTransition.Rise;
     }
 
     static double SanitizeArtworkSize(double value) =>

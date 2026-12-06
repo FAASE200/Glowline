@@ -113,6 +113,7 @@ public partial class FullscreenWindow : Window
     double _appliedDesignSpacing = -1;
     DesignAlignment _appliedDesignAlignment = (DesignAlignment)(-1);
     LyricAnimation _appliedDesignWordAnimation = (LyricAnimation)(-1);
+    string _appliedVisualizerFont = "";
     int _appliedDesignWordMs = -1;
     double _appliedDesignWordIntensity = -1;
     bool _appliedDesignReduceMotion;
@@ -479,6 +480,7 @@ public partial class FullscreenWindow : Window
             Math.Abs(animations.WordIntensity - _appliedDesignWordIntensity) < 0.001 &&
             design.ReduceMotion == _appliedDesignReduceMotion &&
             Math.Abs(VisualizerLyricsScale() - _appliedVisualizerScale) < 0.001 &&
+            string.Equals(VisualizerLyricsFont(), _appliedVisualizerFont, StringComparison.Ordinal) &&
             string.Equals(s.LyricsFontFamily, _appliedFont, StringComparison.Ordinal) &&
             string.Equals(s.LyricsFontWeight, _appliedWeight, StringComparison.Ordinal) &&
             Math.Abs(scale - _appliedScale) < 0.001 &&
@@ -506,10 +508,13 @@ public partial class FullscreenWindow : Window
         _appliedDesignWordIntensity = animations.WordIntensity;
         _appliedDesignReduceMotion = design.ReduceMotion;
         _appliedVisualizerScale = VisualizerLyricsScale();
+        _appliedVisualizerFont = VisualizerLyricsFont();
 
-        _fontFamily = new FontFamily(string.IsNullOrWhiteSpace(design.Typography.FontFamily)
-            ? "Segoe UI Variable Display"
-            : design.Typography.FontFamily);
+        _fontFamily = new FontFamily(_appliedVisualizerFont.Length > 0
+            ? _appliedVisualizerFont + ", Segoe UI"
+            : string.IsNullOrWhiteSpace(design.Typography.FontFamily)
+                ? "Segoe UI Variable Display"
+                : design.Typography.FontFamily);
         _fontWeight = MapFontWeight(design.Typography.FontWeight);
         var boost = _centeredTheme || _visualizerActive ? 1.18 : 1.05;
         _baseFontSize = Math.Clamp(design.Typography.LyricSize, 16, 64) * scale * boost * _appliedVisualizerScale;
@@ -583,6 +588,8 @@ public partial class FullscreenWindow : Window
 
     void OnKeyDown(object sender, KeyEventArgs e)
     {
+        // Typing a name in the visualizer library: keys belong to the text box.
+        if (Keyboard.FocusedElement is System.Windows.Controls.TextBox && e.Key != Key.Escape) return;
         if (e.Key == Key.Space &&
             Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase) return;
         if ((_settingsPanelOpen || _visualizerMenu != VisualizerMenuKind.None) &&

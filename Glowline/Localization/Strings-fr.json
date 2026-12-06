@@ -437,5 +437,20 @@
   "VisualizerVideoFailed": "Impossible de lire cette vidéo. Essayez un fichier MP4 (H.264).",
   "VisualizerCreditsAnim": "Animation",
   "VisualizerAnimLetters": "Lettres",
-  "VisualizerAnimLoop": "En boucle"
+  "VisualizerAnimLoop": "En boucle",
+  "VisualizerLyricsFont": "Police",
+  "VisualizerFontDesign": "Du design",
+  "VisualizerVerseTransition": "Entre les vers",
+  "VisualizerVerseRise": "Montée",
+  "VisualizerVerseScale": "Échelle",
+  "VisualizerVerseBlur": "Flou",
+  "VisualizerVerseNone": "Aucune",
+  "VisualizerLibrary": "Bibliothèque",
+  "VisualizerLibrarySave": "Enregistrer",
+  "VisualizerLibraryNameTip": "Nom de ce visualiseur",
+  "VisualizerLibraryHint": "Enregistre le fond, les crédits et les paroles tels qu'ils sont. Cliquez sur l'un d'eux pour l'utiliser.",
+  "VisualizerLibraryEmpty": "Aucun visualiseur enregistré pour l'instant.",
+  "VisualizerLibraryApply": "Utiliser ce visualiseur",
+  "VisualizerLibraryDelete": "Supprimer",
+  "VisualizerLibraryDeleteConfirm": "Supprimer « {0} » de la bibliothèque ?"
 }

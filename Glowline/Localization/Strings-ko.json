@@ -437,5 +437,20 @@
   "VisualizerVideoFailed": "이 동영상은 재생할 수 없어요. MP4(H.264) 파일을 사용해 보세요.",
   "VisualizerCreditsAnim": "애니메이션",
   "VisualizerAnimLetters": "글자별",
-  "VisualizerAnimLoop": "반복"
+  "VisualizerAnimLoop": "반복",
+  "VisualizerLyricsFont": "글꼴",
+  "VisualizerFontDesign": "디자인",
+  "VisualizerVerseTransition": "구절 전환",
+  "VisualizerVerseRise": "떠오르기",
+  "VisualizerVerseScale": "확대",
+  "VisualizerVerseBlur": "흐림",
+  "VisualizerVerseNone": "없음",
+  "VisualizerLibrary": "라이브러리",
+  "VisualizerLibrarySave": "저장",
+  "VisualizerLibraryNameTip": "이 비주얼라이저의 이름",
+  "VisualizerLibraryHint": "지금의 배경, 크레딧, 가사를 저장합니다. 클릭하면 사용합니다.",
+  "VisualizerLibraryEmpty": "저장된 비주얼라이저가 아직 없습니다.",
+  "VisualizerLibraryApply": "이 비주얼라이저 사용",
+  "VisualizerLibraryDelete": "삭제",
+  "VisualizerLibraryDeleteConfirm": "라이브러리에서 \"{0}\"을(를) 삭제할까요?"
 }

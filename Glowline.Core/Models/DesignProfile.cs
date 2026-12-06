@@ -17,6 +17,8 @@ public enum VisualizerBackgroundKind { Color, Image, Gif, Video }
 
 public enum VisualizerCreditsAnimation { Fade, Letters, LettersLoop }
 
+public enum VisualizerVerseTransition { Fade, Slide, Rise, Scale, Blur, None }
+
 public abstract class DesignModel : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -249,6 +251,8 @@ public sealed class DesignVisualizer : DesignModel
     private double _lyricsY = 0.55;
     private double _lyricsWidthPercent = 64;
     private double _lyricsScale = 1.0;
+    private string _lyricsFont = "";
+    private VisualizerVerseTransition _verseTransition = VisualizerVerseTransition.Rise;
 
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
     public VisualizerBackgroundKind BackgroundKind { get => _backgroundKind; set => Set(ref _backgroundKind, value); }
@@ -272,4 +276,30 @@ public sealed class DesignVisualizer : DesignModel
 
     public double LyricsWidthPercent { get => _lyricsWidthPercent; set => Set(ref _lyricsWidthPercent, value); }
     public double LyricsScale { get => _lyricsScale; set => Set(ref _lyricsScale, value); }
+
+    /// <summary>Font for the lyrics and credits in the visualizer; empty uses the design's font.</summary>
+    public string LyricsFont { get => _lyricsFont; set => Set(ref _lyricsFont, value ?? ""); }
+
+    /// <summary>Animation from one verse to the next while the visualizer is on.</summary>
+    public VisualizerVerseTransition VerseTransition { get => _verseTransition; set => Set(ref _verseTransition, value); }
+
+    /// <summary>Copies every visualizer setting from <paramref name="other"/>.</summary>
+    public void CopyFrom(DesignVisualizer other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        Enabled = other.Enabled;
+        BackgroundKind = other.BackgroundKind;
+        BackgroundColor = other.BackgroundColor;
+        BackgroundFile = other.BackgroundFile;
+        BackgroundDim = other.BackgroundDim;
+        ShowCredits = other.ShowCredits;
+        CreditsSize = other.CreditsSize;
+        CreditsAnimation = other.CreditsAnimation;
+        LyricsX = other.LyricsX;
+        LyricsY = other.LyricsY;
+        LyricsWidthPercent = other.LyricsWidthPercent;
+        LyricsScale = other.LyricsScale;
+        LyricsFont = other.LyricsFont;
+        VerseTransition = other.VerseTransition;
+    }
 }

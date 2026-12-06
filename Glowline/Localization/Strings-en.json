@@ -437,5 +437,20 @@
   "VisualizerVideoFailed": "This video can't be played. Try an MP4 (H.264) file.",
   "VisualizerCreditsAnim": "Animation",
   "VisualizerAnimLetters": "Letters",
-  "VisualizerAnimLoop": "Loop"
+  "VisualizerAnimLoop": "Loop",
+  "VisualizerLyricsFont": "Font",
+  "VisualizerFontDesign": "Design",
+  "VisualizerVerseTransition": "Between verses",
+  "VisualizerVerseRise": "Rise",
+  "VisualizerVerseScale": "Scale",
+  "VisualizerVerseBlur": "Blur",
+  "VisualizerVerseNone": "None",
+  "VisualizerLibrary": "Library",
+  "VisualizerLibrarySave": "Save",
+  "VisualizerLibraryNameTip": "Name for this visualizer",
+  "VisualizerLibraryHint": "Saves the background, the credits and the lyrics as they are now. Click one to use it.",
+  "VisualizerLibraryEmpty": "No saved visualizers yet.",
+  "VisualizerLibraryApply": "Use this visualizer",
+  "VisualizerLibraryDelete": "Delete",
+  "VisualizerLibraryDeleteConfirm": "Delete \"{0}\" from the library?"
 }

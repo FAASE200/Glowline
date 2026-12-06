@@ -437,5 +437,20 @@
   "VisualizerVideoFailed": "Impossibile riprodurre questo video. Prova un file MP4 (H.264).",
   "VisualizerCreditsAnim": "Animazione",
   "VisualizerAnimLetters": "Lettere",
-  "VisualizerAnimLoop": "In loop"
+  "VisualizerAnimLoop": "In loop",
+  "VisualizerLyricsFont": "Carattere",
+  "VisualizerFontDesign": "Del design",
+  "VisualizerVerseTransition": "Tra i versi",
+  "VisualizerVerseRise": "Salita",
+  "VisualizerVerseScale": "Scala",
+  "VisualizerVerseBlur": "Sfocatura",
+  "VisualizerVerseNone": "Nessuna",
+  "VisualizerLibrary": "Libreria",
+  "VisualizerLibrarySave": "Salva",
+  "VisualizerLibraryNameTip": "Nome di questo visualizer",
+  "VisualizerLibraryHint": "Salva lo sfondo, i crediti e il testo come sono ora. Fai clic su uno per usarlo.",
+  "VisualizerLibraryEmpty": "Nessun visualizer salvato.",
+  "VisualizerLibraryApply": "Usa questo visualizer",
+  "VisualizerLibraryDelete": "Elimina",
+  "VisualizerLibraryDeleteConfirm": "Eliminare \"{0}\" dalla libreria?"
 }

@@ -437,5 +437,20 @@
   "VisualizerVideoFailed": "Не удалось воспроизвести видео. Попробуйте файл MP4 (H.264).",
   "VisualizerCreditsAnim": "Анимация",
   "VisualizerAnimLetters": "По буквам",
-  "VisualizerAnimLoop": "По кругу"
+  "VisualizerAnimLoop": "По кругу",
+  "VisualizerLyricsFont": "Шрифт",
+  "VisualizerFontDesign": "Из дизайна",
+  "VisualizerVerseTransition": "Между строками",
+  "VisualizerVerseRise": "Подъём",
+  "VisualizerVerseScale": "Масштаб",
+  "VisualizerVerseBlur": "Размытие",
+  "VisualizerVerseNone": "Нет",
+  "VisualizerLibrary": "Библиотека",
+  "VisualizerLibrarySave": "Сохранить",
+  "VisualizerLibraryNameTip": "Название этого визуализатора",
+  "VisualizerLibraryHint": "Сохраняет фон, данные о песне и текст в текущем виде. Нажмите, чтобы применить.",
+  "VisualizerLibraryEmpty": "Сохранённых визуализаторов пока нет.",
+  "VisualizerLibraryApply": "Использовать этот визуализатор",
+  "VisualizerLibraryDelete": "Удалить",
+  "VisualizerLibraryDeleteConfirm": "Удалить «{0}» из библиотеки?"
 }

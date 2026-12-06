@@ -437,5 +437,20 @@
   "VisualizerVideoFailed": "无法播放此视频。请尝试 MP4（H.264）文件。",
   "VisualizerCreditsAnim": "动画",
   "VisualizerAnimLetters": "逐字",
-  "VisualizerAnimLoop": "循环"
+  "VisualizerAnimLoop": "循环",
+  "VisualizerLyricsFont": "字体",
+  "VisualizerFontDesign": "跟随设计",
+  "VisualizerVerseTransition": "换行动画",
+  "VisualizerVerseRise": "上浮",
+  "VisualizerVerseScale": "缩放",
+  "VisualizerVerseBlur": "模糊",
+  "VisualizerVerseNone": "无",
+  "VisualizerLibrary": "库",
+  "VisualizerLibrarySave": "保存",
+  "VisualizerLibraryNameTip": "此可视化的名称",
+  "VisualizerLibraryHint": "保存当前的背景、歌曲信息和歌词。点击即可使用。",
+  "VisualizerLibraryEmpty": "还没有保存的可视化。",
+  "VisualizerLibraryApply": "使用此可视化",
+  "VisualizerLibraryDelete": "删除",
+  "VisualizerLibraryDeleteConfirm": "要从库中删除“{0}”吗？"
 }

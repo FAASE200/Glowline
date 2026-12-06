@@ -358,7 +358,9 @@ public static class GlowPackageService
         Num(sb, "lyricsX", v.LyricsX); sb.Append(',');
         Num(sb, "lyricsY", v.LyricsY); sb.Append(',');
         Num(sb, "lyricsWidthPercent", v.LyricsWidthPercent); sb.Append(',');
-        Num(sb, "lyricsScale", v.LyricsScale);
+        Num(sb, "lyricsScale", v.LyricsScale); sb.Append(',');
+        Str(sb, "lyricsFont", v.LyricsFont); sb.Append(',');
+        Str(sb, "verseTransition", v.VerseTransition.ToString());
         sb.Append("},");
         Bool(sb, "reduceMotion", p.ReduceMotion);
         sb.Append('}');
@@ -540,6 +542,8 @@ public static class GlowPackageService
                 v.LyricsY = GetDouble(vis, "lyricsY", 0, 1, v.LyricsY);
                 v.LyricsWidthPercent = GetDouble(vis, "lyricsWidthPercent", 25, 95, v.LyricsWidthPercent);
                 v.LyricsScale = GetDouble(vis, "lyricsScale", 0.6, 1.8, v.LyricsScale);
+                v.LyricsFont = VisualizerMediaStore.SanitizeFontName(GetString(vis, "lyricsFont", v.LyricsFont));
+                v.VerseTransition = GetEnum<VisualizerVerseTransition>(vis, "verseTransition", v.VerseTransition);
             }
 
             return profile;

@@ -20,7 +20,7 @@ namespace Glowline;
 // user's own background, the song credits and the lyrics), edited in place.
 public partial class FullscreenWindow
 {
-    enum VisualizerMenuKind { None, Background, Lyrics, Credits }
+    enum VisualizerMenuKind { None, Background, Lyrics, Credits, Library }
 
     static readonly string[] VisualizerSwatchColors =
     {
@@ -60,6 +60,8 @@ public partial class FullscreenWindow
 
     double VisualizerLyricsScale() => _visualizerActive ? Math.Clamp(Visualizer.LyricsScale, 0.6, 1.8) : 1;
 
+    string VisualizerLyricsFont() => _visualizerActive ? Visualizer.LyricsFont : "";
+
     void WireVisualizer()
     {
         if (_visualizerWired) return;
@@ -89,6 +91,8 @@ public partial class FullscreenWindow
         VisualizerBackgroundButton.Click += (_, __) =>
             OpenVisualizerMenu(VisualizerMenuKind.Background, VisualizerEditBar);
         VisualizerMenuClose.Click += (_, __) => CloseVisualizerMenu();
+        WireVisualizerStyleOptions();
+        WireVisualizerLibrary();
         VisualizerPickFileButton.Click += async (_, __) => await PickVisualizerBackgroundAsync();
         VisualizerRemoveFileButton.Click += (_, __) =>
         {
@@ -335,6 +339,9 @@ public partial class FullscreenWindow
     {
         var v = Visualizer;
         VisualizerCredits.FontSize = Math.Clamp(v.CreditsSize, 12, 48);
+        VisualizerCredits.FontFamily = new FontFamily(v.LyricsFont.Length > 0
+            ? v.LyricsFont + ", Segoe UI"
+            : "Segoe UI Variable Display, Segoe UI");
         var light = VisualizerIsLight();
         VisualizerCredits.Foreground = new SolidColorBrush(VisualizerInk());
         ApplyCreditLetterInk(VisualizerInk());
@@ -802,11 +809,14 @@ public partial class FullscreenWindow
         {
             VisualizerMenuKind.Background => Loc.T("VisualizerBackground"),
             VisualizerMenuKind.Lyrics => Loc.T("VisualizerLyrics"),
+            VisualizerMenuKind.Library => Loc.T("VisualizerLibrary"),
             _ => Loc.T("VisualizerCredits"),
         };
         VisualizerBackgroundPanel.Visibility = kind == VisualizerMenuKind.Background ? Visibility.Visible : Visibility.Collapsed;
         VisualizerLyricsPanel.Visibility = kind == VisualizerMenuKind.Lyrics ? Visibility.Visible : Visibility.Collapsed;
         VisualizerCreditsPanel.Visibility = kind == VisualizerMenuKind.Credits ? Visibility.Visible : Visibility.Collapsed;
+        VisualizerLibraryPanel.Visibility = kind == VisualizerMenuKind.Library ? Visibility.Visible : Visibility.Collapsed;
+        if (kind == VisualizerMenuKind.Library) _ = RefreshVisualizerLibraryAsync();
         LoadVisualizerMenu();
         VisualizerMenu.Visibility = Visibility.Visible;
         if (at is { } point) PositionVisualizerMenu(point);
@@ -833,6 +843,7 @@ public partial class FullscreenWindow
         VisualizerCreditsAnimFade.IsChecked = v.CreditsAnimation == VisualizerCreditsAnimation.Fade;
         VisualizerCreditsAnimLetters.IsChecked = v.CreditsAnimation == VisualizerCreditsAnimation.Letters;
         VisualizerCreditsAnimLoop.IsChecked = v.CreditsAnimation == VisualizerCreditsAnimation.LettersLoop;
+        LoadVisualizerStyleOptions();
         var hasFile = v.BackgroundKind != VisualizerBackgroundKind.Color &&
                       VisualizerMediaStore.Resolve(v.BackgroundFile) is not null;
         VisualizerFileRow.Visibility = hasFile ? Visibility.Visible : Visibility.Collapsed;
@@ -1008,6 +1019,7 @@ public partial class FullscreenWindow
                 case "background": OpenVisualizerMenu(VisualizerMenuKind.Background, VisualizerEditBar); break;
                 case "lyrics": OpenVisualizerMenu(VisualizerMenuKind.Lyrics, VisualizerLyricsBox); break;
                 case "credits": OpenVisualizerMenu(VisualizerMenuKind.Credits, VisualizerCreditsBox); break;
+            case "library": OpenVisualizerMenu(VisualizerMenuKind.Library, VisualizerEditBar); break;
             }
         }
     }

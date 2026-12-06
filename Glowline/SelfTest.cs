@@ -45,6 +45,8 @@ internal static class SelfTest
             design.Visualizer.LyricsScale = 1.4;
             design.Visualizer.ShowCredits = false;
             design.Visualizer.CreditsAnimation = VisualizerCreditsAnimation.LettersLoop;
+            design.Visualizer.LyricsFont = "Georgia";
+            design.Visualizer.VerseTransition = VisualizerVerseTransition.Blur;
             var package = Path.Combine(root, "visualizer.glow");
             GlowPackageService.ExportAsync(design, null, package).GetAwaiter().GetResult();
 
@@ -56,7 +58,8 @@ internal static class SelfTest
                   File.ReadAllBytes(resolved).AsSpan().SequenceEqual(png) &&
                   Math.Abs(back.LyricsX - 0.25) < 1e-9 && Math.Abs(back.LyricsY - 0.75) < 1e-9 &&
                   Math.Abs(back.LyricsScale - 1.4) < 1e-9 && !back.ShowCredits &&
-                  back.CreditsAnimation == VisualizerCreditsAnimation.LettersLoop,
+                  back.CreditsAnimation == VisualizerCreditsAnimation.LettersLoop &&
+                  back.LyricsFont == "Georgia" && back.VerseTransition == VisualizerVerseTransition.Blur,
                 "glow package carries the visualizer and its background file");
 
             var listed = GlowPackageService.ImportAsync(package, includeBackground: false).GetAwaiter().GetResult();
@@ -100,6 +103,27 @@ internal static class SelfTest
             var frames = FullscreenWindow.DecodeGif(gifPath, CancellationToken.None);
             check(frames.Count == 2 && frames.All(f => f.Frame.IsFrozen && f.Delay.TotalMilliseconds >= 20),
                 $"visualizer GIF decodes into frozen frames (got {frames.Count})");
+
+            // Library: save with the background, then load it on "another computer".
+            VisualizerMediaStore.Directory = Path.Combine(root, "media-lib");
+            VisualizerMediaStore.ImportFileAsync(source).GetAwaiter().GetResult();
+            var library = new VisualizerLibraryService(Path.Combine(root, "visualizers"));
+            var saved = library.SaveAsync("  My\u0007 night  ", design.Visualizer, png).GetAwaiter().GetResult();
+            var listedViz = library.ListAsync().GetAwaiter().GetResult();
+            check(listedViz.Count == 1 && listedViz[0].Name == "My night" && listedViz[0].PreviewPng is { Length: > 0 },
+                "visualizer library lists a saved visualizer with its name and preview");
+            VisualizerMediaStore.Directory = Path.Combine(root, "media-lib-2");
+            var loaded = library.LoadAsync(saved.Id).GetAwaiter().GetResult();
+            check(loaded.BackgroundKind == VisualizerBackgroundKind.Image && VisualizerMediaStore.Resolve(loaded.BackgroundFile) is not null &&
+                  loaded.LyricsFont == "Georgia" && loaded.VerseTransition == VisualizerVerseTransition.Blur && loaded.Enabled,
+                "visualizer library loads the preset with its background");
+            library.DeleteAsync(saved.Id).GetAwaiter().GetResult();
+            check(library.ListAsync().GetAwaiter().GetResult().Count == 0, "visualizer library deletes a preset");
+            var threwBadId = false;
+            try { library.LoadAsync("..\\x").GetAwaiter().GetResult(); } catch (ArgumentException) { threwBadId = true; }
+            check(threwBadId, "visualizer library rejects ids with paths");
+            check(VisualizerMediaStore.SanitizeFontName("Georgia") == "Georgia" && VisualizerMediaStore.SanitizeFontName("a\\b") == "",
+                "visualizer font names are sanitized");
         }
         catch (Exception ex)
         {

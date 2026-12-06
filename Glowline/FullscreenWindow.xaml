@@ -690,10 +690,56 @@
                                        Foreground="{DynamicResource SettingsMuted}"/>
                             <Slider x:Name="VisualizerLyricsWidthSlider" Minimum="25" Maximum="95" SmallChange="1"
                                     Margin="0,4,0,0" Style="{StaticResource SettingsSlider}"/>
+                            <TextBlock Text="{loc:T VisualizerLyricsFont}" FontSize="12" Margin="0,10,0,0"
+                                       Foreground="{DynamicResource SettingsMuted}"/>
+                            <WrapPanel x:Name="VisualizerFonts" Margin="0,6,0,0"/>
+                            <TextBlock Text="{loc:T VisualizerVerseTransition}" FontSize="12" Margin="0,6,0,0"
+                                       Foreground="{DynamicResource SettingsMuted}"/>
+                            <Border Style="{StaticResource SettingsSegmentBar}" Margin="0,6,0,0">
+                                <UniformGrid Columns="3">
+                                    <RadioButton x:Name="VisualizerVerseFade" Content="{loc:T Fade}"
+                                                 Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
+                                    <RadioButton x:Name="VisualizerVerseSlide" Content="{loc:T Slide}"
+                                                 Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
+                                    <RadioButton x:Name="VisualizerVerseRise" Content="{loc:T VisualizerVerseRise}"
+                                                 Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
+                                    <RadioButton x:Name="VisualizerVerseScale" Content="{loc:T VisualizerVerseScale}"
+                                                 Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
+                                    <RadioButton x:Name="VisualizerVerseBlur" Content="{loc:T VisualizerVerseBlur}"
+                                                 Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
+                                    <RadioButton x:Name="VisualizerVerseNone" Content="{loc:T VisualizerVerseNone}"
+                                                 Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
+                                </UniformGrid>
+                            </Border>
                             <Button x:Name="VisualizerCenterLyricsButton" Content="{loc:T VisualizerCenterLyrics}"
                                     Margin="0,12,0,0" HorizontalAlignment="Stretch" Style="{StaticResource SettingsAction}"/>
                             <TextBlock Text="{loc:T VisualizerDragHint}" FontSize="10.5" TextWrapping="Wrap"
                                        Foreground="{DynamicResource SettingsMuted}" Margin="0,8,0,0"/>
+                        </StackPanel>
+
+                        <!-- Library -->
+                        <StackPanel x:Name="VisualizerLibraryPanel" Margin="0,10,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="VisualizerLibraryName" MaxLength="48" FontSize="13" Padding="8,6"
+                                         VerticalContentAlignment="Center"
+                                         Background="{DynamicResource SettingsGlassFill}" Foreground="{DynamicResource SettingsInk}"
+                                         CaretBrush="{DynamicResource SettingsInk}" BorderBrush="{DynamicResource SettingsGlassBorder}"
+                                         ToolTip="{loc:T VisualizerLibraryNameTip}"/>
+                                <Button x:Name="VisualizerLibrarySaveButton" Grid.Column="1" Margin="8,0,0,0" Padding="12,6"
+                                        Content="{loc:T VisualizerLibrarySave}" Style="{StaticResource SettingsPrimaryAction}"/>
+                            </Grid>
+                            <TextBlock Text="{loc:T VisualizerLibraryHint}" FontSize="10.5" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource SettingsMuted}" Margin="0,6,0,0"/>
+                            <ScrollViewer MaxHeight="330" Margin="0,10,-10,0" VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled">
+                                <WrapPanel x:Name="VisualizerLibraryItems"/>
+                            </ScrollViewer>
+                            <TextBlock x:Name="VisualizerLibraryEmpty" Text="{loc:T VisualizerLibraryEmpty}" FontSize="12"
+                                       TextWrapping="Wrap" Foreground="{DynamicResource SettingsMuted}" Margin="0,4,0,0"/>
                         </StackPanel>
 
                         <!-- Credits -->
@@ -734,6 +780,8 @@
                 <StackPanel Orientation="Horizontal">
                     <Button x:Name="VisualizerBackgroundButton" Content="{loc:T VisualizerBackground}"
                             Style="{StaticResource SettingsAction}" Padding="14,8"/>
+                    <Button x:Name="VisualizerLibraryButton" Content="{loc:T VisualizerLibrary}"
+                            Style="{StaticResource SettingsAction}" Padding="14,8" Margin="8,0,0,0"/>
                     <TextBlock Text="{loc:T VisualizerEditHint}" FontSize="12" VerticalAlignment="Center"
                                Foreground="{DynamicResource SettingsMuted}" Margin="16,0" MaxWidth="560"
                                TextWrapping="Wrap"/>

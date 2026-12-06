@@ -835,6 +835,11 @@ public partial class App : Application
                     await Task.Delay(350);
                     SnapshotWindow(fullscreen, Path.Combine(dir, $"visualizer-menu-{menu}.png"), Colors.Black);
                 }
+                // Library: save the current look, then show the library menu with its card.
+                await fullscreen.DebugSaveVisualizerAsync("QA visualizer");
+                fullscreen.DebugSetVisualizer(true, null, editing: true, menu: "library");
+                await Task.Delay(600);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-menu-library.png"), Colors.Black);
                 fullscreen.DebugSetVisualizer(true, null, editing: false);
                 fullscreen.DebugMoveVisualizerLyrics(0.3, 0.7);
                 await Task.Delay(400);
@@ -843,6 +848,10 @@ public partial class App : Application
                 fullscreen.DebugSetVisualizer(true, "", editing: false);
                 await Task.Delay(400);
                 SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-color.png"), Colors.Black);
+                var libraryCount = await fullscreen.DebugApplyFirstLibraryVisualizerAsync();
+                await Task.Delay(900);
+                Log.Write($"visualizer library applied ({libraryCount} saved): " + fullscreen.DebugVisualizer());
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-library-applied.png"), Colors.Black);
                 fullscreen.DebugSetVisualizer(false, null, editing: false);
                 await Task.Delay(900);
                 Log.Write("visualizer off: " + fullscreen.DebugVisualizer() + " | " + fullscreen.DebugState());

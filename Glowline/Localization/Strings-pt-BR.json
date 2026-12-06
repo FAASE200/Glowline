@@ -437,5 +437,20 @@
   "VisualizerVideoFailed": "Este vídeo não pode ser reproduzido. Tente um arquivo MP4 (H.264).",
   "VisualizerCreditsAnim": "Animação",
   "VisualizerAnimLetters": "Letras",
-  "VisualizerAnimLoop": "Em loop"
+  "VisualizerAnimLoop": "Em loop",
+  "VisualizerLyricsFont": "Fonte",
+  "VisualizerFontDesign": "Do design",
+  "VisualizerVerseTransition": "Entre versos",
+  "VisualizerVerseRise": "Subir",
+  "VisualizerVerseScale": "Escala",
+  "VisualizerVerseBlur": "Desfoque",
+  "VisualizerVerseNone": "Nenhuma",
+  "VisualizerLibrary": "Biblioteca",
+  "VisualizerLibrarySave": "Salvar",
+  "VisualizerLibraryNameTip": "Nome deste visualizer",
+  "VisualizerLibraryHint": "Salva o fundo, os créditos e a letra como estão agora. Clique em um para usá-lo.",
+  "VisualizerLibraryEmpty": "Ainda não há visualizers salvos.",
+  "VisualizerLibraryApply": "Usar este visualizer",
+  "VisualizerLibraryDelete": "Excluir",
+  "VisualizerLibraryDeleteConfirm": "Excluir \"{0}\" da biblioteca?"
 }

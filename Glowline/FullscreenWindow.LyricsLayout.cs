@@ -157,6 +157,17 @@ public partial class FullscreenWindow
         _verseScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
         _verseShift.Y = 0;
         _verseScale.ScaleX = _verseScale.ScaleY = 1;
+        if (_verseBlur is not null)
+        {
+            _verseBlur.BeginAnimation(System.Windows.Media.Effects.BlurEffect.RadiusProperty, null);
+            LyricsCanvas.Effect = null;
+            _verseBlur = null;
+        }
+        if (_visualizerActive)
+        {
+            AnimateVisualizerVerseTransition(design);
+            return;
+        }
         if (design.ReduceMotion || design.Animations.VerseTransition == VerseTransition.None) return;
 
         var duration = TimeSpan.FromMilliseconds(Math.Clamp(design.Animations.TransitionDurationMs, 80, 1200));
@@ -181,6 +192,62 @@ public partial class FullscreenWindow
         {
             LyricsCanvas.BeginAnimation(OpacityProperty,
                 new DoubleAnimation(0.86, 1, duration) { EasingFunction = ease });
+        }
+    }
+
+    System.Windows.Media.Effects.BlurEffect? _verseBlur;
+
+    /// <summary>Verse-to-verse motion while the visualizer is on (its own setting, not the design's).</summary>
+    void AnimateVisualizerVerseTransition(DesignProfile design)
+    {
+        var kind = Visualizer.VerseTransition;
+        if (design.ReduceMotion || kind == VisualizerVerseTransition.None) return;
+        var duration = TimeSpan.FromMilliseconds(Math.Clamp(design.Animations.TransitionDurationMs, 200, 900));
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        switch (kind)
+        {
+            case VisualizerVerseTransition.Slide:
+                _verseShift.Y = 14;
+                _verseShift.BeginAnimation(TranslateTransform.YProperty,
+                    new DoubleAnimation(14, 0, duration) { EasingFunction = ease });
+                break;
+            case VisualizerVerseTransition.Rise:
+                // A taller lift with a soft fade: the lines float up into place.
+                _verseShift.Y = 38;
+                _verseShift.BeginAnimation(TranslateTransform.YProperty,
+                    new DoubleAnimation(38, 0, duration) { EasingFunction = new QuinticEase { EasingMode = EasingMode.EaseOut } });
+                LyricsCanvas.BeginAnimation(OpacityProperty, new DoubleAnimation(0.55, 1, duration) { EasingFunction = ease });
+                break;
+            case VisualizerVerseTransition.Scale:
+                _verseScale.ScaleX = _verseScale.ScaleY = 0.94;
+                _verseScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.94, 1, duration) { EasingFunction = ease });
+                _verseScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.94, 1, duration) { EasingFunction = ease });
+                break;
+            case VisualizerVerseTransition.Blur:
+            {
+                // The blur only lives for the transition, then the effect is removed
+                // so the lyrics are not re-rendered through it every frame.
+                var blur = new System.Windows.Media.Effects.BlurEffect
+                {
+                    Radius = 10,
+                    RenderingBias = System.Windows.Media.Effects.RenderingBias.Performance,
+                };
+                _verseBlur = blur;
+                LyricsCanvas.Effect = blur;
+                var anim = new DoubleAnimation(10, 0, duration) { EasingFunction = ease };
+                anim.Completed += (_, __) =>
+                {
+                    if (!ReferenceEquals(_verseBlur, blur)) return;
+                    LyricsCanvas.Effect = null;
+                    _verseBlur = null;
+                };
+                blur.BeginAnimation(System.Windows.Media.Effects.BlurEffect.RadiusProperty, anim);
+                LyricsCanvas.BeginAnimation(OpacityProperty, new DoubleAnimation(0.7, 1, duration) { EasingFunction = ease });
+                break;
+            }
+            default:
+                LyricsCanvas.BeginAnimation(OpacityProperty, new DoubleAnimation(0.7, 1, duration) { EasingFunction = ease });
+                break;
         }
     }
 

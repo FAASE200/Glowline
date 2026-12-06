@@ -77,6 +77,16 @@ public static class VisualizerMediaStore
         return File.Exists(path) ? path : null;
     }
 
+    /// <summary>A font family list such as "Georgia" or "Cascadia Mono, Consolas"; "" when it is not plausible.</summary>
+    public static string SanitizeFontName(string? value)
+    {
+        var name = value?.Trim() ?? "";
+        if (name.Length is 0 or > 96) return "";
+        foreach (var c in name)
+            if (char.IsControl(c) || c is '/' or '\\' or '#' or '"' or '<' or '>') return "";
+        return name;
+    }
+
     public static bool IsHexColor(string? value)
     {
         if (value is null || value.Length is not (7 or 9) || value[0] != '#') return false;
