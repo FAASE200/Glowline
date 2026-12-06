@@ -171,6 +171,7 @@ public partial class App : Application
             Settings.ScheduleSave();
         }
         InterfaceStyleService.Apply(Settings.Settings.InterfaceStyle);
+        UiMotion.Register();
         var qaLanguage = Environment.GetEnvironmentVariable("GLOWLINE_QA_LANG");
         if (!string.IsNullOrWhiteSpace(qaLanguage))
         {
