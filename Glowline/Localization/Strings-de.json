@@ -452,5 +452,12 @@
   "VisualizerLibraryEmpty": "Noch keine gespeicherten Visualizer.",
   "VisualizerLibraryApply": "Diesen Visualizer verwenden",
   "VisualizerLibraryDelete": "Löschen",
-  "VisualizerLibraryDeleteConfirm": "\"{0}\" aus der Bibliothek löschen?"
+  "VisualizerLibraryDeleteConfirm": "\"{0}\" aus der Bibliothek löschen?",
+  "VisualizerTextColor": "Textfarbe",
+  "VisualizerTextAuto": "Auto",
+  "VisualizerTextAutoTip": "Weißer oder dunkler Text, passend zum Hintergrund dahinter",
+  "VisualizerTextWhite": "Weiß",
+  "VisualizerTextBlack": "Schwarz",
+  "VisualizerBackdrop": "Hintergrund hinter dem Text",
+  "VisualizerBackdropTip": "Ein weicher Schleier und Schatten hinter dem Liedtext, damit er auf jedem Hintergrund lesbar ist"
 }

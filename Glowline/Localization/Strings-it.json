@@ -452,5 +452,12 @@
   "VisualizerLibraryEmpty": "Nessun visualizer salvato.",
   "VisualizerLibraryApply": "Usa questo visualizer",
   "VisualizerLibraryDelete": "Elimina",
-  "VisualizerLibraryDeleteConfirm": "Eliminare \"{0}\" dalla libreria?"
+  "VisualizerLibraryDeleteConfirm": "Eliminare \"{0}\" dalla libreria?",
+  "VisualizerTextColor": "Colore del testo",
+  "VisualizerTextAuto": "Auto",
+  "VisualizerTextAutoTip": "Testo bianco o scuro in base allo sfondo dietro",
+  "VisualizerTextWhite": "Bianco",
+  "VisualizerTextBlack": "Nero",
+  "VisualizerBackdrop": "Sfondo dietro il testo",
+  "VisualizerBackdropTip": "Un velo morbido e un'ombra dietro il testo per leggerlo su qualsiasi sfondo"
 }

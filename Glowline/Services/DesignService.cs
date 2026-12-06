@@ -149,6 +149,8 @@ public sealed class DesignService
         v.LyricsScale = Clamp(v.LyricsScale, 0.6, 1.8, 1);
         v.LyricsFont = VisualizerMediaStore.SanitizeFontName(v.LyricsFont);
         if (!Enum.IsDefined(v.VerseTransition)) v.VerseTransition = VisualizerVerseTransition.Rise;
+        if (!Enum.IsDefined(v.LyricsColorMode)) v.LyricsColorMode = VisualizerLyricsColorMode.Auto;
+        v.LyricsColor = VisualizerMediaStore.IsHexColor(v.LyricsColor) ? v.LyricsColor : "#FFFFFF";
     }
 
     static double SanitizeArtworkSize(double value) =>

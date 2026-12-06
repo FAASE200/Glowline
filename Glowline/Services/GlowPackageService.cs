@@ -360,7 +360,10 @@ public static class GlowPackageService
         Num(sb, "lyricsWidthPercent", v.LyricsWidthPercent); sb.Append(',');
         Num(sb, "lyricsScale", v.LyricsScale); sb.Append(',');
         Str(sb, "lyricsFont", v.LyricsFont); sb.Append(',');
-        Str(sb, "verseTransition", v.VerseTransition.ToString());
+        Str(sb, "verseTransition", v.VerseTransition.ToString()); sb.Append(',');
+        Str(sb, "lyricsColorMode", v.LyricsColorMode.ToString()); sb.Append(',');
+        Str(sb, "lyricsColor", v.LyricsColor); sb.Append(',');
+        Bool(sb, "lyricsBackdrop", v.LyricsBackdrop);
         sb.Append("},");
         Bool(sb, "reduceMotion", p.ReduceMotion);
         sb.Append('}');
@@ -544,6 +547,9 @@ public static class GlowPackageService
                 v.LyricsScale = GetDouble(vis, "lyricsScale", 0.6, 1.8, v.LyricsScale);
                 v.LyricsFont = VisualizerMediaStore.SanitizeFontName(GetString(vis, "lyricsFont", v.LyricsFont));
                 v.VerseTransition = GetEnum<VisualizerVerseTransition>(vis, "verseTransition", v.VerseTransition);
+                v.LyricsColorMode = GetEnum<VisualizerLyricsColorMode>(vis, "lyricsColorMode", v.LyricsColorMode);
+                v.LyricsColor = GetColor(vis, "lyricsColor", v.LyricsColor);
+                v.LyricsBackdrop = GetBool(vis, "lyricsBackdrop", v.LyricsBackdrop);
             }
 
             return profile;

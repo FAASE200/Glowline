@@ -47,6 +47,9 @@ internal static class SelfTest
             design.Visualizer.CreditsAnimation = VisualizerCreditsAnimation.LettersLoop;
             design.Visualizer.LyricsFont = "Georgia";
             design.Visualizer.VerseTransition = VisualizerVerseTransition.Blur;
+            design.Visualizer.LyricsColorMode = VisualizerLyricsColorMode.Custom;
+            design.Visualizer.LyricsColor = "#FFD54F";
+            design.Visualizer.LyricsBackdrop = false;
             var package = Path.Combine(root, "visualizer.glow");
             GlowPackageService.ExportAsync(design, null, package).GetAwaiter().GetResult();
 
@@ -59,7 +62,8 @@ internal static class SelfTest
                   Math.Abs(back.LyricsX - 0.25) < 1e-9 && Math.Abs(back.LyricsY - 0.75) < 1e-9 &&
                   Math.Abs(back.LyricsScale - 1.4) < 1e-9 && !back.ShowCredits &&
                   back.CreditsAnimation == VisualizerCreditsAnimation.LettersLoop &&
-                  back.LyricsFont == "Georgia" && back.VerseTransition == VisualizerVerseTransition.Blur,
+                  back.LyricsFont == "Georgia" && back.VerseTransition == VisualizerVerseTransition.Blur &&
+                  back.LyricsColorMode == VisualizerLyricsColorMode.Custom && back.LyricsColor == "#FFD54F" && !back.LyricsBackdrop,
                 "glow package carries the visualizer and its background file");
 
             var listed = GlowPackageService.ImportAsync(package, includeBackground: false).GetAwaiter().GetResult();
@@ -122,6 +126,9 @@ internal static class SelfTest
             var threwBadId = false;
             try { library.LoadAsync("..\\x").GetAwaiter().GetResult(); } catch (ArgumentException) { threwBadId = true; }
             check(threwBadId, "visualizer library rejects ids with paths");
+            var fresh = new DesignVisualizer();
+            check(fresh.LyricsColorMode == VisualizerLyricsColorMode.Auto && fresh.LyricsBackdrop,
+                "visualizer text color is automatic and the backdrop is on by default");
             check(VisualizerMediaStore.SanitizeFontName("Georgia") == "Georgia" && VisualizerMediaStore.SanitizeFontName("a\\b") == "",
                 "visualizer font names are sanitized");
         }

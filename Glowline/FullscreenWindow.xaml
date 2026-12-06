@@ -607,6 +607,7 @@
 
             <Canvas x:Name="VisualizerCanvas">
                 <Grid x:Name="VisualizerLyricsBox" Width="800" Height="400">
+                    <Border x:Name="VisualizerLyricsVeil" Margin="-90,-50" IsHitTestVisible="False"/>
                     <Grid x:Name="VisualizerLyricsSlot"/>
                     <Grid x:Name="VisualizerLyricsHandle" Background="#01000000" Visibility="Collapsed"
                           Cursor="SizeAll" ToolTip="{loc:T VisualizerLyricsHandleTip}">
@@ -711,6 +712,15 @@
                                                  Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
                                 </UniformGrid>
                             </Border>
+                            <TextBlock Text="{loc:T VisualizerTextColor}" FontSize="12" Margin="0,10,0,0"
+                                       Foreground="{DynamicResource SettingsMuted}"/>
+                            <WrapPanel x:Name="VisualizerInkChoices" Margin="0,6,0,0"/>
+                            <Grid Margin="0,4,0,0">
+                                <TextBlock Text="{loc:T VisualizerBackdrop}" FontSize="13" VerticalAlignment="Center"
+                                           ToolTip="{loc:T VisualizerBackdropTip}"/>
+                                <CheckBox x:Name="VisualizerBackdropCheck" HorizontalAlignment="Right"
+                                          Style="{StaticResource SettingsSwitch}"/>
+                            </Grid>
                             <Button x:Name="VisualizerCenterLyricsButton" Content="{loc:T VisualizerCenterLyrics}"
                                     Margin="0,12,0,0" HorizontalAlignment="Stretch" Style="{StaticResource SettingsAction}"/>
                             <TextBlock Text="{loc:T VisualizerDragHint}" FontSize="10.5" TextWrapping="Wrap"

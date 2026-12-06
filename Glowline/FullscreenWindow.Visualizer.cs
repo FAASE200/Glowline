@@ -93,6 +93,7 @@ public partial class FullscreenWindow
         VisualizerMenuClose.Click += (_, __) => CloseVisualizerMenu();
         WireVisualizerStyleOptions();
         WireVisualizerLibrary();
+        WireVisualizerContrastOptions();
         VisualizerPickFileButton.Click += async (_, __) => await PickVisualizerBackgroundAsync();
         VisualizerRemoveFileButton.Click += (_, __) =>
         {
@@ -206,6 +207,8 @@ public partial class FullscreenWindow
             if (_visualizerEditing) EndVisualizerEditing(persist: false);
             VisualizerLayer.Visibility = Visibility.Collapsed;
             StopCreditsLoop();
+            StopVisualizerContrast();
+            VisualizerLyricsSlot.Effect = null;
             _creditsGeneration++;
             _visualizerCreditsText = "";
             UnloadVisualizerBackground();
@@ -229,6 +232,8 @@ public partial class FullscreenWindow
         ApplyVisualizerCreditsStyle();
         UpdateVisualizerCredits(animate: false);
         LayoutVisualizer();
+        ApplyVisualizerBackdrop();
+        StartVisualizerContrast();
         SyncVisualizerPlayback();
     }
 
@@ -266,17 +271,7 @@ public partial class FullscreenWindow
         PersistVisualizer();
     }
 
-    /// <summary>True when the visualizer shows a light solid color that needs dark text.</summary>
-    bool VisualizerIsLight()
-    {
-        if (!_visualizerActive) return false;
-        var v = Visualizer;
-        var hasFile = v.BackgroundKind != VisualizerBackgroundKind.Color &&
-                      VisualizerMediaStore.Resolve(v.BackgroundFile) is not null;
-        return !hasFile && Luminance(ParseColor(v.BackgroundColor)) >= 0.55;
-    }
 
-    Color VisualizerInk() => VisualizerIsLight() ? Color.FromRgb(0x14, 0x14, 0x18) : Colors.White;
 
     // ------------------------------------------------------------------
     // Layout of the three parts
@@ -342,11 +337,16 @@ public partial class FullscreenWindow
         VisualizerCredits.FontFamily = new FontFamily(v.LyricsFont.Length > 0
             ? v.LyricsFont + ", Segoe UI"
             : "Segoe UI Variable Display, Segoe UI");
-        var light = VisualizerIsLight();
-        VisualizerCredits.Foreground = new SolidColorBrush(VisualizerInk());
-        ApplyCreditLetterInk(VisualizerInk());
+        var creditsInk = VisualizerCreditsInk();
+        var darkInk = Luminance(creditsInk) < 0.5;
+        VisualizerCredits.Foreground = new SolidColorBrush(creditsInk);
+        ApplyCreditLetterInk(creditsInk);
         if (VisualizerCredits.Effect is System.Windows.Media.Effects.DropShadowEffect shadow)
-            shadow.Opacity = light ? 0 : 0.55;
+        {
+            // The shadow takes the opposite tone of the text, so it always adds contrast.
+            shadow.Color = darkInk ? Colors.White : Colors.Black;
+            shadow.Opacity = darkInk ? 0.6 : 0.55;
+        }
         // Hidden credits stay reachable while editing, faded, so they can be turned back on.
         VisualizerCreditsBox.Visibility = v.ShowCredits || _visualizerEditing ? Visibility.Visible : Visibility.Collapsed;
         VisualizerCreditsBox.Opacity = v.ShowCredits ? 1 : 0.35;
@@ -477,6 +477,7 @@ public partial class FullscreenWindow
     {
         VisualizerImage.Source = frame;
         UpdateVisualizerImageSize();
+        InvalidateVisualizerContrast();
         if (!fade || App.Designs.Active.ReduceMotion)
         {
             VisualizerImage.BeginAnimation(OpacityProperty, null);
@@ -667,6 +668,7 @@ public partial class FullscreenWindow
         }
         Log.Write($"visualizer: video opened {VisualizerVideo.NaturalVideoWidth}x{VisualizerVideo.NaturalVideoHeight}");
         _visualizerVideoReady = true;
+        InvalidateVisualizerContrast();
         VisualizerVideo.BeginAnimation(OpacityProperty,
             new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(420))
             {
@@ -844,6 +846,7 @@ public partial class FullscreenWindow
         VisualizerCreditsAnimLetters.IsChecked = v.CreditsAnimation == VisualizerCreditsAnimation.Letters;
         VisualizerCreditsAnimLoop.IsChecked = v.CreditsAnimation == VisualizerCreditsAnimation.LettersLoop;
         LoadVisualizerStyleOptions();
+        LoadVisualizerContrastOptions();
         var hasFile = v.BackgroundKind != VisualizerBackgroundKind.Color &&
                       VisualizerMediaStore.Resolve(v.BackgroundFile) is not null;
         VisualizerFileRow.Visibility = hasFile ? Visibility.Visible : Visibility.Collapsed;

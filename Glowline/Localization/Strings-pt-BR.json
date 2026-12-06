@@ -452,5 +452,12 @@
   "VisualizerLibraryEmpty": "Ainda não há visualizers salvos.",
   "VisualizerLibraryApply": "Usar este visualizer",
   "VisualizerLibraryDelete": "Excluir",
-  "VisualizerLibraryDeleteConfirm": "Excluir \"{0}\" da biblioteca?"
+  "VisualizerLibraryDeleteConfirm": "Excluir \"{0}\" da biblioteca?",
+  "VisualizerTextColor": "Cor da letra",
+  "VisualizerTextAuto": "Auto",
+  "VisualizerTextAutoTip": "Letra branca ou escura conforme o fundo atrás dela",
+  "VisualizerTextWhite": "Branco",
+  "VisualizerTextBlack": "Preto",
+  "VisualizerBackdrop": "Fundo atrás da letra",
+  "VisualizerBackdropTip": "Um véu suave e uma sombra atrás da letra para ler sobre qualquer fundo"
 }

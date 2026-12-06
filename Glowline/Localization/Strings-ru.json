@@ -452,5 +452,12 @@
   "VisualizerLibraryEmpty": "Сохранённых визуализаторов пока нет.",
   "VisualizerLibraryApply": "Использовать этот визуализатор",
   "VisualizerLibraryDelete": "Удалить",
-  "VisualizerLibraryDeleteConfirm": "Удалить «{0}» из библиотеки?"
+  "VisualizerLibraryDeleteConfirm": "Удалить «{0}» из библиотеки?",
+  "VisualizerTextColor": "Цвет текста",
+  "VisualizerTextAuto": "Авто",
+  "VisualizerTextAutoTip": "Белый или тёмный текст в зависимости от фона за ним",
+  "VisualizerTextWhite": "Белый",
+  "VisualizerTextBlack": "Чёрный",
+  "VisualizerBackdrop": "Подложка под текстом",
+  "VisualizerBackdropTip": "Мягкая вуаль и тень за текстом, чтобы его было видно на любом фоне"
 }

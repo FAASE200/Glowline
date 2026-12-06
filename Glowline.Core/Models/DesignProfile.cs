@@ -19,6 +19,8 @@ public enum VisualizerCreditsAnimation { Fade, Letters, LettersLoop }
 
 public enum VisualizerVerseTransition { Fade, Slide, Rise, Scale, Blur, None }
 
+public enum VisualizerLyricsColorMode { Auto, White, Black, Custom }
+
 public abstract class DesignModel : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -253,6 +255,9 @@ public sealed class DesignVisualizer : DesignModel
     private double _lyricsScale = 1.0;
     private string _lyricsFont = "";
     private VisualizerVerseTransition _verseTransition = VisualizerVerseTransition.Rise;
+    private VisualizerLyricsColorMode _lyricsColorMode = VisualizerLyricsColorMode.Auto;
+    private string _lyricsColor = "#FFFFFF";
+    private bool _lyricsBackdrop = true;
 
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
     public VisualizerBackgroundKind BackgroundKind { get => _backgroundKind; set => Set(ref _backgroundKind, value); }
@@ -283,6 +288,15 @@ public sealed class DesignVisualizer : DesignModel
     /// <summary>Animation from one verse to the next while the visualizer is on.</summary>
     public VisualizerVerseTransition VerseTransition { get => _verseTransition; set => Set(ref _verseTransition, value); }
 
+    /// <summary>Text color of the lyrics and credits. Auto picks white or dark from the background behind them.</summary>
+    public VisualizerLyricsColorMode LyricsColorMode { get => _lyricsColorMode; set => Set(ref _lyricsColorMode, value); }
+
+    /// <summary>The user's own text color, used when <see cref="LyricsColorMode"/> is Custom.</summary>
+    public string LyricsColor { get => _lyricsColor; set => Set(ref _lyricsColor, value ?? "#FFFFFF"); }
+
+    /// <summary>A soft veil and shadow behind the lyrics so they read on any background.</summary>
+    public bool LyricsBackdrop { get => _lyricsBackdrop; set => Set(ref _lyricsBackdrop, value); }
+
     /// <summary>Copies every visualizer setting from <paramref name="other"/>.</summary>
     public void CopyFrom(DesignVisualizer other)
     {
@@ -301,5 +315,8 @@ public sealed class DesignVisualizer : DesignModel
         LyricsScale = other.LyricsScale;
         LyricsFont = other.LyricsFont;
         VerseTransition = other.VerseTransition;
+        LyricsColorMode = other.LyricsColorMode;
+        LyricsColor = other.LyricsColor;
+        LyricsBackdrop = other.LyricsBackdrop;
     }
 }

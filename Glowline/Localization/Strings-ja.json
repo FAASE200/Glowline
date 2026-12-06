@@ -452,5 +452,12 @@
   "VisualizerLibraryEmpty": "保存したビジュアライザーはまだありません。",
   "VisualizerLibraryApply": "このビジュアライザーを使う",
   "VisualizerLibraryDelete": "削除",
-  "VisualizerLibraryDeleteConfirm": "「{0}」をライブラリから削除しますか？"
+  "VisualizerLibraryDeleteConfirm": "「{0}」をライブラリから削除しますか？",
+  "VisualizerTextColor": "文字の色",
+  "VisualizerTextAuto": "自動",
+  "VisualizerTextAutoTip": "後ろの背景に合わせて白か黒を選びます",
+  "VisualizerTextWhite": "白",
+  "VisualizerTextBlack": "黒",
+  "VisualizerBackdrop": "歌詞の背景",
+  "VisualizerBackdropTip": "どんな背景でも読めるよう、歌詞の後ろに柔らかい影をつけます"
 }

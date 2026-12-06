@@ -821,6 +821,16 @@ public partial class App : Application
                 await Task.Delay(1500);
                 Log.Write("visualizer: " + fullscreen.DebugVisualizer());
                 SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer.png"), Colors.Black);
+                Log.Write("visualizer contrast (auto): " + fullscreen.DebugContrast());
+                // Readability on its own: white text forced, then with and without the backdrop.
+                fullscreen.DebugSetLyricsInk(VisualizerLyricsColorMode.White, backdrop: false);
+                await Task.Delay(300);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-white-nobackdrop.png"), Colors.Black);
+                fullscreen.DebugSetLyricsInk(VisualizerLyricsColorMode.White, backdrop: true);
+                await Task.Delay(300);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-white-backdrop.png"), Colors.Black);
+                fullscreen.DebugSetLyricsInk(VisualizerLyricsColorMode.Auto, backdrop: true);
+                await Task.Delay(300);
                 // A frame from the middle of the letter-by-letter credits animation.
                 Log.Write("visualizer credits letters: " + fullscreen.DebugCreditLetters(0.45));
                 await Task.Delay(200);

@@ -452,5 +452,12 @@
   "VisualizerLibraryEmpty": "还没有保存的可视化。",
   "VisualizerLibraryApply": "使用此可视化",
   "VisualizerLibraryDelete": "删除",
-  "VisualizerLibraryDeleteConfirm": "要从库中删除“{0}”吗？"
+  "VisualizerLibraryDeleteConfirm": "要从库中删除“{0}”吗？",
+  "VisualizerTextColor": "文字颜色",
+  "VisualizerTextAuto": "自动",
+  "VisualizerTextAutoTip": "根据后面的背景选择白色或深色文字",
+  "VisualizerTextWhite": "白色",
+  "VisualizerTextBlack": "黑色",
+  "VisualizerBackdrop": "歌词背景",
+  "VisualizerBackdropTip": "在歌词后面加柔和的遮罩和阴影，任何背景都能看清"
 }

@@ -452,5 +452,12 @@
   "VisualizerLibraryEmpty": "Aucun visualiseur enregistré pour l'instant.",
   "VisualizerLibraryApply": "Utiliser ce visualiseur",
   "VisualizerLibraryDelete": "Supprimer",
-  "VisualizerLibraryDeleteConfirm": "Supprimer « {0} » de la bibliothèque ?"
+  "VisualizerLibraryDeleteConfirm": "Supprimer « {0} » de la bibliothèque ?",
+  "VisualizerTextColor": "Couleur du texte",
+  "VisualizerTextAuto": "Auto",
+  "VisualizerTextAutoTip": "Texte blanc ou foncé selon le fond derrière lui",
+  "VisualizerTextWhite": "Blanc",
+  "VisualizerTextBlack": "Noir",
+  "VisualizerBackdrop": "Fond derrière les paroles",
+  "VisualizerBackdropTip": "Un voile doux et une ombre derrière les paroles pour les lire sur n'importe quel fond"
 }

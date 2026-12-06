@@ -60,7 +60,7 @@ public partial class FullscreenWindow
 
         VisualizerCredits.Opacity = 1;
         VisualizerCredits.Inlines.Clear();
-        var ink = VisualizerInk();
+        var ink = VisualizerCreditsInk();
         var letters = StringInfo.GetTextElementEnumerator(text);
         while (letters.MoveNext())
         {

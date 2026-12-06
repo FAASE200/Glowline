@@ -452,5 +452,12 @@
   "VisualizerLibraryEmpty": "저장된 비주얼라이저가 아직 없습니다.",
   "VisualizerLibraryApply": "이 비주얼라이저 사용",
   "VisualizerLibraryDelete": "삭제",
-  "VisualizerLibraryDeleteConfirm": "라이브러리에서 \"{0}\"을(를) 삭제할까요?"
+  "VisualizerLibraryDeleteConfirm": "라이브러리에서 \"{0}\"을(를) 삭제할까요?",
+  "VisualizerTextColor": "글자 색",
+  "VisualizerTextAuto": "자동",
+  "VisualizerTextAutoTip": "뒤 배경에 맞춰 흰색 또는 어두운 글자를 고릅니다",
+  "VisualizerTextWhite": "흰색",
+  "VisualizerTextBlack": "검정",
+  "VisualizerBackdrop": "가사 뒤 배경",
+  "VisualizerBackdropTip": "어떤 배경에서도 읽히도록 가사 뒤에 부드러운 베일과 그림자를 넣습니다"
 }

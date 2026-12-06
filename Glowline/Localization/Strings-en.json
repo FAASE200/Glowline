@@ -452,5 +452,12 @@
   "VisualizerLibraryEmpty": "No saved visualizers yet.",
   "VisualizerLibraryApply": "Use this visualizer",
   "VisualizerLibraryDelete": "Delete",
-  "VisualizerLibraryDeleteConfirm": "Delete \"{0}\" from the library?"
+  "VisualizerLibraryDeleteConfirm": "Delete \"{0}\" from the library?",
+  "VisualizerTextColor": "Text color",
+  "VisualizerTextAuto": "Auto",
+  "VisualizerTextAutoTip": "White or dark text, chosen from the background behind it",
+  "VisualizerTextWhite": "White",
+  "VisualizerTextBlack": "Black",
+  "VisualizerBackdrop": "Backdrop behind the lyrics",
+  "VisualizerBackdropTip": "A soft veil and shadow behind the lyrics so they read on any background"
 }
