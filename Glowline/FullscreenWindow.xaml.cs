@@ -975,6 +975,8 @@ public partial class FullscreenWindow : Window
                 ApplyGlideSpread(now, target);
                 ScrollTransform.Y = _scrollOffset;
 
+                var inactiveOpacity = Math.Clamp(_visualizerActive ? Visualizer.LyricsInactiveOpacity : App.Designs.Active.Lyrics.InactiveOpacity, 0, 1);
+                var emphasis = StepLineActivity(dt, intro);
                 for (var i = 0; i < _blocks.Count; i++)
                 {
                     var block = _blocks[i];
@@ -988,8 +990,9 @@ public partial class FullscreenWindow : Window
                     var center = top + _heights[i] / 2;
                     var distance = Math.Abs(center - hostHeight / 2);
                     var fade = Math.Clamp(1 - distance / (hostHeight * 0.42), 0, 1);
-                    var inactiveOpacity = Math.Clamp(_visualizerActive ? Visualizer.LyricsInactiveOpacity : App.Designs.Active.Lyrics.InactiveOpacity, 0, 1);
-                    var opacity = intro ? inactiveOpacity * fade : (i == _currentLine ? fade : inactiveOpacity * fade);
+                    var active = _lineActive[i];
+                    var opacity = (inactiveOpacity + (1 - inactiveOpacity) * active) * fade;
+                    if (emphasis) ApplyLineEmphasis(block, active);
                     if (!intro && i == _hoverLine && i != _currentLine)
                         opacity = Math.Min(1, opacity + 0.22 * fade);
                     if (Math.Abs(block.Opacity - opacity) > 0.003)

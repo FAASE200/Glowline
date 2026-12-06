@@ -29,6 +29,7 @@ public partial class FullscreenWindow
         animate &= !App.Designs.Active.ReduceMotion;
         LinesLayer.Children.Clear();
         _blocks.Clear();
+        _lineActive.Clear();
         _heights.Clear();
         _tops.Clear();
         _wordLine = null;
@@ -490,6 +491,57 @@ public partial class FullscreenWindow
             var own = GlideEase((t - delay) / TimedScrollGlide);
             Canvas.SetTop(_blocks[i], _tops[i] + distance * (own - lead));
         }
+    }
+
+    // Apple Music style: the line being sung brightens and grows a little as it becomes current, and the one
+    // before it dims and settles back, both over ~0.3 s instead of switching in one frame.
+    const double LineActivityTime = 0.11;   // time constant of the ease (settles in about three of these)
+    const double InactiveLineScale = 0.96;
+
+    readonly List<double> _lineActive = new();
+
+    /// <summary>Eases every line toward being current (1) or not (0). Returns whether lines are scaled.</summary>
+    bool StepLineActivity(double dt, bool intro)
+    {
+        var snap = App.Designs.Active.ReduceMotion;
+        if (_lineActive.Count != _blocks.Count)
+        {
+            _lineActive.Clear();
+            for (var i = 0; i < _blocks.Count; i++) _lineActive.Add(!intro && i == _currentLine ? 1 : 0);
+        }
+        var k = snap ? 1 : 1 - Math.Exp(-dt / LineActivityTime);
+        for (var i = 0; i < _lineActive.Count; i++)
+        {
+            var target = !intro && i == _currentLine ? 1.0 : 0.0;
+            var a = _lineActive[i];
+            if (a == target) continue;
+            a += (target - a) * k;
+            if (Math.Abs(target - a) < 0.002) a = target;
+            _lineActive[i] = a;
+        }
+        var emphasis = TimedScrollOn;
+        if (!emphasis && _linesScaled)
+        {
+            _linesScaled = false;
+            foreach (var block in _blocks) block.RenderTransform = null;
+        }
+        _linesScaled |= emphasis;
+        return emphasis;
+    }
+
+    bool _linesScaled;
+
+    void ApplyLineEmphasis(TextBlock block, double active)
+    {
+        var scale = InactiveLineScale + (1 - InactiveLineScale) * active;
+        if (block.RenderTransform is not ScaleTransform st)
+        {
+            st = new ScaleTransform();
+            block.RenderTransform = st;
+        }
+        var originX = block.TextAlignment switch { TextAlignment.Left => 0.0, TextAlignment.Right => 1.0, _ => 0.5 };
+        if (block.RenderTransformOrigin.X != originX) block.RenderTransformOrigin = new Point(originX, 0.5);
+        if (Math.Abs(st.ScaleX - scale) > 0.0004) st.ScaleX = st.ScaleY = scale;
     }
 
     void OnHostResized()
