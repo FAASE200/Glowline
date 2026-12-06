@@ -33,6 +33,12 @@
         <SolidColorBrush x:Key="GlassFillActive" Color="#1FFFFFFF"/>
         <SolidColorBrush x:Key="OverlayHover" Color="#FFFFFF"/>
         <SolidColorBrush x:Key="OnAccent" Color="#080A0F"/>
+        <SolidColorBrush x:Key="SwitchOn" Color="#F4F4F6"/>
+        <SolidColorBrush x:Key="SegFill" Color="#F4F4F6"/>
+        <SolidColorBrush x:Key="SegBarFill" Color="Transparent"/>
+        <SolidColorBrush x:Key="ButtonFill" Color="Transparent"/>
+        <SolidColorBrush x:Key="ButtonBorder" Color="#23FFFFFF"/>
+        <SolidColorBrush x:Key="SliderThumb" Color="#F4F4F6"/>
 
         <Style x:Key="Section" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource SectionFill}"/>
@@ -47,11 +53,12 @@
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
-            <Setter Property="Typography.Capitals" Value="AllSmallCaps"/>
+            <Setter Property="Typography.Capitals" Value="{DynamicResource UiCapitals}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
 
         <Style x:Key="SectionNumber" TargetType="TextBlock">
+            <Setter Property="Visibility" Value="{DynamicResource UiSectionNumberVisibility}"/>
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
@@ -74,9 +81,9 @@
         </Style>
 
         <Style TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Background" Value="{DynamicResource ButtonFill}"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ButtonBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="12,6"/>
             <Setter Property="FontSize" Value="12.5"/>
@@ -85,10 +92,10 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Grid>
-                            <Border x:Name="Bd" CornerRadius="2" Background="{TemplateBinding Background}"
+                            <Border x:Name="Bd" CornerRadius="{DynamicResource UiRadiusButton}" Background="{TemplateBinding Background}"
                                     BorderBrush="{TemplateBinding BorderBrush}"
                                     BorderThickness="{TemplateBinding BorderThickness}"/>
-                            <Border x:Name="Hl" CornerRadius="2" Background="{DynamicResource OverlayHover}" Opacity="0"/>
+                            <Border x:Name="Hl" CornerRadius="{DynamicResource UiRadiusButton}" Background="{DynamicResource OverlayHover}" Opacity="0"/>
                             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Grid>
                         <ControlTemplate.Triggers>
@@ -168,7 +175,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Grid>
-                            <Border x:Name="Bd" CornerRadius="2" Background="{DynamicResource Hover}" Opacity="0"/>
+                            <Border x:Name="Bd" CornerRadius="{DynamicResource UiRadiusButton}" Background="{DynamicResource Hover}" Opacity="0"/>
                             <Border x:Name="Bar" Width="2" Background="{DynamicResource Accent}" HorizontalAlignment="Left" Opacity="0"/>
                             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
                         </Grid>
@@ -195,7 +202,16 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
                         <StackPanel Orientation="Horizontal" Background="Transparent">
-                            <Border x:Name="Box" Width="16" Height="16" CornerRadius="2"
+                            <Grid x:Name="Sw" Width="{DynamicResource UiSwitchWidth}" Height="{DynamicResource UiSwitchHeight}"
+                                  Visibility="{DynamicResource UiSwitchVisibility}" VerticalAlignment="Center">
+                                <Border x:Name="SwTrack" CornerRadius="{DynamicResource UiRadiusSwitch}" Background="{DynamicResource Line}"/>
+                                <Border x:Name="SwThumb" Width="{DynamicResource UiSwitchThumb}" Height="{DynamicResource UiSwitchThumb}"
+                                        Background="White" CornerRadius="{DynamicResource UiRadiusSwitchThumb}"
+                                        Effect="{DynamicResource UiGlow}" HorizontalAlignment="Left"
+                                        Margin="{DynamicResource UiSwitchInsetLeft}"/>
+                            </Grid>
+                            <Border x:Name="Box" Width="16" Height="16" CornerRadius="{DynamicResource UiRadiusCheck}"
+                                    Visibility="{DynamicResource UiCheckVisibility}"
                                     Background="Transparent" BorderBrush="{DynamicResource Line}" BorderThickness="1"
                                     VerticalAlignment="Center">
                                 <Path x:Name="Check" Data="M 3 7.5 L 6.5 11 L 13 4" Stroke="{DynamicResource OnAccent}"
@@ -210,6 +226,9 @@
                                 <Setter TargetName="Box" Property="Background" Value="{DynamicResource Accent}"/>
                                 <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                                 <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="SwTrack" Property="Background" Value="{DynamicResource SwitchOn}"/>
+                                <Setter TargetName="SwThumb" Property="HorizontalAlignment" Value="Right"/>
+                                <Setter TargetName="SwThumb" Property="Margin" Value="{DynamicResource UiSwitchInsetRight}"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}"/>
@@ -232,8 +251,9 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Grid>
-                            <Border x:Name="Fill" Background="{DynamicResource Accent}" Margin="1"
-                                    CornerRadius="{DynamicResource UiRadiusSegment}" Opacity="0"/>
+                            <Border x:Name="Fill" Background="{DynamicResource SegFill}" Margin="1"
+                                    CornerRadius="{DynamicResource UiRadiusSegment}" Opacity="0"
+                                    Effect="{DynamicResource UiGlow}"/>
                             <ContentPresenter Margin="10,5,10,8" HorizontalAlignment="Center" VerticalAlignment="Center"
                                               TextElement.Foreground="{TemplateBinding Foreground}"/>
                             <Border x:Name="Rule" Height="2" Background="{DynamicResource Accent}"
@@ -258,7 +278,7 @@
         </Style>
 
         <Style x:Key="SegmentBar" TargetType="Border">
-            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Background" Value="{DynamicResource SegBarFill}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
             <Setter Property="BorderThickness" Value="{DynamicResource UiSegBarBorder}"/>
             <Setter Property="CornerRadius" Value="{DynamicResource UiRadiusSegmentBar}"/>
@@ -271,22 +291,22 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Slider">
                         <Grid VerticalAlignment="Center">
-                            <Border Height="2" Background="{DynamicResource Line}" VerticalAlignment="Center"/>
+                            <Border Height="{DynamicResource UiTrackHeight}" CornerRadius="{DynamicResource UiRadiusTrack}" Background="{DynamicResource Line}" VerticalAlignment="Center"/>
                             <Track x:Name="PART_Track" VerticalAlignment="Center">
                                 <Track.DecreaseRepeatButton>
                                     <RepeatButton Command="Slider.DecreaseLarge" Focusable="False" Background="{DynamicResource Accent}">
                                         <RepeatButton.Template>
                                             <ControlTemplate TargetType="RepeatButton">
-                                                <Border Height="2" Background="{TemplateBinding Background}" VerticalAlignment="Center"/>
+                                                <Border Height="{DynamicResource UiTrackHeight}" CornerRadius="{DynamicResource UiRadiusTrack}" Background="{TemplateBinding Background}" VerticalAlignment="Center"/>
                                             </ControlTemplate>
                                         </RepeatButton.Template>
                                     </RepeatButton>
                                 </Track.DecreaseRepeatButton>
                                 <Track.Thumb>
-                                    <Thumb Width="12" Height="12">
+                                    <Thumb Width="{DynamicResource UiSliderThumb}" Height="{DynamicResource UiSliderThumb}">
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
-                                                <Ellipse Fill="{DynamicResource Accent}"/>
+                                                <Ellipse Fill="{DynamicResource SliderThumb}" Effect="{DynamicResource UiGlow}"/>
                                             </ControlTemplate>
                                         </Thumb.Template>
                                     </Thumb>
@@ -1216,6 +1236,9 @@
                                            FontSize="12" VerticalAlignment="Center"/>
                                 <Border Grid.Column="1" Style="{StaticResource SegmentBar}">
                                     <StackPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="StyleAppleRadio" Content="{loc:T InterfaceStyleApple}"
+                                                     GroupName="InterfaceStyle" Style="{StaticResource SegmentRadio}"
+                                                     Checked="InterfaceStyle_Changed"/>
                                         <RadioButton x:Name="StyleClassicRadio" Content="{loc:T InterfaceStyleClassic}"
                                                      GroupName="InterfaceStyle" Style="{StaticResource SegmentRadio}"
                                                      Checked="InterfaceStyle_Changed"/>

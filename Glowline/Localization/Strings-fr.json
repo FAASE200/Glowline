@@ -633,6 +633,7 @@
   "InterfaceStyle": "Style de l'interface",
   "InterfaceStyleClassic": "Classique",
   "InterfaceStyleStudio": "Studio",
-  "InterfaceStyleHint": "Studio est plat et dense, avec des angles droits et des sélections pleines. Terminal est un écran à phosphore vert avec une police à chasse fixe et des lignes de balayage. Classique est l'aspect verre doux. S'applique au menu rapide, au menu avancé et au créateur.",
+  "InterfaceStyleApple": "Apple",
+  "InterfaceStyleHint": "Apple est le style par défaut : cartes blanches, commandes arrondies et interrupteurs verts. Studio est plat et dense, avec des angles droits et des sélections pleines. Terminal est un écran à phosphore vert avec une police à chasse fixe et des lignes de balayage. Classique est l'aspect verre doux. S'applique au menu rapide, au menu avancé et au créateur.",
   "InterfaceStyleTerminal": "Terminal"
 }

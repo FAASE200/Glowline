@@ -117,15 +117,18 @@
         <SolidColorBrush x:Key="SettingsGlassFillActive" Color="#1FFFFFFF"/>
         <SolidColorBrush x:Key="SettingsOverlayHover" Color="#FFFFFF"/>
         <SolidColorBrush x:Key="SettingsOnAccent" Color="#080A0F"/>
+        <SolidColorBrush x:Key="SettingsSwitchOn" Color="#F4F4F6"/>
+        <SolidColorBrush x:Key="SettingsSliderThumb" Color="#F4F4F6"/>
 
         <Style x:Key="SettingsSection" TargetType="TextBlock">
             <Setter Property="FontSize" Value="10.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{DynamicResource SettingsMuted}"/>
-            <Setter Property="Typography.Capitals" Value="AllSmallCaps"/>
+            <Setter Property="Typography.Capitals" Value="{DynamicResource UiCapitals}"/>
         </Style>
 
         <Style x:Key="SettingsSectionNumber" TargetType="TextBlock">
+            <Setter Property="Visibility" Value="{DynamicResource UiSectionNumberVisibility}"/>
             <Setter Property="FontSize" Value="10.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{DynamicResource SettingsAccent}"/>
@@ -143,18 +146,19 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
-                        <Grid Width="40" Height="22">
+                        <Grid Width="{DynamicResource UiSwitchWidth}" Height="{DynamicResource UiSwitchHeight}">
                             <Border x:Name="Track" CornerRadius="{DynamicResource UiRadiusSwitch}" Background="{DynamicResource SettingsTrack}"/>
-                            <Border x:Name="Thumb" Width="16" Height="16" Background="{DynamicResource SettingsThumb}"
+                            <Border x:Name="Thumb" Width="{DynamicResource UiSwitchThumb}" Height="{DynamicResource UiSwitchThumb}" Background="{DynamicResource SettingsThumb}"
                                     CornerRadius="{DynamicResource UiRadiusSwitchThumb}"
                                     BorderBrush="{DynamicResource SettingsThumbStroke}"
-                                    BorderThickness="1" HorizontalAlignment="Left" Margin="3,0,0,0"/>
+                                    Effect="{DynamicResource UiGlow}"
+                                    BorderThickness="1" HorizontalAlignment="Left" Margin="{DynamicResource UiSwitchInsetLeft}"/>
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource SettingsAccent}"/>
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource SettingsSwitchOn}"/>
                                 <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
-                                <Setter TargetName="Thumb" Property="Margin" Value="0,0,3,0"/>
+                                <Setter TargetName="Thumb" Property="Margin" Value="{DynamicResource UiSwitchInsetRight}"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Track" Property="Opacity" Value="0.86"/>
@@ -216,7 +220,7 @@
         <Style x:Key="SettingsSegmentBar" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource SettingsGlassFill}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource SettingsGlassBorder}"/>
-            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderThickness" Value="{DynamicResource UiSegBarFullBorder}"/>
             <Setter Property="CornerRadius" Value="{DynamicResource UiRadiusSegmentBar}"/>
             <Setter Property="Padding" Value="3"/>
         </Style>
@@ -227,13 +231,13 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Slider">
                         <Grid VerticalAlignment="Center">
-                            <Border Height="2" Background="{DynamicResource SettingsLine}" VerticalAlignment="Center"/>
+                            <Border Height="{DynamicResource UiTrackHeight}" CornerRadius="{DynamicResource UiRadiusTrack}" Background="{DynamicResource SettingsLine}" VerticalAlignment="Center"/>
                             <Track x:Name="PART_Track" VerticalAlignment="Center">
                                 <Track.DecreaseRepeatButton>
                                     <RepeatButton Command="Slider.DecreaseLarge" Focusable="False" Background="{DynamicResource SettingsAccent}">
                                         <RepeatButton.Template>
                                             <ControlTemplate TargetType="RepeatButton">
-                                                <Border Height="2" Background="{TemplateBinding Background}" VerticalAlignment="Center"/>
+                                                <Border Height="{DynamicResource UiTrackHeight}" CornerRadius="{DynamicResource UiRadiusTrack}" Background="{TemplateBinding Background}" VerticalAlignment="Center"/>
                                             </ControlTemplate>
                                         </RepeatButton.Template>
                                     </RepeatButton>
@@ -242,7 +246,7 @@
                                     <Thumb Width="{DynamicResource UiThumbWidth}" Height="{DynamicResource UiThumbHeight}">
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
-                                                <Border Background="{DynamicResource SettingsAccent}" CornerRadius="{DynamicResource UiRadiusThumb}"
+                                                <Border Background="{DynamicResource SettingsSliderThumb}" CornerRadius="{DynamicResource UiRadiusThumb}"
                                                         Effect="{DynamicResource UiGlow}"/>
                                             </ControlTemplate>
                                         </Thumb.Template>
@@ -1138,6 +1142,8 @@
                                        Foreground="{DynamicResource SettingsMuted}" Margin="0,16,0,0"/>
                             <Border Style="{StaticResource SettingsSegmentBar}" HorizontalAlignment="Left" Margin="0,6,0,0">
                                 <StackPanel Orientation="Horizontal">
+                                    <RadioButton x:Name="SettingsStyleAppleRadio" Content="{loc:T InterfaceStyleApple}"
+                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickInterfaceStyle"/>
                                     <RadioButton x:Name="SettingsStyleClassicRadio" Content="{loc:T InterfaceStyleClassic}"
                                                  Style="{StaticResource SettingsSegment}" GroupName="QuickInterfaceStyle"/>
                                     <RadioButton x:Name="SettingsStyleStudioRadio" Content="{loc:T InterfaceStyleStudio}"

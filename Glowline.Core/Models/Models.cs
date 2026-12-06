@@ -110,12 +110,13 @@ public enum WordAnimationStyle
     Wave,
 }
 
-/// <summary>How the quick menu, the advanced menu and the builder look: soft glass, a flat studio look, or a phosphor terminal.</summary>
+/// <summary>How the quick menu, the advanced menu and the builder look: soft glass, a flat studio look, a phosphor terminal, or the Apple look.</summary>
 public enum InterfaceStyle
 {
     Classic,
     Studio,
     Terminal,
+    Apple,
 }
 
 public sealed class AppSettings
@@ -131,7 +132,10 @@ public sealed class AppSettings
     public InterfaceTheme InterfaceTheme { get; set; } = InterfaceTheme.Dark;
     public bool InterfaceGlassEnabled { get; set; } = true;
     [JsonConverter(typeof(JsonStringEnumConverter))]
-    public InterfaceStyle InterfaceStyle { get; set; } = InterfaceStyle.Classic;
+    public InterfaceStyle InterfaceStyle { get; set; } = InterfaceStyle.Apple;
+
+    /// <summary>Which interface renewal the saved settings already went through (1 = the Apple look became the default).</summary>
+    public int InterfaceRevision { get; set; }
     public bool SoundSenseEnabled { get; set; } = true;
     public double SoundSenseIntensity { get; set; } = 0.7;
     [JsonConverter(typeof(JsonStringEnumConverter))]

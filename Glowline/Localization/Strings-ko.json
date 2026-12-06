@@ -633,6 +633,7 @@
   "InterfaceStyle": "인터페이스 스타일",
   "InterfaceStyleClassic": "클래식",
   "InterfaceStyleStudio": "스튜디오",
-  "InterfaceStyleHint": "스튜디오는 평평하고 촘촘하며 모서리가 각지고 선택 항목이 채워집니다. 터미널은 고정폭 글꼴과 주사선이 있는 녹색 형광 화면입니다. 클래식은 부드러운 유리 느낌입니다. 빠른 메뉴, 고급 메뉴, 빌더에 적용됩니다.",
+  "InterfaceStyleApple": "Apple",
+  "InterfaceStyleHint": "Apple이 기본값이며 흰색 카드, 둥근 컨트롤, 녹색 스위치를 사용합니다. 스튜디오는 평평하고 촘촘하며 모서리가 각지고 선택 항목이 채워집니다. 터미널은 고정폭 글꼴과 주사선이 있는 녹색 형광 화면입니다. 클래식은 부드러운 유리 느낌입니다. 빠른 메뉴, 고급 메뉴, 빌더에 적용됩니다.",
   "InterfaceStyleTerminal": "터미널"
 }

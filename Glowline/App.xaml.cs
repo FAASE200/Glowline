@@ -75,6 +75,9 @@ public partial class App : Application
             _mutex = new Mutex(true, "Glowline_SingleInstance", out var createdNew);
             if (!createdNew)
             {
+                // Started by double-clicking a .glow file while Glowline is running: hand the file over.
+                var requested = GlowFileAssociation.FromArguments(e.Args);
+                if (requested is not null) GlowOpenRequests.Post(requested);
                 for (var i = 0; i < 20; i++)
                 {
                     try
@@ -104,7 +107,12 @@ public partial class App : Application
                     while (_showEvent.WaitOne())
                     {
                         if (IsExiting) break;
-                        Dispatcher.BeginInvoke(new Action(ShowPrimaryWindow));
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            ShowPrimaryWindow();
+                            foreach (var file in GlowOpenRequests.TakeAll())
+                                if (Primary is { } window) _ = window.OpenGlowFileAsync(file);
+                        }));
                     }
                 }
                 catch
@@ -116,6 +124,12 @@ public partial class App : Application
             };
             _showThread.Start();
         }
+
+        // A short loading screen, unless this is a tool run (probes, snapshots) or a quiet start with Windows.
+        var toolRun = e.Args.Any(a => a.StartsWith("--", StringComparison.Ordinal) &&
+            !a.Equals("--soft", StringComparison.OrdinalIgnoreCase) && !a.Equals("--hard", StringComparison.OrdinalIgnoreCase));
+        if (!SnapshotMode && !seekProbe && !toolRun) SplashScreen.Show();
+        var openOnStart = GlowFileAssociation.FromArguments(e.Args);
 
         DispatcherUnhandledException += (_, args) =>
         {
@@ -149,6 +163,13 @@ public partial class App : Application
         if (migrated) Settings.Save();
 
         Loc.SetLanguage(Settings.Settings.Language);
+        // The interface renewal: everyone moves to the Apple look once; the old styles stay in the selector.
+        if (Settings.Settings.InterfaceRevision < 1)
+        {
+            Settings.Settings.InterfaceRevision = 1;
+            Settings.Settings.InterfaceStyle = InterfaceStyle.Apple;
+            Settings.ScheduleSave();
+        }
         InterfaceStyleService.Apply(Settings.Settings.InterfaceStyle);
         var qaLanguage = Environment.GetEnvironmentVariable("GLOWLINE_QA_LANG");
         if (!string.IsNullOrWhiteSpace(qaLanguage))
@@ -243,6 +264,12 @@ public partial class App : Application
 
         Primary = new FullscreenWindow(Settings, Media, Lyrics, CoverArt, AnimatedCover);
         Primary.OpenPrimary();
+        SplashScreen.Close();
+        if (!SnapshotMode)
+        {
+            GlowFileAssociation.EnsureRegistered();
+            if (openOnStart is not null) _ = Primary.OpenGlowFileAsync(openOnStart);
+        }
         _ = InitMediaAsync();
         Updates.StartAutoChecks();
         StartExtras();
@@ -846,6 +873,52 @@ public partial class App : Application
                 fullscreen.DebugSetVisualizer(false, null, editing: false);
                 await Task.Delay(500);
                 Log.Write("scene (off): " + fullscreen.DebugScene());
+            }
+
+            // GLOWLINE_QA_STYLES=1 captures the quick menu, the advanced menu and the builder in each interface style and theme.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_STYLES") == "1")
+            {
+                var previousStyle = Settings.Settings.InterfaceStyle;
+                var previousTheme = Settings.Settings.InterfaceTheme;
+                foreach (var (style, theme) in new[]
+                {
+                    (InterfaceStyle.Apple, InterfaceTheme.Light), (InterfaceStyle.Apple, InterfaceTheme.Dark),
+                    (InterfaceStyle.Classic, InterfaceTheme.Dark), (InterfaceStyle.Terminal, InterfaceTheme.Dark),
+                })
+                {
+                    Settings.Settings.InterfaceTheme = theme;
+                    Settings.Settings.InterfaceStyle = style;
+                    ThemePaletteService.SetInterfaceTheme(theme);
+                    InterfaceStyleService.Apply(style);
+                    MainWindowRef!.ApplyInterfaceThemeSettings();
+                    fullscreen.ApplyInterfaceTheme();
+                    await Task.Delay(500);
+                    var tag = $"{style}-{theme}".ToLowerInvariant();
+                    var ground = theme == InterfaceTheme.Light ? Colors.White : Colors.Black;
+                    MainWindowRef.Height = 1500;
+                    MainWindowRef.UpdateLayout();
+                    await Task.Delay(400);
+                    SnapshotWindow(MainWindowRef, Path.Combine(dir, $"style-{tag}-advanced.png"), ground);
+                    MainWindowRef.Height = 840;
+                    fullscreen.DebugSetSettingsPanel(true);
+                    await Task.Delay(400);
+                    SnapshotWindow(fullscreen, Path.Combine(dir, $"style-{tag}-quick.png"), ground);
+                    fullscreen.DebugSetSettingsPanel(false);
+                    fullscreen.DebugSetVisualizer(true, "", editing: true);
+                    await Task.Delay(500);
+                    fullscreen.DebugBuildScene();
+                    fullscreen.DebugSelectLayer(1);
+                    await Task.Delay(700);
+                    SnapshotWindow(fullscreen, Path.Combine(dir, $"style-{tag}-builder.png"), ground);
+                    fullscreen.DebugSetVisualizer(false, null, editing: false);
+                    await Task.Delay(400);
+                }
+                Settings.Settings.InterfaceTheme = previousTheme;
+                Settings.Settings.InterfaceStyle = previousStyle;
+                ThemePaletteService.SetInterfaceTheme(previousTheme);
+                InterfaceStyleService.Apply(previousStyle);
+                MainWindowRef!.ApplyInterfaceThemeSettings();
+                fullscreen.ApplyInterfaceTheme();
             }
 
             // GLOWLINE_QA_VISUALIZER=<image, GIF or video> also captures the visualizer mode.

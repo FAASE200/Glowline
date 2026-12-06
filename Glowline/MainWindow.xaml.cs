@@ -228,7 +228,8 @@ public partial class MainWindow : Window
     void ApplyThemePalette(ThemePalette palette)
     {
         var terminal = InterfaceStyleService.IsTerminal;
-        if (terminal) palette = ThemePalette.Phosphor;
+        var apple = InterfaceStyleService.IsApple;
+        palette = ThemePalette.For(InterfaceStyleService.Current, palette);
         var glass = _settings.Settings.InterfaceGlassEnabled;
         SetPaletteBrush("Ink", palette.Ink);
         SetPaletteBrush("Muted", palette.Muted);
@@ -252,9 +253,22 @@ public partial class MainWindow : Window
         SetPaletteBrush("OverlayHover", palette.OverlayHover);
         SetPaletteBrush("OnAccent", palette.OnAccent);
         var studio = InterfaceStyleService.IsStudio;
-        SetPaletteBrush("SegCheckedInk", studio ? palette.OnAccent : palette.Ink);
-        Resources["SectionFill"] = studio ? new SolidColorBrush(palette.GlassFill) : Brushes.Transparent;
+        SetPaletteBrush("SegCheckedInk", studio && !apple ? palette.OnAccent : palette.Ink);
+        SetPaletteBrush("SegFill", apple ? palette.SegmentActive ?? palette.Thumb : palette.Accent);
+        SetPaletteBrush("SegBarFill", apple ? palette.GlassFill : Colors.Transparent);
+        SetPaletteBrush("ButtonFill", apple ? palette.GlassFill : Colors.Transparent);
+        SetPaletteBrush("ButtonBorder", apple ? Colors.Transparent : palette.Line);
+        SetPaletteBrush("SwitchOn", palette.SwitchOn ?? palette.Accent);
+        SetPaletteBrush("SliderThumb", palette.SliderThumb ?? palette.Accent);
+        Resources["SectionFill"] = apple ? new SolidColorBrush(palette.Paper) : studio ? new SolidColorBrush(palette.GlassFill) : Brushes.Transparent;
         if (studio) SetPaletteBrush("Line", palette.Line);
+        if (apple)
+        {
+            // Cards sit on a canvas of their own, so the window keeps a gray ground even with glass on.
+            SetPaletteBrush("Paper", glass ? WithAlpha(palette.Canvas, 0xF2) : palette.Canvas);
+            SetPaletteBrush("WindowBackground", glass ? WithAlpha(palette.Canvas, 0xF2) : palette.Canvas);
+            SetPaletteBrush("TitleBarSurface", glass ? WithAlpha(palette.Canvas, 0xF2) : palette.Canvas);
+        }
         if (terminal)
         {
             var scan = ThemePalette.Scanlines(palette.Paper);
@@ -632,6 +646,7 @@ public partial class MainWindow : Window
         ThemeLightRadio.IsChecked = s.InterfaceTheme == InterfaceTheme.Light;
         ThemeDarkRadio.IsChecked = s.InterfaceTheme == InterfaceTheme.Dark;
         InterfaceGlassCheck.IsChecked = s.InterfaceGlassEnabled;
+        StyleAppleRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Apple;
         StyleClassicRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Classic;
         StyleStudioRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Studio;
         StyleTerminalRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Terminal;
@@ -1527,7 +1542,8 @@ public partial class MainWindow : Window
     {
         if (_loading) return;
         var style = StyleTerminalRadio.IsChecked == true ? InterfaceStyle.Terminal
-            : StyleStudioRadio.IsChecked == true ? InterfaceStyle.Studio : InterfaceStyle.Classic;
+            : StyleStudioRadio.IsChecked == true ? InterfaceStyle.Studio
+            : StyleAppleRadio.IsChecked == true ? InterfaceStyle.Apple : InterfaceStyle.Classic;
         if (_settings.Settings.InterfaceStyle == style) return;
         _settings.Settings.InterfaceStyle = style;
         _settings.ScheduleSave();

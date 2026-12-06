@@ -633,6 +633,7 @@
   "InterfaceStyle": "Estilo de interfaz",
   "InterfaceStyleClassic": "Clásico",
   "InterfaceStyleStudio": "Studio",
-  "InterfaceStyleHint": "Studio es plano y compacto, con esquinas rectas y selecciones rellenas. Terminal es una pantalla de fósforo verde con fuente monoespaciada y líneas de barrido. Clásico es el aspecto suave de cristal. Se aplica al menú rápido, al menú avanzado y al constructor.",
+  "InterfaceStyleApple": "Apple",
+  "InterfaceStyleHint": "Apple es el predeterminado: tarjetas blancas, controles redondeados e interruptores verdes. Studio es plano y compacto, con esquinas rectas y selecciones rellenas. Terminal es una pantalla de fósforo verde con fuente monoespaciada y líneas de barrido. Clásico es el aspecto suave de cristal. Se aplica al menú rápido, al menú avanzado y al constructor.",
   "InterfaceStyleTerminal": "Terminal"
 }

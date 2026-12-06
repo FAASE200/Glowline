@@ -425,10 +425,11 @@ public partial class FullscreenWindow
         host.Children.Add(DockHeading("InterfaceStyle"));
         VizSegments(host, null, new (InterfaceStyle, object)[]
         {
+            (InterfaceStyle.Apple, Loc.T("InterfaceStyleApple")),
             (InterfaceStyle.Classic, Loc.T("InterfaceStyleClassic")),
             (InterfaceStyle.Studio, Loc.T("InterfaceStyleStudio")),
             (InterfaceStyle.Terminal, Loc.T("InterfaceStyleTerminal")),
-        }, 3, () => _settings.Settings.InterfaceStyle, style =>
+        }, 4, () => _settings.Settings.InterfaceStyle, style =>
         {
             _settings.Settings.InterfaceStyle = style;
             _settings.ScheduleSave();

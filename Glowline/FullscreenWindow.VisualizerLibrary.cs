@@ -360,6 +360,16 @@ public partial class FullscreenWindow
         Activate();
     }
 
+    /// <summary>A .glow file opened from Explorer: it goes through the same checks as an import, then is shown right away.</summary>
+    internal async Task OpenGlowFileAsync(string path)
+    {
+        if (!IsGlowFile(path) || !File.Exists(path)) return;
+        ShowPrimaryWindow();
+        Log.Write($"open .glow: '{Path.GetFileName(path)}'");
+        var imported = await ImportGlowFilesAsync(new[] { path });
+        if (imported.Count == 1) await ApplyVisualizerFromLibraryAsync(imported[0]);
+    }
+
     /// <summary>Adds shared .glow files to the library; a broken one is reported and skipped.</summary>
     internal async Task<List<VisualizerLibraryEntry>> ImportGlowFilesAsync(IEnumerable<string> paths)
     {

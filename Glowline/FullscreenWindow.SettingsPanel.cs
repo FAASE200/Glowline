@@ -81,6 +81,7 @@ public partial class FullscreenWindow
         SettingsThemeLightRadio.IsChecked = s.InterfaceTheme == InterfaceTheme.Light;
         SettingsThemeDarkRadio.IsChecked = s.InterfaceTheme == InterfaceTheme.Dark;
         SettingsInterfaceGlassCheck.IsChecked = s.InterfaceGlassEnabled;
+        SettingsStyleAppleRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Apple;
         SettingsStyleClassicRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Classic;
         SettingsStyleStudioRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Studio;
         SettingsStyleTerminalRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Terminal;
@@ -175,7 +176,8 @@ public partial class FullscreenWindow
     {
         if (_loadingSettingsPanel) return;
         var style = SettingsStyleTerminalRadio.IsChecked == true ? InterfaceStyle.Terminal
-            : SettingsStyleStudioRadio.IsChecked == true ? InterfaceStyle.Studio : InterfaceStyle.Classic;
+            : SettingsStyleStudioRadio.IsChecked == true ? InterfaceStyle.Studio
+            : SettingsStyleAppleRadio.IsChecked == true ? InterfaceStyle.Apple : InterfaceStyle.Classic;
         if (_settings.Settings.InterfaceStyle == style) return;
         _settings.Settings.InterfaceStyle = style;
         _settings.ScheduleSave();
@@ -202,6 +204,7 @@ public partial class FullscreenWindow
             SettingsThemeLightRadio.IsChecked = _settings.Settings.InterfaceTheme == InterfaceTheme.Light;
             SettingsThemeDarkRadio.IsChecked = _settings.Settings.InterfaceTheme == InterfaceTheme.Dark;
             SettingsInterfaceGlassCheck.IsChecked = _settings.Settings.InterfaceGlassEnabled;
+            SettingsStyleAppleRadio.IsChecked = _settings.Settings.InterfaceStyle == InterfaceStyle.Apple;
             SettingsStyleClassicRadio.IsChecked = _settings.Settings.InterfaceStyle == InterfaceStyle.Classic;
             SettingsStyleStudioRadio.IsChecked = _settings.Settings.InterfaceStyle == InterfaceStyle.Studio;
             SettingsStyleTerminalRadio.IsChecked = _settings.Settings.InterfaceStyle == InterfaceStyle.Terminal;
@@ -278,7 +281,8 @@ public partial class FullscreenWindow
     void ApplyQuickPalette(ThemePalette palette)
     {
         var terminal = InterfaceStyleService.IsTerminal;
-        if (terminal) palette = ThemePalette.Phosphor;
+        var apple = InterfaceStyleService.IsApple;
+        palette = ThemePalette.For(InterfaceStyleService.Current, palette);
         var glass = _settings?.Settings.InterfaceGlassEnabled == true;
         SetQuickPaletteBrush("SettingsPaper", palette.Paper);
         SetQuickPaletteBrush("SettingsInk", palette.Ink);
@@ -314,9 +318,11 @@ public partial class FullscreenWindow
             SetQuickPaletteBrush("SettingsBorder", palette.Line);
             SetQuickPaletteBrush("SettingsLine", palette.Line);
         }
-        SetQuickPaletteBrush("SettingsSegActive", studio ? palette.Accent : palette.GlassFillActive);
-        SetQuickPaletteBrush("SettingsSegActiveBorder", studio ? palette.Accent : palette.GlassBorder);
-        SetQuickPaletteBrush("SettingsSegActiveInk", studio ? palette.OnAccent : palette.Ink);
+        SetQuickPaletteBrush("SettingsSegActive", apple ? palette.SegmentActive ?? palette.Thumb : studio ? palette.Accent : palette.GlassFillActive);
+        SetQuickPaletteBrush("SettingsSegActiveBorder", apple ? Colors.Transparent : studio ? palette.Accent : palette.GlassBorder);
+        SetQuickPaletteBrush("SettingsSegActiveInk", apple ? palette.Ink : studio ? palette.OnAccent : palette.Ink);
+        SetQuickPaletteBrush("SettingsSwitchOn", palette.SwitchOn ?? palette.Accent);
+        SetQuickPaletteBrush("SettingsSliderThumb", palette.SliderThumb ?? palette.Accent);
     }
 
     void SetQuickPaletteBrush(string key, Color color) => Resources[key] = new SolidColorBrush(color);
