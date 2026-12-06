@@ -272,7 +272,7 @@ public partial class FullscreenWindow
     {
         ApplyQuickPalette(ThemePaletteService.Current);
         // The builder dock and menus read the same resources; rebuild what was made in code.
-        if (_dockOpen) RebuildDock();
+        if (_dockOpen) Dispatcher.BeginInvoke(DispatcherPriority.Background, RebuildDock);
     }
 
     void ApplyQuickPalette(ThemePalette palette)

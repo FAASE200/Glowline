@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Glowline.Localization;
 using Glowline.Models;
+using Glowline.Services;
 
 namespace Glowline;
 
@@ -420,6 +421,21 @@ public partial class FullscreenWindow
         host.Children.Add(VizHint("SceneListenTip"));
         VizSwitch(host, "SceneDemo", () => _sceneDemoForced, on => _sceneDemoForced = on, "SceneDemoTip");
         host.Children.Add(VizHint("SceneDemoTip"));
+
+        host.Children.Add(DockHeading("InterfaceStyle"));
+        VizSegments(host, null, new (InterfaceStyle, object)[]
+        {
+            (InterfaceStyle.Classic, Loc.T("InterfaceStyleClassic")),
+            (InterfaceStyle.Studio, Loc.T("InterfaceStyleStudio")),
+            (InterfaceStyle.Terminal, Loc.T("InterfaceStyleTerminal")),
+        }, 3, () => _settings.Settings.InterfaceStyle, style =>
+        {
+            _settings.Settings.InterfaceStyle = style;
+            _settings.ScheduleSave();
+            InterfaceStyleService.Apply(style);
+            ApplyInterfaceTheme();
+            App.MainWindowRef?.RefreshSettingsUi();
+        });
 
         host.Children.Add(DockHeading("SceneShortcutsTitle"));
         host.Children.Add(VizHint("SceneShortcuts"));
