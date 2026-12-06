@@ -1,0 +1,1022 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Glowline.Localization;
+using Glowline.Models;
+using Glowline.Services;
+
+namespace Glowline;
+
+// Visualizer mode: a separate full-screen look with only three parts (the
+// user's own background, the song credits and the lyrics), edited in place.
+public partial class FullscreenWindow
+{
+    enum VisualizerMenuKind { None, Background, Lyrics, Credits }
+
+    static readonly string[] VisualizerSwatchColors =
+    {
+        "#101018", "#000000", "#1B1F3B", "#2A0E3A", "#0E3A34", "#3A1410", "#F2EEE6", "#5B6CFF",
+    };
+
+    // Decoded GIF frames are kept under this budget; bigger GIFs are scaled down.
+    const long GifMemoryBudget = 96L * 1024 * 1024;
+    const int GifMaxSide = 1280;
+    const int GifMaxFrames = 500;
+
+    bool _visualizerActive;
+    bool _visualizerEditing;
+    bool _visualizerWired;
+    bool _loadingVisualizerMenu;
+    string _visualizerLoadedKey = "";
+    string _visualizerCreditsText = "";
+    VisualizerMenuKind _visualizerMenu = VisualizerMenuKind.None;
+    CancellationTokenSource? _visualizerLoadCts;
+    bool _visualizerVideoReady;
+    bool _visualizerVideoPlaying;
+    List<(BitmapSource Frame, TimeSpan Delay)>? _gifFrames;
+    int _gifIndex;
+    DispatcherTimer? _gifTimer;
+    bool _lyricsDragging;
+    bool _lyricsDragMoved;
+    Point _lyricsDragStart;
+    double _lyricsDragX;
+    double _lyricsDragY;
+
+    DesignVisualizer Visualizer => App.Designs.Active.Visualizer;
+
+    double VisualizerLyricsScale() => _visualizerActive ? Math.Clamp(Visualizer.LyricsScale, 0.6, 1.8) : 1;
+
+    void WireVisualizer()
+    {
+        if (_visualizerWired) return;
+        _visualizerWired = true;
+
+        // The menu grows when a file row appears: keep it on screen and clear of the edit bar.
+        VisualizerMenu.SizeChanged += (_, e) =>
+        {
+            if (!e.HeightChanged || VisualizerMenu.Visibility != Visibility.Visible) return;
+            var left = Canvas.GetLeft(VisualizerMenu);
+            var top = Canvas.GetTop(VisualizerMenu);
+            if (double.IsNaN(left) || double.IsNaN(top)) return;
+            PlaceVisualizerMenu(left, top, VisualizerMenu.ActualWidth, VisualizerMenu.ActualHeight,
+                VisualizerCanvas.ActualWidth, VisualizerCanvas.ActualHeight);
+        };
+
+        EditVisualizerButton.Click += (_, __) => ToggleVisualizerEditing();
+        SettingsEditVisualizerButton.Click += (_, __) =>
+        {
+            CloseSettingsPanel();
+            if (!Visualizer.Enabled) SetVisualizerEnabled(true);
+            BeginVisualizerEditing();
+        };
+        SettingsVisualizerCheck.Checked += (_, __) => OnVisualizerSwitch(true);
+        SettingsVisualizerCheck.Unchecked += (_, __) => OnVisualizerSwitch(false);
+        VisualizerDoneButton.Click += (_, __) => EndVisualizerEditing();
+        VisualizerBackgroundButton.Click += (_, __) =>
+            OpenVisualizerMenu(VisualizerMenuKind.Background, VisualizerEditBar);
+        VisualizerMenuClose.Click += (_, __) => CloseVisualizerMenu();
+        VisualizerPickFileButton.Click += async (_, __) => await PickVisualizerBackgroundAsync();
+        VisualizerRemoveFileButton.Click += (_, __) =>
+        {
+            Visualizer.BackgroundFile = "";
+            Visualizer.BackgroundKind = VisualizerBackgroundKind.Color;
+            OnVisualizerEdited(reloadBackground: true);
+            LoadVisualizerMenu();
+        };
+        VisualizerDimSlider.ValueChanged += (_, e) =>
+        {
+            if (_loadingVisualizerMenu) return;
+            Visualizer.BackgroundDim = Math.Round(e.NewValue) / 100.0;
+            VisualizerDim.Opacity = Visualizer.BackgroundDim;
+            PersistVisualizer();
+        };
+        VisualizerLyricsSizeSlider.ValueChanged += (_, e) =>
+        {
+            if (_loadingVisualizerMenu) return;
+            Visualizer.LyricsScale = Math.Round(e.NewValue) / 100.0;
+            ApplyTextStyle(force: false);
+            PersistVisualizer();
+        };
+        VisualizerLyricsWidthSlider.ValueChanged += (_, e) =>
+        {
+            if (_loadingVisualizerMenu) return;
+            Visualizer.LyricsWidthPercent = Math.Round(e.NewValue);
+            LayoutVisualizer();
+            PersistVisualizer();
+        };
+        VisualizerCenterLyricsButton.Click += (_, __) =>
+        {
+            Visualizer.LyricsX = 0.5;
+            Visualizer.LyricsY = 0.55;
+            LayoutVisualizer();
+            PersistVisualizer();
+            PositionVisualizerMenu(VisualizerLyricsBox);
+        };
+        VisualizerShowCreditsCheck.Checked += (_, __) => SetCreditsVisible(true);
+        VisualizerShowCreditsCheck.Unchecked += (_, __) => SetCreditsVisible(false);
+        VisualizerCreditsSizeSlider.ValueChanged += (_, e) =>
+        {
+            if (_loadingVisualizerMenu) return;
+            Visualizer.CreditsSize = Math.Round(e.NewValue);
+            ApplyVisualizerCreditsStyle();
+            PersistVisualizer();
+        };
+
+        foreach (var hex in VisualizerSwatchColors)
+        {
+            var color = ParseColor(hex);
+            var swatch = new Button
+            {
+                Width = 26,
+                Height = 26,
+                Margin = new Thickness(0, 0, 6, 6),
+                Padding = new Thickness(0),
+                Background = new SolidColorBrush(color),
+                Tag = hex,
+                ToolTip = hex,
+                BorderBrush = new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF)),
+                BorderThickness = new Thickness(1),
+                Style = (Style)FindResource("SettingsAction"),
+            };
+            swatch.Click += (_, __) =>
+            {
+                Visualizer.BackgroundColor = hex;
+                Visualizer.BackgroundFile = "";
+                Visualizer.BackgroundKind = VisualizerBackgroundKind.Color;
+                OnVisualizerEdited(reloadBackground: true);
+                LoadVisualizerMenu();
+            };
+            VisualizerSwatches.Children.Add(swatch);
+        }
+
+        VisualizerLyricsHandle.MouseLeftButtonDown += LyricsHandle_MouseDown;
+        VisualizerLyricsHandle.MouseMove += LyricsHandle_MouseMove;
+        VisualizerLyricsHandle.MouseLeftButtonUp += LyricsHandle_MouseUp;
+        VisualizerLyricsHandle.LostMouseCapture += (_, __) => _lyricsDragging = false;
+        VisualizerCreditsHandle.MouseLeftButtonUp += (_, e) =>
+        {
+            OpenVisualizerMenu(VisualizerMenuKind.Credits, VisualizerCreditsBox);
+            e.Handled = true;
+        };
+        VisualizerBackgroundHit.MouseLeftButtonUp += (_, e) =>
+        {
+            if (!_visualizerEditing) return;
+            if (_visualizerMenu != VisualizerMenuKind.None) CloseVisualizerMenu();
+            else OpenVisualizerMenu(VisualizerMenuKind.Background, null, e.GetPosition(VisualizerCanvas));
+            e.Handled = true;
+        };
+        VisualizerLayer.SizeChanged += (_, __) => LayoutVisualizer();
+    }
+
+    // ------------------------------------------------------------------
+    // Mode on / off
+
+    /// <summary>Applies the visualizer part of the active design (called with every design change).</summary>
+    void ApplyVisualizerMode(bool changed)
+    {
+        WireVisualizer();
+        var v = Visualizer;
+        var active = _visualizerActive;
+        EditVisualizerButton.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+
+        if (!active)
+        {
+            if (_visualizerEditing) EndVisualizerEditing(persist: false);
+            VisualizerLayer.Visibility = Visibility.Collapsed;
+            UnloadVisualizerBackground();
+            if (changed)
+            {
+                (_centeredTheme ? LightLayout : DarkLayout).Visibility = Visibility.Visible;
+                (_centeredTheme ? LightLayout : DarkLayout).Opacity = 1;
+                if (_isOpen && _settings.Settings.AnimatedCoversEnabled) ApplyAnimatedCoverSetting();
+            }
+            return;
+        }
+
+        VisualizerLayer.Visibility = Visibility.Visible;
+        // The regular layouts are fully covered: collapsing them keeps WPF
+        // from drawing (and the animated cover from decoding) what nobody sees.
+        DarkLayout.Visibility = Visibility.Collapsed;
+        LightLayout.Visibility = Visibility.Collapsed;
+        if (changed) StopAnimated();
+        VisualizerDim.Opacity = Math.Clamp(v.BackgroundDim, 0, 0.85);
+        LoadVisualizerBackground();
+        ApplyVisualizerCreditsStyle();
+        UpdateVisualizerCredits(animate: false);
+        LayoutVisualizer();
+        SyncVisualizerPlayback();
+    }
+
+    void OnVisualizerSwitch(bool on)
+    {
+        if (_loadingSettingsPanel) return;
+        SetVisualizerEnabled(on);
+        if (on)
+        {
+            CloseSettingsPanel();
+            BeginVisualizerEditing();
+        }
+    }
+
+    void SetVisualizerEnabled(bool on)
+    {
+        if (Visualizer.Enabled == on) return;
+        Visualizer.Enabled = on;
+        PersistVisualizer();
+        OnDesignChanged();
+    }
+
+    void PersistVisualizer()
+    {
+        if (App.SnapshotMode) return;
+        App.MainWindowRef?.PersistActiveDesign();
+    }
+
+    /// <summary>Re-applies what an in-place edit changed.</summary>
+    void OnVisualizerEdited(bool reloadBackground)
+    {
+        // A new background can change the ink (dark text on light colors), so
+        // the whole design is re-applied; the background itself only reloads if it changed.
+        if (reloadBackground) OnDesignChanged();
+        PersistVisualizer();
+    }
+
+    /// <summary>True when the visualizer shows a light solid color that needs dark text.</summary>
+    bool VisualizerIsLight()
+    {
+        if (!_visualizerActive) return false;
+        var v = Visualizer;
+        var hasFile = v.BackgroundKind != VisualizerBackgroundKind.Color &&
+                      VisualizerMediaStore.Resolve(v.BackgroundFile) is not null;
+        return !hasFile && Luminance(ParseColor(v.BackgroundColor)) >= 0.55;
+    }
+
+    Color VisualizerInk() => VisualizerIsLight() ? Color.FromRgb(0x14, 0x14, 0x18) : Colors.White;
+
+    // ------------------------------------------------------------------
+    // Layout of the three parts
+
+    void LayoutVisualizer()
+    {
+        if (!_visualizerActive) return;
+        var w = VisualizerLayer.ActualWidth;
+        var h = VisualizerLayer.ActualHeight;
+        if (w < 1 || h < 1) return;
+        var v = Visualizer;
+
+        var boxW = Math.Round(w * Math.Clamp(v.LyricsWidthPercent, 25, 95) / 100.0);
+        var boxH = Math.Round(Math.Clamp(h * 0.48, Math.Min(240, h), h));
+        if (Math.Abs(VisualizerLyricsBox.Width - boxW) > 0.5) VisualizerLyricsBox.Width = boxW;
+        if (Math.Abs(VisualizerLyricsBox.Height - boxH) > 0.5) VisualizerLyricsBox.Height = boxH;
+        PlaceLyricsBox(w, h, boxW, boxH);
+
+        VisualizerCredits.MaxWidth = Math.Max(240, w - 44 - 140);
+        UpdateVisualizerImageSize();
+    }
+
+    void PlaceLyricsBox(double w, double h, double boxW, double boxH)
+    {
+        var v = Visualizer;
+        var left = Math.Clamp(v.LyricsX * w - boxW / 2, 0, Math.Max(0, w - boxW));
+        var top = Math.Clamp(v.LyricsY * h - boxH / 2, 0, Math.Max(0, h - boxH));
+        Canvas.SetLeft(VisualizerLyricsBox, Math.Round(left));
+        Canvas.SetTop(VisualizerLyricsBox, Math.Round(top));
+    }
+
+    void UpdateVisualizerImageSize()
+    {
+        // Explicit size: an Image with UniformToFill inside a Grid otherwise
+        // grows the layer past the window for tall pictures.
+        VisualizerImage.Width = VisualizerLayer.ActualWidth;
+        VisualizerImage.Height = VisualizerLayer.ActualHeight;
+    }
+
+    // ------------------------------------------------------------------
+    // Credits: "Song - Artist - Album" in the top-left corner
+
+    void UpdateVisualizerCredits(bool animate = true)
+    {
+        if (!_visualizerActive) return;
+        var track = App.SnapshotMode
+            ? _lyrics.Track ?? _media.LastSnapshot?.Track
+            : _media.LastSnapshot?.Track ?? _lyrics.Track;
+        var parts = new List<string>(3);
+        if (!string.IsNullOrWhiteSpace(track?.Title)) parts.Add(track!.Title.Trim());
+        if (!string.IsNullOrWhiteSpace(track?.Artist)) parts.Add(track!.Artist.Trim());
+        if (!string.IsNullOrWhiteSpace(track?.Album)) parts.Add(track!.Album.Trim());
+        var text = parts.Count == 0 ? Loc.T("NoPlayback") : string.Join(" - ", parts);
+        if (text == _visualizerCreditsText && VisualizerCredits.Text == text) return;
+        _visualizerCreditsText = text;
+        VisualizerCredits.Text = text;
+        if (!animate || App.Designs.Active.ReduceMotion)
+        {
+            VisualizerCredits.BeginAnimation(OpacityProperty, null);
+            VisualizerCredits.Opacity = 1;
+            return;
+        }
+        VisualizerCredits.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(520))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            });
+    }
+
+    void ApplyVisualizerCreditsStyle()
+    {
+        var v = Visualizer;
+        VisualizerCredits.FontSize = Math.Clamp(v.CreditsSize, 12, 48);
+        var light = VisualizerIsLight();
+        VisualizerCredits.Foreground = new SolidColorBrush(VisualizerInk());
+        if (VisualizerCredits.Effect is System.Windows.Media.Effects.DropShadowEffect shadow)
+            shadow.Opacity = light ? 0 : 0.55;
+        // Hidden credits stay reachable while editing, faded, so they can be turned back on.
+        VisualizerCreditsBox.Visibility = v.ShowCredits || _visualizerEditing ? Visibility.Visible : Visibility.Collapsed;
+        VisualizerCreditsBox.Opacity = v.ShowCredits ? 1 : 0.35;
+    }
+
+    void SetCreditsVisible(bool on)
+    {
+        if (_loadingVisualizerMenu) return;
+        Visualizer.ShowCredits = on;
+        ApplyVisualizerCreditsStyle();
+        PersistVisualizer();
+    }
+
+    // ------------------------------------------------------------------
+    // Background: solid color, image, GIF or looped video
+
+    void LoadVisualizerBackground()
+    {
+        var v = Visualizer;
+        VisualizerLayer.Background = new SolidColorBrush(ParseColor(v.BackgroundColor));
+        var path = v.BackgroundKind == VisualizerBackgroundKind.Color
+            ? null
+            : VisualizerMediaStore.Resolve(v.BackgroundFile);
+        var kind = path is null ? VisualizerBackgroundKind.Color : v.BackgroundKind;
+        var key = kind + "|" + path;
+        if (key == _visualizerLoadedKey) return;
+
+        UnloadVisualizerBackground();
+        _visualizerLoadedKey = key;
+        if (path is null) return;
+
+        var cts = new CancellationTokenSource();
+        _visualizerLoadCts = cts;
+        switch (kind)
+        {
+            case VisualizerBackgroundKind.Image:
+                _ = LoadVisualizerImageAsync(path, cts.Token);
+                break;
+            case VisualizerBackgroundKind.Gif:
+                _ = LoadVisualizerGifAsync(path, cts.Token);
+                break;
+            case VisualizerBackgroundKind.Video:
+                Log.Write("visualizer: loading video " + Path.GetFileName(path));
+                _visualizerVideoReady = false;
+                VisualizerVideo.Opacity = 0;
+                VisualizerVideo.Source = new Uri(path);
+                // Play() opens the media; MediaOpened pauses it again if the window is minimized.
+                VisualizerVideo.Play();
+                _visualizerVideoPlaying = true;
+                break;
+        }
+    }
+
+    void UnloadVisualizerBackground()
+    {
+        _visualizerLoadedKey = "";
+        var cts = _visualizerLoadCts;
+        _visualizerLoadCts = null;
+        if (cts is not null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+        _gifTimer?.Stop();
+        _gifFrames = null;
+        _gifIndex = 0;
+        VisualizerImage.BeginAnimation(OpacityProperty, null);
+        VisualizerImage.Source = null;
+        _visualizerVideoReady = false;
+        _visualizerVideoPlaying = false;
+        try
+        {
+            VisualizerVideo.BeginAnimation(OpacityProperty, null);
+            VisualizerVideo.Opacity = 0;
+            VisualizerVideo.Stop();
+            VisualizerVideo.Source = null;
+        }
+        catch
+        {
+        }
+    }
+
+    int VisualizerDecodeWidth()
+    {
+        var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var screen = SystemParameters.PrimaryScreenWidth * dpi;
+        var window = ActualWidth * dpi;
+        return (int)Math.Clamp(Math.Max(screen, window), 1280, 3840);
+    }
+
+    async Task LoadVisualizerImageAsync(string path, CancellationToken ct)
+    {
+        var maxWidth = VisualizerDecodeWidth();
+        try
+        {
+            var bitmap = await Task.Run(() => DecodeVisualizerImage(path, maxWidth), ct);
+            if (ct.IsCancellationRequested) return;
+            ShowVisualizerFrame(bitmap, fade: true);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Log.Write("visualizer image: " + ex.Message);
+        }
+    }
+
+    static BitmapSource DecodeVisualizerImage(string path, int maxWidth)
+    {
+        var uri = new Uri(path);
+        var probe = BitmapDecoder.Create(uri, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile,
+            BitmapCacheOption.None);
+        var natural = probe.Frames[0].PixelWidth;
+        var bmp = new BitmapImage();
+        bmp.BeginInit();
+        bmp.CacheOption = BitmapCacheOption.OnLoad;
+        bmp.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+        bmp.UriSource = uri;
+        // Only shrinks: a 6000px photo is decoded at screen size, a small one as is.
+        if (natural > maxWidth) bmp.DecodePixelWidth = maxWidth;
+        bmp.EndInit();
+        bmp.Freeze();
+        return bmp;
+    }
+
+    void ShowVisualizerFrame(BitmapSource frame, bool fade)
+    {
+        VisualizerImage.Source = frame;
+        UpdateVisualizerImageSize();
+        if (!fade || App.Designs.Active.ReduceMotion)
+        {
+            VisualizerImage.BeginAnimation(OpacityProperty, null);
+            VisualizerImage.Opacity = 1;
+            return;
+        }
+        VisualizerImage.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(420))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            });
+    }
+
+    async Task LoadVisualizerGifAsync(string path, CancellationToken ct)
+    {
+        try
+        {
+            var frames = await Task.Run(() => DecodeGif(path, ct), ct);
+            if (ct.IsCancellationRequested || frames.Count == 0) return;
+            Log.Write($"visualizer gif: {frames.Count} frames {frames[0].Frame.PixelWidth}x{frames[0].Frame.PixelHeight}");
+            _gifFrames = frames;
+            _gifIndex = 0;
+            ShowVisualizerFrame(frames[0].Frame, fade: true);
+            if (frames.Count > 1)
+            {
+                _gifTimer ??= CreateGifTimer();
+                _gifTimer.Interval = frames[0].Delay;
+            }
+            SyncVisualizerPlayback();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Log.Write("visualizer gif: " + ex.Message);
+        }
+    }
+
+    DispatcherTimer CreateGifTimer()
+    {
+        var timer = new DispatcherTimer(DispatcherPriority.Render);
+        timer.Tick += (_, __) =>
+        {
+            var frames = _gifFrames;
+            if (frames is null || frames.Count < 2)
+            {
+                timer.Stop();
+                return;
+            }
+            _gifIndex = (_gifIndex + 1) % frames.Count;
+            VisualizerImage.Source = frames[_gifIndex].Frame;
+            timer.Interval = frames[_gifIndex].Delay;
+        };
+        return timer;
+    }
+
+    /// <summary>
+    /// Decodes a GIF into ready-to-show frames, compositing partial frames and
+    /// honoring their disposal. Frames are scaled down so the whole animation
+    /// fits in <see cref="GifMemoryBudget"/>: playback then only swaps bitmaps.
+    /// </summary>
+    internal static List<(BitmapSource Frame, TimeSpan Delay)> DecodeGif(string path, CancellationToken ct)
+    {
+        var result = new List<(BitmapSource, TimeSpan)>();
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var decoder = new GifBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+        if (decoder.Frames.Count == 0) return result;
+
+        var fullW = decoder.Frames[0].PixelWidth;
+        var fullH = decoder.Frames[0].PixelHeight;
+        if (decoder.Metadata is BitmapMetadata screen)
+        {
+            if (TryMeta(screen, "/logscrdesc/Width", out var sw) && sw > 0) fullW = sw;
+            if (TryMeta(screen, "/logscrdesc/Height", out var sh) && sh > 0) fullH = sh;
+        }
+        fullW = Math.Clamp(fullW, 1, 8192);
+        fullH = Math.Clamp(fullH, 1, 8192);
+
+        var count = Math.Min(decoder.Frames.Count, GifMaxFrames);
+        var scale = Math.Min(1.0, GifMaxSide / (double)Math.Max(fullW, fullH));
+        var perFrame = (double)fullW * fullH * 4;
+        scale = Math.Min(scale, Math.Sqrt(GifMemoryBudget / (perFrame * count)));
+        var outW = Math.Max(1, (int)Math.Round(fullW * scale));
+        var outH = Math.Max(1, (int)Math.Round(fullH * scale));
+
+        var canvas = new byte[fullW * fullH * 4];
+        byte[]? restore = null;
+        for (var i = 0; i < count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var frame = decoder.Frames[i];
+            var left = 0;
+            var top = 0;
+            var delayCs = 10;
+            var disposal = 0;
+            if (frame.Metadata is BitmapMetadata meta)
+            {
+                if (TryMeta(meta, "/imgdesc/Left", out var l)) left = l;
+                if (TryMeta(meta, "/imgdesc/Top", out var t)) top = t;
+                if (TryMeta(meta, "/grctlext/Delay", out var d)) delayCs = d;
+                if (TryMeta(meta, "/grctlext/Disposal", out var dp)) disposal = dp;
+            }
+            // Browsers treat very short delays as 100 ms; so do we.
+            if (delayCs < 2) delayCs = 10;
+            if (disposal == 3) restore = (byte[])canvas.Clone();
+
+            var converted = new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
+            var fw = converted.PixelWidth;
+            var fh = converted.PixelHeight;
+            var pixels = new byte[fw * fh * 4];
+            converted.CopyPixels(pixels, fw * 4, 0);
+            for (var y = 0; y < fh; y++)
+            {
+                var cy = top + y;
+                if (cy < 0 || cy >= fullH) continue;
+                for (var x = 0; x < fw; x++)
+                {
+                    var cx = left + x;
+                    if (cx < 0 || cx >= fullW) continue;
+                    var src = (y * fw + x) * 4;
+                    if (pixels[src + 3] == 0) continue;
+                    var dst = (cy * fullW + cx) * 4;
+                    canvas[dst] = pixels[src];
+                    canvas[dst + 1] = pixels[src + 1];
+                    canvas[dst + 2] = pixels[src + 2];
+                    canvas[dst + 3] = pixels[src + 3];
+                }
+            }
+
+            BitmapSource composed = BitmapSource.Create(fullW, fullH, 96, 96, PixelFormats.Bgra32, null, canvas, fullW * 4);
+            if (outW != fullW || outH != fullH)
+            {
+                var scaled = new TransformedBitmap(composed,
+                    new ScaleTransform(outW / (double)fullW, outH / (double)fullH));
+                var sw = scaled.PixelWidth;
+                var sh = scaled.PixelHeight;
+                var scaledPixels = new byte[sw * sh * 4];
+                scaled.CopyPixels(scaledPixels, sw * 4, 0);
+                composed = BitmapSource.Create(sw, sh, 96, 96, PixelFormats.Bgra32, null, scaledPixels, sw * 4);
+            }
+            composed.Freeze();
+            result.Add((composed, TimeSpan.FromMilliseconds(delayCs * 10)));
+
+            if (disposal == 2)
+            {
+                for (var y = Math.Max(0, top); y < Math.Min(fullH, top + fh); y++)
+                    Array.Clear(canvas, (y * fullW + Math.Max(0, left)) * 4,
+                        Math.Max(0, Math.Min(fullW, left + fw) - Math.Max(0, left)) * 4);
+            }
+            else if (disposal == 3 && restore is not null)
+            {
+                canvas = restore;
+                restore = null;
+            }
+        }
+        return result;
+    }
+
+    static bool TryMeta(BitmapMetadata meta, string query, out int value)
+    {
+        value = 0;
+        try
+        {
+            if (!meta.ContainsQuery(query)) return false;
+            switch (meta.GetQuery(query))
+            {
+                case ushort u: value = u; return true;
+                case byte b: value = b; return true;
+                case short s: value = s; return true;
+                case int n: value = n; return true;
+                case uint un: value = (int)Math.Min(un, int.MaxValue); return true;
+                default: return false;
+            }
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    void VisualizerVideo_MediaOpened(object sender, RoutedEventArgs e)
+    {
+        if (!_visualizerActive)
+        {
+            VisualizerVideo.Pause();
+            return;
+        }
+        Log.Write($"visualizer: video opened {VisualizerVideo.NaturalVideoWidth}x{VisualizerVideo.NaturalVideoHeight}");
+        _visualizerVideoReady = true;
+        VisualizerVideo.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(420))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            });
+        SyncVisualizerPlayback();
+    }
+
+    void VisualizerVideo_MediaEnded(object sender, RoutedEventArgs e)
+    {
+        // Looped: back to the start without reloading the file.
+        VisualizerVideo.Position = TimeSpan.Zero;
+        if (ShouldRunVisualizer())
+        {
+            VisualizerVideo.Play();
+            _visualizerVideoPlaying = true;
+            Log.Write("visualizer video: playing");
+        }
+    }
+
+    void VisualizerVideo_MediaFailed(object sender, ExceptionRoutedEventArgs e)
+    {
+        Log.Write("visualizer video: " + e.ErrorException.Message);
+        _visualizerVideoReady = false;
+        _visualizerVideoPlaying = false;
+        VisualizerVideo.Opacity = 0;
+        App.MainWindowRef?.ShowNotice(Loc.T("VisualizerVideoFailed"));
+    }
+
+    bool ShouldRunVisualizer() =>
+        _visualizerActive && _isOpen && IsVisible && WindowState != WindowState.Minimized;
+
+    /// <summary>Pauses the background while the window is minimized or hidden; resumes it after.</summary>
+    void SyncVisualizerPlayback()
+    {
+        var run = ShouldRunVisualizer();
+        if (_gifTimer is not null)
+        {
+            var animated = run && _gifFrames is { Count: > 1 };
+            if (animated && !_gifTimer.IsEnabled) _gifTimer.Start();
+            else if (!animated && _gifTimer.IsEnabled) _gifTimer.Stop();
+        }
+
+        if (VisualizerVideo.Source is null) return;
+        if (run && !_visualizerVideoPlaying)
+        {
+            VisualizerVideo.Play();
+            _visualizerVideoPlaying = true;
+            Log.Write("visualizer video: playing");
+        }
+        else if (!run && _visualizerVideoPlaying)
+        {
+            VisualizerVideo.Pause();
+            _visualizerVideoPlaying = false;
+            Log.Write("visualizer video: paused");
+        }
+    }
+
+    async Task PickVisualizerBackgroundAsync()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = VisualizerMediaStore.OpenFileFilter,
+            Title = Loc.T("VisualizerPickFile"),
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            VisualizerPickFileButton.IsEnabled = false;
+            var name = await VisualizerMediaStore.ImportFileAsync(dialog.FileName);
+            Visualizer.BackgroundFile = name;
+            Visualizer.BackgroundKind = VisualizerMediaStore.KindForFile(name) ?? VisualizerBackgroundKind.Color;
+            OnVisualizerEdited(reloadBackground: true);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("visualizer pick: " + ex.Message);
+            MessageBox.Show(this, ex.Message, Loc.T("Designer.Error"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            VisualizerPickFileButton.IsEnabled = true;
+            LoadVisualizerMenu();
+            Activate();
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // In-place editing
+
+    void ToggleVisualizerEditing()
+    {
+        if (_visualizerEditing) EndVisualizerEditing();
+        else BeginVisualizerEditing();
+    }
+
+    void BeginVisualizerEditing()
+    {
+        if (!_visualizerActive || _visualizerEditing) return;
+        _visualizerEditing = true;
+        LyricsHost.IsHitTestVisible = false;
+        VisualizerLyricsHandle.Visibility = Visibility.Visible;
+        VisualizerCreditsHandle.Visibility = Visibility.Visible;
+        VisualizerBackgroundHit.IsHitTestVisible = true;
+        VisualizerEditBar.Visibility = Visibility.Visible;
+        HintText.Visibility = Visibility.Collapsed;
+        ApplyChromeTheme();
+        ApplyVisualizerCreditsStyle();
+        VisualizerEditBar.Opacity = 0;
+        VisualizerEditBar.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)));
+        WakeChrome();
+    }
+
+    void EndVisualizerEditing(bool persist = true)
+    {
+        if (!_visualizerEditing) return;
+        _visualizerEditing = false;
+        _lyricsDragging = false;
+        CloseVisualizerMenu();
+        LyricsHost.IsHitTestVisible = true;
+        VisualizerLyricsHandle.Visibility = Visibility.Collapsed;
+        VisualizerCreditsHandle.Visibility = Visibility.Collapsed;
+        VisualizerBackgroundHit.IsHitTestVisible = false;
+        VisualizerEditBar.Visibility = Visibility.Collapsed;
+        HintText.Visibility = Visibility.Visible;
+        ApplyChromeTheme();
+        ApplyVisualizerCreditsStyle();
+        if (persist) PersistVisualizer();
+        WakeChrome();
+    }
+
+    void OpenVisualizerMenu(VisualizerMenuKind kind, FrameworkElement? anchor, Point? at = null)
+    {
+        if (!_visualizerEditing) return;
+        _visualizerMenu = kind;
+        VisualizerMenuTitle.Text = kind switch
+        {
+            VisualizerMenuKind.Background => Loc.T("VisualizerBackground"),
+            VisualizerMenuKind.Lyrics => Loc.T("VisualizerLyrics"),
+            _ => Loc.T("VisualizerCredits"),
+        };
+        VisualizerBackgroundPanel.Visibility = kind == VisualizerMenuKind.Background ? Visibility.Visible : Visibility.Collapsed;
+        VisualizerLyricsPanel.Visibility = kind == VisualizerMenuKind.Lyrics ? Visibility.Visible : Visibility.Collapsed;
+        VisualizerCreditsPanel.Visibility = kind == VisualizerMenuKind.Credits ? Visibility.Visible : Visibility.Collapsed;
+        LoadVisualizerMenu();
+        VisualizerMenu.Visibility = Visibility.Visible;
+        if (at is { } point) PositionVisualizerMenu(point);
+        else PositionVisualizerMenu(anchor);
+        VisualizerMenu.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
+    }
+
+    void CloseVisualizerMenu()
+    {
+        _visualizerMenu = VisualizerMenuKind.None;
+        VisualizerMenu.Visibility = Visibility.Collapsed;
+    }
+
+    void LoadVisualizerMenu()
+    {
+        _loadingVisualizerMenu = true;
+        var v = Visualizer;
+        VisualizerDimSlider.Value = Math.Round(Math.Clamp(v.BackgroundDim, 0, 0.85) * 100);
+        VisualizerLyricsSizeSlider.Value = Math.Round(Math.Clamp(v.LyricsScale, 0.6, 1.8) * 100);
+        VisualizerLyricsWidthSlider.Value = Math.Clamp(v.LyricsWidthPercent, 25, 95);
+        VisualizerShowCreditsCheck.IsChecked = v.ShowCredits;
+        VisualizerCreditsSizeSlider.Value = Math.Clamp(v.CreditsSize, 12, 48);
+        var hasFile = v.BackgroundKind != VisualizerBackgroundKind.Color &&
+                      VisualizerMediaStore.Resolve(v.BackgroundFile) is not null;
+        VisualizerFileRow.Visibility = hasFile ? Visibility.Visible : Visibility.Collapsed;
+        VisualizerFileText.Text = hasFile
+            ? v.BackgroundKind switch
+            {
+                VisualizerBackgroundKind.Video => Loc.T("VisualizerKindVideo"),
+                VisualizerBackgroundKind.Gif => Loc.T("VisualizerKindGif"),
+                _ => Loc.T("VisualizerKindImage"),
+            }
+            : "";
+        foreach (var child in VisualizerSwatches.Children)
+        {
+            if (child is not Button swatch) continue;
+            var selected = !hasFile && string.Equals((string)swatch.Tag, v.BackgroundColor, StringComparison.OrdinalIgnoreCase);
+            swatch.BorderThickness = new Thickness(selected ? 3 : 1);
+            swatch.BorderBrush = new SolidColorBrush(selected
+                ? Colors.White
+                : Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF));
+        }
+        _loadingVisualizerMenu = false;
+    }
+
+    void PositionVisualizerMenu(FrameworkElement? anchor)
+    {
+        var w = VisualizerCanvas.ActualWidth;
+        var h = VisualizerCanvas.ActualHeight;
+        VisualizerMenu.Measure(new Size(VisualizerMenu.Width, double.PositiveInfinity));
+        var mw = VisualizerMenu.Width;
+        var mh = VisualizerMenu.DesiredSize.Height;
+        if (anchor is null || !anchor.IsVisible || w < 1)
+        {
+            PositionVisualizerMenu(new Point(w / 2, h / 2));
+            return;
+        }
+
+        var bounds = anchor.TransformToVisual(VisualizerCanvas)
+            .TransformBounds(new Rect(0, 0, anchor.ActualWidth, anchor.ActualHeight));
+        double left, top;
+        if (ReferenceEquals(anchor, VisualizerEditBar))
+        {
+            left = bounds.Left;
+            top = bounds.Top - mh - 12;
+        }
+        else if (bounds.Right + 18 + mw <= w - 16)
+        {
+            left = bounds.Right + 18;
+            top = bounds.Top;
+        }
+        else if (bounds.Left - 18 - mw >= 16)
+        {
+            left = bounds.Left - 18 - mw;
+            top = bounds.Top;
+        }
+        else if (bounds.Top - 18 - mh >= 76)
+        {
+            left = bounds.Left + (bounds.Width - mw) / 2;
+            top = bounds.Top - 18 - mh;
+        }
+        else if (bounds.Bottom + 18 + mh <= VisualizerMenuBottomLimit(h))
+        {
+            left = bounds.Left + (bounds.Width - mw) / 2;
+            top = bounds.Bottom + 18;
+        }
+        else
+        {
+            // No room around a wide box: float it inside the box's top-right corner.
+            left = bounds.Right - mw - 16;
+            top = bounds.Top + 16;
+        }
+        PlaceVisualizerMenu(left, top, mw, mh, w, h);
+    }
+
+    /// <summary>Lowest point the menu may reach, keeping clear of the edit bar.</summary>
+    double VisualizerMenuBottomLimit(double h)
+    {
+        if (!_visualizerEditing || !VisualizerEditBar.IsVisible) return h - 16;
+        var bar = VisualizerEditBar.TransformToVisual(VisualizerCanvas)
+            .TransformBounds(new Rect(0, 0, VisualizerEditBar.ActualWidth, VisualizerEditBar.ActualHeight));
+        return bar.Top - 12;
+    }
+
+    void PositionVisualizerMenu(Point at)
+    {
+        VisualizerMenu.Measure(new Size(VisualizerMenu.Width, double.PositiveInfinity));
+        var mw = VisualizerMenu.Width;
+        var mh = VisualizerMenu.DesiredSize.Height;
+        PlaceVisualizerMenu(at.X + 12, at.Y + 12, mw, mh, VisualizerCanvas.ActualWidth, VisualizerCanvas.ActualHeight);
+    }
+
+    void PlaceVisualizerMenu(double left, double top, double mw, double mh, double w, double h)
+    {
+        left = Math.Clamp(left, 16, Math.Max(16, w - mw - 16));
+        // Leaves room for the window buttons at the top right.
+        top = Math.Clamp(top, 76, Math.Max(76, VisualizerMenuBottomLimit(h) - mh));
+        Canvas.SetLeft(VisualizerMenu, Math.Round(left));
+        Canvas.SetTop(VisualizerMenu, Math.Round(top));
+    }
+
+    void LyricsHandle_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!_visualizerEditing) return;
+        _lyricsDragging = true;
+        _lyricsDragMoved = false;
+        _lyricsDragStart = e.GetPosition(VisualizerLayer);
+        _lyricsDragX = Visualizer.LyricsX;
+        _lyricsDragY = Visualizer.LyricsY;
+        VisualizerLyricsHandle.CaptureMouse();
+        e.Handled = true;
+    }
+
+    void LyricsHandle_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_lyricsDragging) return;
+        var w = VisualizerLayer.ActualWidth;
+        var h = VisualizerLayer.ActualHeight;
+        if (w < 1 || h < 1) return;
+        var point = e.GetPosition(VisualizerLayer);
+        var dx = point.X - _lyricsDragStart.X;
+        var dy = point.Y - _lyricsDragStart.Y;
+        if (!_lyricsDragMoved && Math.Abs(dx) + Math.Abs(dy) < 4) return;
+        if (!_lyricsDragMoved)
+        {
+            _lyricsDragMoved = true;
+            CloseVisualizerMenu();
+        }
+
+        // Keeps the whole block on screen and snaps to the center lines.
+        var boxW = VisualizerLyricsBox.ActualWidth;
+        var boxH = VisualizerLyricsBox.ActualHeight;
+        var minX = Math.Min(0.5, boxW / 2 / w);
+        var minY = Math.Min(0.5, boxH / 2 / h);
+        var x = Math.Clamp(_lyricsDragX + dx / w, minX, 1 - minX);
+        var y = Math.Clamp(_lyricsDragY + dy / h, minY, 1 - minY);
+        if (Math.Abs(x - 0.5) * w < 10) x = 0.5;
+        if (Math.Abs(y - 0.5) * h < 10) y = 0.5;
+        Visualizer.LyricsX = x;
+        Visualizer.LyricsY = y;
+        PlaceLyricsBox(w, h, boxW, boxH);
+    }
+
+    void LyricsHandle_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_lyricsDragging) return;
+        _lyricsDragging = false;
+        VisualizerLyricsHandle.ReleaseMouseCapture();
+        e.Handled = true;
+        if (_lyricsDragMoved) PersistVisualizer();
+        else OpenVisualizerMenu(VisualizerMenuKind.Lyrics, VisualizerLyricsBox);
+    }
+
+    // ------------------------------------------------------------------
+    // Debug hooks for the snapshot run
+
+    public void DebugSetVisualizer(bool enabled, string? backgroundFile, bool editing,
+        string? menu = null)
+    {
+        var v = Visualizer;
+        v.Enabled = enabled;
+        if (backgroundFile is not null)
+        {
+            v.BackgroundFile = backgroundFile;
+            v.BackgroundKind = VisualizerMediaStore.KindForFile(backgroundFile) ?? VisualizerBackgroundKind.Color;
+        }
+        OnDesignChanged();
+        if (editing) BeginVisualizerEditing();
+        else EndVisualizerEditing(persist: false);
+        if (menu is not null && editing)
+        {
+            UpdateLayout();
+            switch (menu)
+            {
+                case "background": OpenVisualizerMenu(VisualizerMenuKind.Background, VisualizerEditBar); break;
+                case "lyrics": OpenVisualizerMenu(VisualizerMenuKind.Lyrics, VisualizerLyricsBox); break;
+                case "credits": OpenVisualizerMenu(VisualizerMenuKind.Credits, VisualizerCreditsBox); break;
+            }
+        }
+    }
+
+    public void DebugMoveVisualizerLyrics(double x, double y)
+    {
+        Visualizer.LyricsX = x;
+        Visualizer.LyricsY = y;
+        LayoutVisualizer();
+    }
+
+    public string DebugVisualizer() =>
+        $"active={_visualizerActive} editing={_visualizerEditing} key={_visualizerLoadedKey} " +
+        $"gifFrames={_gifFrames?.Count ?? 0} gifRunning={_gifTimer?.IsEnabled == true} " +
+        $"video={_visualizerVideoReady}/{_visualizerVideoPlaying} " +
+        $"box={Canvas.GetLeft(VisualizerLyricsBox):F0},{Canvas.GetTop(VisualizerLyricsBox):F0} " +
+        $"{VisualizerLyricsBox.ActualWidth:F0}x{VisualizerLyricsBox.ActualHeight:F0} " +
+        $"host={(LyricsHost.Parent as FrameworkElement)?.Name} credits='{VisualizerCredits.Text}'";
+}

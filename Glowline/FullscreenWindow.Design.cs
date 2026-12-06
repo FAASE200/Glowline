@@ -38,8 +38,12 @@ public partial class FullscreenWindow
     void ApplyDesignProfile()
     {
         var design = App.Designs.Active;
-        _customPalette = !design.Palette.AutoContrast ||
-                         design.Background.Kind is BackgroundKind.Solid or BackgroundKind.Gradient;
+        var visualizerChanged = design.Visualizer.Enabled != _visualizerActive;
+        _visualizerActive = design.Visualizer.Enabled;
+        // The visualizer brings its own background and ink; the design palette stays untouched.
+        _customPalette = !design.Visualizer.Enabled &&
+                         (!design.Palette.AutoContrast ||
+                          design.Background.Kind is BackgroundKind.Solid or BackgroundKind.Gradient);
         if (_customPalette)
         {
             _customBackground = ParseColor(design.Palette.BackgroundColor);
@@ -65,6 +69,7 @@ public partial class FullscreenWindow
         ApplyDesignArtworkStyle();
         ApplyTextStyle(force: true);
         UpdateLightArtSize();
+        ApplyVisualizerMode(visualizerChanged);
     }
 
     void ApplyCustomPalette()
@@ -261,7 +266,7 @@ public partial class FullscreenWindow
         DesignParticles.Kind = design.Background.Particles;
         DesignParticles.Intensity = design.Background.ParticleIntensity;
         DesignParticles.ReducedMotion = design.ReduceMotion;
-        if (design.Background.Particles == ParticleKind.None) DesignParticles.Stop();
+        if (design.Background.Particles == ParticleKind.None || design.Visualizer.Enabled) DesignParticles.Stop();
         else DesignParticles.Start();
     }
 
@@ -269,6 +274,8 @@ public partial class FullscreenWindow
     {
         // Adaptive only switches to the merged vertical view when the cover
         // really has a solid background; everything else uses the two-column view.
+        // The visualizer always uses the plain (two-column) pipeline under its own layer.
+        if (App.Designs.Active.Visualizer.Enabled) return false;
         return App.Designs.Active.Layout switch
         {
             DesignLayout.Adaptive => fixedBackground,
@@ -345,7 +352,7 @@ public partial class FullscreenWindow
     };
 
     TextAlignment CurrentLyricAlignment() =>
-        _centeredTheme ? TextAlignment.Center : MapAlignment(App.Designs.Active.Lyrics.Alignment);
+        _centeredTheme || _visualizerActive ? TextAlignment.Center : MapAlignment(App.Designs.Active.Lyrics.Alignment);
 
     static Color ParseColor(string value)
     {

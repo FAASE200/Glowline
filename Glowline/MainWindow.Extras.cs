@@ -140,11 +140,23 @@ public partial class MainWindow
         }
     }
 
-    void ApplyLibraryDesign_Click(object sender, RoutedEventArgs e)
+    async void ApplyLibraryDesign_Click(object sender, RoutedEventArgs e)
     {
         var index = DesignLibraryCombo.SelectedIndex;
         if (index < 0 || index >= _libraryDesigns.Count) return;
-        App.Designs.Apply(Glowline.Services.DesignService.Clone(_libraryDesigns[index]));
+        var listed = _libraryDesigns[index];
+        Glowline.Models.DesignProfile profile;
+        try
+        {
+            // The list only reads manifests; loading brings the visualizer background along.
+            profile = await new DesignLibraryService().LoadAsync(listed.Id);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("design library load: " + ex.Message);
+            profile = Glowline.Services.DesignService.Clone(listed);
+        }
+        App.Designs.Apply(profile);
         PersistActiveDesign();
         RefreshDesignerUi();
         RefreshArtworkUi();

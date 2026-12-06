@@ -125,6 +125,27 @@ public sealed class DesignService
         profile.Animations.TransitionDurationMs = Clamp(profile.Animations.TransitionDurationMs, 0, 2000, 300);
         profile.Animations.WordIntensity = Clamp(profile.Animations.WordIntensity, 0, 1, 0.65);
         profile.Animations.CoverIntensity = Clamp(profile.Animations.CoverIntensity, 0, 2, 0.5);
+
+        NormalizeVisualizer(profile);
+    }
+
+    static void NormalizeVisualizer(DesignProfile profile)
+    {
+        var v = profile.Visualizer ??= new DesignVisualizer();
+        if (!Enum.IsDefined(v.BackgroundKind)) v.BackgroundKind = VisualizerBackgroundKind.Color;
+        v.BackgroundColor = VisualizerMediaStore.IsHexColor(v.BackgroundColor) ? v.BackgroundColor : "#101018";
+        // Only a bare file name from the media folder is accepted: a hand-edited
+        // settings file must not be able to point the visualizer anywhere else.
+        var file = VisualizerMediaStore.SanitizeFileName(v.BackgroundFile);
+        v.BackgroundFile = file;
+        if (file.Length == 0) v.BackgroundKind = VisualizerBackgroundKind.Color;
+        else if (VisualizerMediaStore.KindForFile(file) is { } kind) v.BackgroundKind = kind;
+        v.BackgroundDim = Clamp(v.BackgroundDim, 0, 0.85, 0.3);
+        v.CreditsSize = Clamp(v.CreditsSize, 12, 48, 22);
+        v.LyricsX = Clamp(v.LyricsX, 0, 1, 0.5);
+        v.LyricsY = Clamp(v.LyricsY, 0, 1, 0.55);
+        v.LyricsWidthPercent = Clamp(v.LyricsWidthPercent, 25, 95, 64);
+        v.LyricsScale = Clamp(v.LyricsScale, 0.6, 1.8, 1);
     }
 
     static double SanitizeArtworkSize(double value) =>

@@ -140,7 +140,8 @@ public partial class FullscreenWindow
 
     async Task RefreshAnimatedAsync(TrackInfo? track)
     {
-        if (!_settings.Settings.AnimatedCoversEnabled || track is null || !_isOpen)
+        // The visualizer hides the cover, so the animated one isn't loaded at all.
+        if (!_settings.Settings.AnimatedCoversEnabled || track is null || !_isOpen || _visualizerActive)
         {
             StopAnimated();
             return;

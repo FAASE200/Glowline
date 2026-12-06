@@ -810,6 +810,40 @@ public partial class App : Application
             await Task.Delay(350);
             Log.Write("cover size reverted: " + fullscreen.DebugCoverSides());
 
+            // GLOWLINE_QA_VISUALIZER=<image, GIF or video> also captures the visualizer mode.
+            var qaVisualizer = Environment.GetEnvironmentVariable("GLOWLINE_QA_VISUALIZER");
+            if (!string.IsNullOrWhiteSpace(qaVisualizer))
+            {
+                string? stored = null;
+                if (File.Exists(qaVisualizer))
+                    stored = await VisualizerMediaStore.ImportFileAsync(qaVisualizer);
+                fullscreen.DebugSetVisualizer(true, stored ?? "", editing: false);
+                await Task.Delay(1500);
+                Log.Write("visualizer: " + fullscreen.DebugVisualizer());
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer.png"), Colors.Black);
+                fullscreen.DebugSetVisualizer(true, null, editing: true);
+                await Task.Delay(400);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-edit.png"), Colors.Black);
+                foreach (var menu in new[] { "background", "lyrics", "credits" })
+                {
+                    fullscreen.DebugSetVisualizer(true, null, editing: true, menu: menu);
+                    await Task.Delay(350);
+                    SnapshotWindow(fullscreen, Path.Combine(dir, $"visualizer-menu-{menu}.png"), Colors.Black);
+                }
+                fullscreen.DebugSetVisualizer(true, null, editing: false);
+                fullscreen.DebugMoveVisualizerLyrics(0.3, 0.7);
+                await Task.Delay(400);
+                Log.Write("visualizer moved: " + fullscreen.DebugVisualizer());
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-moved.png"), Colors.Black);
+                fullscreen.DebugSetVisualizer(true, "", editing: false);
+                await Task.Delay(400);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-color.png"), Colors.Black);
+                fullscreen.DebugSetVisualizer(false, null, editing: false);
+                await Task.Delay(900);
+                Log.Write("visualizer off: " + fullscreen.DebugVisualizer() + " | " + fullscreen.DebugState());
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-off.png"), Colors.Black);
+            }
+
             fullscreen.CloseForSnapshot();
         }
         catch (Exception ex)

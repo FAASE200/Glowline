@@ -94,6 +94,7 @@ public partial class FullscreenWindow
         SettingsAnimatedCoverSizeText.Text = $"{(int)artwork.AnimatedSizePercent}%";
         SettingsFullscreenRadio.IsChecked = !_windowed;
         SettingsWindowedRadio.IsChecked = _windowed;
+        SettingsVisualizerCheck.IsChecked = App.Designs.Active.Visualizer.Enabled;
         _loadingSettingsPanel = false;
     }
 

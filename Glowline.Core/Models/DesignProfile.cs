@@ -13,6 +13,7 @@ public enum VerseTransition { Fade, Slide, Roll, Scale, None }
 public enum CoverAnimation { None, Float, Breathe, Tilt, Parallax, Beat }
 public enum EasingKind { EaseOut, EaseInOut, Linear, Spring, Bounce }
 public enum ChromeStyle { Rounded, Minimal, Hidden }
+public enum VisualizerBackgroundKind { Color, Image, Gif, Video }
 
 public abstract class DesignModel : INotifyPropertyChanged
 {
@@ -45,6 +46,7 @@ public sealed class DesignProfile : DesignModel
     private DesignBackground _background = new();
     private DesignAnimations _animations = new();
     private DesignControls _controls = new();
+    private DesignVisualizer _visualizer = new();
     private bool _reduceMotion;
 
     public int SchemaVersion { get => _schemaVersion; set => Set(ref _schemaVersion, value); }
@@ -60,6 +62,7 @@ public sealed class DesignProfile : DesignModel
     public DesignBackground Background { get => _background; set => Set(ref _background, value); }
     public DesignAnimations Animations { get => _animations; set => Set(ref _animations, value); }
     public DesignControls Controls { get => _controls; set => Set(ref _controls, value); }
+    public DesignVisualizer Visualizer { get => _visualizer; set => Set(ref _visualizer, value); }
     public bool ReduceMotion { get => _reduceMotion; set => Set(ref _reduceMotion, value); }
 }
 
@@ -222,4 +225,45 @@ public sealed class DesignControls : DesignModel
     public bool ShowTitle { get => _showTitle; set => Set(ref _showTitle, value); }
     public double CornerRadius { get => _cornerRadius; set => Set(ref _cornerRadius, value); }
     public ChromeStyle ChromeStyle { get => _chromeStyle; set => Set(ref _chromeStyle, value); }
+}
+
+/// <summary>
+/// Desktop "Visualizer" mode: a separate full-screen look made of only three
+/// parts (the user's own background, the song credits and the lyrics). It does
+/// not touch the regular design settings above. The background file itself
+/// lives in the app's visualizer media folder and travels inside .glow packages.
+/// </summary>
+public sealed class DesignVisualizer : DesignModel
+{
+    private bool _enabled;
+    private VisualizerBackgroundKind _backgroundKind = VisualizerBackgroundKind.Color;
+    private string _backgroundColor = "#101018";
+    private string _backgroundFile = "";
+    private double _backgroundDim = 0.3;
+    private bool _showCredits = true;
+    private double _creditsSize = 22;
+    private double _lyricsX = 0.5;
+    private double _lyricsY = 0.55;
+    private double _lyricsWidthPercent = 64;
+    private double _lyricsScale = 1.0;
+
+    public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
+    public VisualizerBackgroundKind BackgroundKind { get => _backgroundKind; set => Set(ref _backgroundKind, value); }
+    public string BackgroundColor { get => _backgroundColor; set => Set(ref _backgroundColor, value); }
+
+    /// <summary>File name (no folders) inside the visualizer media folder; empty for a solid color.</summary>
+    public string BackgroundFile { get => _backgroundFile; set => Set(ref _backgroundFile, value); }
+
+    public double BackgroundDim { get => _backgroundDim; set => Set(ref _backgroundDim, value); }
+    public bool ShowCredits { get => _showCredits; set => Set(ref _showCredits, value); }
+    public double CreditsSize { get => _creditsSize; set => Set(ref _creditsSize, value); }
+
+    /// <summary>Center of the lyrics block as a fraction of the window width (0..1).</summary>
+    public double LyricsX { get => _lyricsX; set => Set(ref _lyricsX, value); }
+
+    /// <summary>Center of the lyrics block as a fraction of the window height (0..1).</summary>
+    public double LyricsY { get => _lyricsY; set => Set(ref _lyricsY, value); }
+
+    public double LyricsWidthPercent { get => _lyricsWidthPercent; set => Set(ref _lyricsWidthPercent, value); }
+    public double LyricsScale { get => _lyricsScale; set => Set(ref _lyricsScale, value); }
 }

@@ -116,6 +116,7 @@ public partial class FullscreenWindow : Window
     int _appliedDesignWordMs = -1;
     double _appliedDesignWordIntensity = -1;
     bool _appliedDesignReduceMotion;
+    double _appliedVisualizerScale = 1;
 
     readonly DispatcherTimer _idleTimer;
     DropShadowEffect? _darkGlow;
@@ -231,6 +232,7 @@ public partial class FullscreenWindow : Window
             ThemePaletteService.Changed -= OnThemePaletteChanged;
             _idleTimer.Stop();
             StopAnimated();
+            UnloadVisualizerBackground();
         };
 
         PrevButton.Click += async (_, __) => await _media.SkipPreviousAsync();
@@ -476,6 +478,7 @@ public partial class FullscreenWindow : Window
             animations.WordDurationMs == _appliedDesignWordMs &&
             Math.Abs(animations.WordIntensity - _appliedDesignWordIntensity) < 0.001 &&
             design.ReduceMotion == _appliedDesignReduceMotion &&
+            Math.Abs(VisualizerLyricsScale() - _appliedVisualizerScale) < 0.001 &&
             string.Equals(s.LyricsFontFamily, _appliedFont, StringComparison.Ordinal) &&
             string.Equals(s.LyricsFontWeight, _appliedWeight, StringComparison.Ordinal) &&
             Math.Abs(scale - _appliedScale) < 0.001 &&
@@ -502,13 +505,14 @@ public partial class FullscreenWindow : Window
         _appliedDesignWordMs = animations.WordDurationMs;
         _appliedDesignWordIntensity = animations.WordIntensity;
         _appliedDesignReduceMotion = design.ReduceMotion;
+        _appliedVisualizerScale = VisualizerLyricsScale();
 
         _fontFamily = new FontFamily(string.IsNullOrWhiteSpace(design.Typography.FontFamily)
             ? "Segoe UI Variable Display"
             : design.Typography.FontFamily);
         _fontWeight = MapFontWeight(design.Typography.FontWeight);
-        var boost = _centeredTheme ? 1.18 : 1.05;
-        _baseFontSize = Math.Clamp(design.Typography.LyricSize, 16, 64) * scale * boost;
+        var boost = _centeredTheme || _visualizerActive ? 1.18 : 1.05;
+        _baseFontSize = Math.Clamp(design.Typography.LyricSize, 16, 64) * scale * boost * _appliedVisualizerScale;
         _spacing = Math.Clamp(design.Lyrics.Spacing, 0, 80) * Math.Max(0.85, scale);
         _scrollRate = TextStyle.ScrollRate(s);
         _wordFade = TimeSpan.FromMilliseconds(Math.Clamp(design.Animations.WordDurationMs, 40, 500));
@@ -581,7 +585,8 @@ public partial class FullscreenWindow : Window
     {
         if (e.Key == Key.Space &&
             Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase) return;
-        if (_settingsPanelOpen && e.Key is Key.Space or Key.Left or Key.Right) return;
+        if ((_settingsPanelOpen || _visualizerMenu != VisualizerMenuKind.None) &&
+            e.Key is Key.Space or Key.Left or Key.Right) return;
         switch (e.Key)
         {
             case Key.F11:
@@ -590,6 +595,8 @@ public partial class FullscreenWindow : Window
                 break;
             case Key.Escape:
                 if (_settingsPanelOpen) CloseSettingsPanel();
+                else if (_visualizerMenu != VisualizerMenuKind.None) CloseVisualizerMenu();
+                else if (_visualizerEditing) EndVisualizerEditing();
                 else if (!_windowed) SetFullscreenMode(false);
                 e.Handled = true;
                 break;
@@ -624,12 +631,12 @@ public partial class FullscreenWindow : Window
             Cursor = Cursors.Arrow;
         }
         _idleTimer.Stop();
-        if (!_settingsPanelOpen) _idleTimer.Start();
+        if (!_settingsPanelOpen && !_visualizerEditing) _idleTimer.Start();
     }
 
     void HideChrome()
     {
-        if (!_isOpen || _settingsPanelOpen) return;
+        if (!_isOpen || _settingsPanelOpen || _visualizerEditing) return;
         _chromeHidden = true;
         ChromeLayer.IsEnabled = false;
         var anim = new DoubleAnimation(ChromeLayer.Opacity, 0, TimeSpan.FromMilliseconds(320))
@@ -787,6 +794,7 @@ public partial class FullscreenWindow : Window
         LightTitle.Text = title;
         LightArtist.Text = artist;
         LightAlbum.Text = album;
+        UpdateVisualizerCredits();
 
         if (App.SnapshotMode) return;
 
@@ -846,6 +854,7 @@ public partial class FullscreenWindow : Window
 
     void SyncFrameLoop()
     {
+        SyncVisualizerPlayback();
         var run = _isOpen && IsVisible && WindowState != WindowState.Minimized;
         if (run == _frameHooked) return;
         _frameHooked = run;

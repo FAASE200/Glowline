@@ -17,6 +17,99 @@ namespace Glowline;
 
 internal static class SelfTest
 {
+    static void RunVisualizerChecks(Action<bool, string> check)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "glowline-selftest-" + Guid.NewGuid().ToString("N"));
+        var previousMedia = VisualizerMediaStore.Directory;
+        VisualizerMediaStore.Directory = Path.Combine(root, "media");
+        try
+        {
+            Directory.CreateDirectory(root);
+            var png = Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=");
+            var source = Path.Combine(root, "my background.png");
+            File.WriteAllBytes(source, png);
+            var stored = VisualizerMediaStore.ImportFileAsync(source).GetAwaiter().GetResult();
+            check(stored.StartsWith("bg-", StringComparison.Ordinal) && stored.EndsWith(".png", StringComparison.Ordinal) &&
+                  VisualizerMediaStore.Resolve(stored) is not null,
+                $"visualizer media store keeps a hash-named copy (got '{stored}')");
+            check(VisualizerMediaStore.ImportFileAsync(source).GetAwaiter().GetResult() == stored,
+                "visualizer media store de-duplicates the same file");
+
+            var design = new DesignProfile { Name = "Visualizer glow" };
+            design.Visualizer.Enabled = true;
+            design.Visualizer.BackgroundKind = VisualizerBackgroundKind.Image;
+            design.Visualizer.BackgroundFile = stored;
+            design.Visualizer.LyricsX = 0.25;
+            design.Visualizer.LyricsY = 0.75;
+            design.Visualizer.LyricsScale = 1.4;
+            design.Visualizer.ShowCredits = false;
+            var package = Path.Combine(root, "visualizer.glow");
+            GlowPackageService.ExportAsync(design, null, package).GetAwaiter().GetResult();
+
+            // Importing on "another computer": an empty media folder.
+            VisualizerMediaStore.Directory = Path.Combine(root, "media-2");
+            var back = GlowPackageService.ImportAsync(package).GetAwaiter().GetResult().Profile.Visualizer;
+            var resolved = VisualizerMediaStore.Resolve(back.BackgroundFile);
+            check(back.Enabled && back.BackgroundKind == VisualizerBackgroundKind.Image && resolved is not null &&
+                  File.ReadAllBytes(resolved).AsSpan().SequenceEqual(png) &&
+                  Math.Abs(back.LyricsX - 0.25) < 1e-9 && Math.Abs(back.LyricsY - 0.75) < 1e-9 &&
+                  Math.Abs(back.LyricsScale - 1.4) < 1e-9 && !back.ShowCredits,
+                "glow package carries the visualizer and its background file");
+
+            var listed = GlowPackageService.ImportAsync(package, includeBackground: false).GetAwaiter().GetResult();
+            check(listed.Profile.Visualizer.Enabled, "glow manifest-only import keeps the visualizer settings");
+
+            var sneaky = new DesignProfile();
+            sneaky.Visualizer.BackgroundFile = @"..\..\Windows\win.ini";
+            sneaky.Visualizer.BackgroundKind = VisualizerBackgroundKind.Image;
+            var normalized = new DesignService(sneaky).Active.Visualizer;
+            check(normalized.BackgroundFile.Length == 0 && normalized.BackgroundKind == VisualizerBackgroundKind.Color,
+                "visualizer background must be a bare file from the media folder");
+
+            using (var zip = System.IO.Compression.ZipFile.Open(Path.Combine(root, "two.glow"),
+                       System.IO.Compression.ZipArchiveMode.Create))
+            {
+                var manifest = zip.CreateEntry("manifest.json");
+                using (var w = new StreamWriter(manifest.Open()))
+                    w.Write("{\"format\":\"glowline.glow\",\"schemaVersion\":1,\"exportedAt\":\"x\",\"profile\":{}}");
+                foreach (var name in new[] { "background.png", "background.gif" })
+                    using (var s = zip.CreateEntry(name).Open()) s.Write(png);
+            }
+            var twoRejected = false;
+            try { GlowPackageService.ImportAsync(Path.Combine(root, "two.glow")).GetAwaiter().GetResult(); }
+            catch (InvalidDataException) { twoRejected = true; }
+            check(twoRejected, "glow package rejects more than one visualizer background");
+
+            var gifPath = Path.Combine(root, "two-frames.gif");
+            var encoder = new System.Windows.Media.Imaging.GifBitmapEncoder();
+            foreach (var color in new[] { System.Windows.Media.Colors.Red, System.Windows.Media.Colors.Blue })
+            {
+                var pixels = new byte[16 * 16 * 4];
+                for (var i = 0; i < pixels.Length; i += 4)
+                {
+                    pixels[i] = color.B; pixels[i + 1] = color.G; pixels[i + 2] = color.R; pixels[i + 3] = 255;
+                }
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(
+                    System.Windows.Media.Imaging.BitmapSource.Create(16, 16, 96, 96,
+                        System.Windows.Media.PixelFormats.Bgra32, null, pixels, 16 * 4)));
+            }
+            using (var gif = File.Create(gifPath)) encoder.Save(gif);
+            var frames = FullscreenWindow.DecodeGif(gifPath, CancellationToken.None);
+            check(frames.Count == 2 && frames.All(f => f.Frame.IsFrozen && f.Delay.TotalMilliseconds >= 20),
+                $"visualizer GIF decodes into frozen frames (got {frames.Count})");
+        }
+        catch (Exception ex)
+        {
+            check(false, "visualizer checks threw: " + ex.Message);
+        }
+        finally
+        {
+            VisualizerMediaStore.Directory = previousMedia;
+            try { Directory.Delete(root, recursive: true); } catch { }
+        }
+    }
+
     public static int Run()
     {
         NativeMethods.AttachConsole(NativeMethods.ATTACH_PARENT_PROCESS);
@@ -250,6 +343,9 @@ internal static class SelfTest
             {
                 try { File.Delete(glowTestPath); } catch { }
             }
+
+            RunVisualizerChecks(Check);
+
             var manifestJson = """
                 {
                   "schemaVersion": 1,

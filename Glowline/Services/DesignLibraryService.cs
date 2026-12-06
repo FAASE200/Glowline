@@ -57,7 +57,7 @@ public sealed class DesignLibraryService
             // A corrupt package must not take down the whole list: it is skipped.
             try
             {
-                var pkg = await GlowPackageService.ImportAsync(file, ct).ConfigureAwait(false);
+                var pkg = await GlowPackageService.ImportAsync(file, ct, includeBackground: false).ConfigureAwait(false);
                 result.Add(pkg.Profile);
             }
             catch (OperationCanceledException) { throw; }
@@ -68,6 +68,15 @@ public sealed class DesignLibraryService
         }
 
         return result;
+    }
+
+    /// <summary>Loads one saved design with its visualizer background ready to use.</summary>
+    public async Task<DesignProfile> LoadAsync(string id, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        var path = Path.Combine(LibraryDirectory, SafeId(id) + ".glow");
+        var pkg = await GlowPackageService.ImportAsync(path, ct).ConfigureAwait(false);
+        return pkg.Profile;
     }
 
     public async Task DeleteAsync(string id, CancellationToken ct = default)
