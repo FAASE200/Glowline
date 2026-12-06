@@ -17,16 +17,6 @@ namespace Glowline;
 // color, and a soft veil + shadow behind the lyrics.
 public partial class FullscreenWindow
 {
-    static readonly (VisualizerLyricsColorMode Mode, string Hex)[] VisualizerInkOptions =
-    {
-        (VisualizerLyricsColorMode.Auto, ""),
-        (VisualizerLyricsColorMode.White, "#FFFFFF"),
-        (VisualizerLyricsColorMode.Black, "#141418"),
-        (VisualizerLyricsColorMode.Custom, "#FFD54F"),
-        (VisualizerLyricsColorMode.Custom, "#7FDBFF"),
-        (VisualizerLyricsColorMode.Custom, "#FF7AB6"),
-        (VisualizerLyricsColorMode.Custom, "#A8FF9E"),
-    };
 
     static readonly Color VisualizerDarkInk = Color.FromRgb(0x14, 0x14, 0x18);
 
@@ -51,7 +41,10 @@ public partial class FullscreenWindow
     Color VisualizerInk() => ResolveInk(_lyricsOnLight);
 
     /// <summary>Text color for the credits, measured on their own corner of the background.</summary>
-    Color VisualizerCreditsInk() => ResolveInk(_creditsOnLight);
+    Color VisualizerCreditsInk() =>
+        _visualizerActive && VisualizerMediaStore.IsHexColor(Visualizer.CreditsColor)
+            ? ParseColor(Visualizer.CreditsColor)
+            : ResolveInk(_creditsOnLight);
 
     Color ResolveInk(bool measuredLight)
     {
@@ -83,20 +76,43 @@ public partial class FullscreenWindow
     void ApplyVisualizerBackdrop()
     {
         if (!_visualizerActive) return;
-        var on = Visualizer.LyricsBackdrop;
+        var v = Visualizer;
         var ink = VisualizerInk();
         var darkInk = Luminance(ink) < 0.5;
-        // The veil and shadow take the opposite tone of the text.
+        // The veil and shadow take the opposite tone of the text unless the user picked a veil color.
         var tone = darkInk ? Colors.White : Colors.Black;
 
-        if (!on)
+        // The shadow has its own strength; 0 turns it off.
+        var shadow = Math.Clamp(v.LyricsShadow, 0, 1);
+        if (shadow < 0.01)
         {
-            VisualizerLyricsVeil.Background = null;
             VisualizerLyricsSlot.Effect = null;
             _lyricsShadow = null;
+        }
+        else
+        {
+            _lyricsShadow ??= new DropShadowEffect
+            {
+                ShadowDepth = 0,
+                RenderingBias = RenderingBias.Performance,
+            };
+            _lyricsShadow.BlurRadius = Math.Round(12 * VisualizerViewportScale());
+            _lyricsShadow.Color = tone;
+            _lyricsShadow.Opacity = shadow;
+            VisualizerLyricsSlot.Effect = _lyricsShadow;
+        }
+
+        if (!v.LyricsBackdrop)
+        {
+            VisualizerLyricsVeil.Background = null;
+            UpdateVisualizerVeil(animate: false);
             return;
         }
 
+        var color = VisualizerMediaStore.IsHexColor(v.VeilColor) ? ParseColor(v.VeilColor) : tone;
+        var strength = Math.Clamp(v.VeilOpacity, 0.05, 1);
+        // Softness moves where the solid middle ends: 0 = a firm patch, 1 = a soft glow.
+        var core = 0.75 * (1 - Math.Clamp(v.VeilSoftness, 0, 1));
         var veil = new RadialGradientBrush
         {
             GradientOrigin = new Point(0.5, 0.5),
@@ -104,22 +120,13 @@ public partial class FullscreenWindow
             RadiusX = 0.5,
             RadiusY = 0.5,
         };
-        var strength = darkInk ? 0.55 : 0.5;
-        veil.GradientStops.Add(new GradientStop(WithAlpha(tone, (byte)(255 * strength)), 0));
-        veil.GradientStops.Add(new GradientStop(WithAlpha(tone, (byte)(255 * strength * 0.75)), 0.45));
-        veil.GradientStops.Add(new GradientStop(WithAlpha(tone, 0), 1));
+        veil.GradientStops.Add(new GradientStop(WithAlpha(color, (byte)(255 * strength)), 0));
+        veil.GradientStops.Add(new GradientStop(WithAlpha(color, (byte)(255 * strength)), core));
+        veil.GradientStops.Add(new GradientStop(WithAlpha(color, (byte)(255 * strength * 0.55)), (core + 1) / 2));
+        veil.GradientStops.Add(new GradientStop(WithAlpha(color, 0), 1));
         veil.Freeze();
         VisualizerLyricsVeil.Background = veil;
-
-        _lyricsShadow ??= new DropShadowEffect
-        {
-            BlurRadius = 12,
-            ShadowDepth = 0,
-            RenderingBias = RenderingBias.Performance,
-        };
-        _lyricsShadow.Color = tone;
-        _lyricsShadow.Opacity = darkInk ? 0.6 : 0.55;
-        VisualizerLyricsSlot.Effect = _lyricsShadow;
+        UpdateVisualizerVeil(animate: false);
     }
 
     // ------------------------------------------------------------------
@@ -159,7 +166,8 @@ public partial class FullscreenWindow
         if (w < 2 || h < 2) return;
 
         // A still image only needs a new measure when something around it changed.
-        var lyricsRect = ElementRect(VisualizerLyricsBox);
+        // The lines themselves, not the whole box: that is what has to stay readable.
+        var lyricsRect = _visualizerTextRect.IsEmpty ? ElementRect(VisualizerLyricsBox) : _visualizerTextRect;
         var creditsRect = ElementRect(VisualizerCreditsBox);
         var key = $"{v.BackgroundKind}|{v.BackgroundFile}|{v.BackgroundDim:0.00}|{lyricsRect}|{creditsRect}|{w}x{h}";
         if (!force && !animated && key == _contrastKey) return;
@@ -296,47 +304,6 @@ public partial class FullscreenWindow
 
     void WireVisualizerContrastOptions()
     {
-        foreach (var (mode, hex) in VisualizerInkOptions)
-        {
-            var chip = new Button
-            {
-                Height = 26,
-                MinWidth = 26,
-                Padding = new Thickness(mode == VisualizerLyricsColorMode.Auto ? 10 : 0, 0, mode == VisualizerLyricsColorMode.Auto ? 10 : 0, 0),
-                Margin = new Thickness(0, 0, 6, 6),
-                Tag = (mode, hex),
-                FontSize = 12,
-                Style = (Style)FindResource("SettingsAction"),
-            };
-            if (mode == VisualizerLyricsColorMode.Auto)
-            {
-                chip.Content = Loc.T("VisualizerTextAuto");
-                chip.ToolTip = Loc.T("VisualizerTextAutoTip");
-            }
-            else
-            {
-                chip.Width = 26;
-                chip.Background = new SolidColorBrush(ParseColor(hex));
-                chip.ToolTip = mode switch
-                {
-                    VisualizerLyricsColorMode.White => Loc.T("VisualizerTextWhite"),
-                    VisualizerLyricsColorMode.Black => Loc.T("VisualizerTextBlack"),
-                    _ => hex,
-                };
-            }
-            chip.Click += (_, __) =>
-            {
-                if (_loadingVisualizerMenu) return;
-                Visualizer.LyricsColorMode = mode;
-                if (mode == VisualizerLyricsColorMode.Custom) Visualizer.LyricsColor = hex;
-                if (mode == VisualizerLyricsColorMode.Auto) MeasureVisualizerContrast(force: true);
-                RepaintVisualizerInk();
-                PersistVisualizer();
-                LoadVisualizerContrastOptions();
-            };
-            VisualizerInkChoices.Children.Add(chip);
-        }
-
         VisualizerBackdropCheck.Checked += (_, __) => SetVisualizerBackdrop(true);
         VisualizerBackdropCheck.Unchecked += (_, __) => SetVisualizerBackdrop(false);
     }
@@ -349,22 +316,7 @@ public partial class FullscreenWindow
         PersistVisualizer();
     }
 
-    void LoadVisualizerContrastOptions()
-    {
-        var v = Visualizer;
-        foreach (var child in VisualizerInkChoices.Children)
-        {
-            if (child is not Button chip || chip.Tag is not ValueTuple<VisualizerLyricsColorMode, string> tag) continue;
-            var selected = tag.Item1 == v.LyricsColorMode &&
-                           (tag.Item1 != VisualizerLyricsColorMode.Custom ||
-                            string.Equals(tag.Item2, v.LyricsColor, StringComparison.OrdinalIgnoreCase));
-            chip.BorderThickness = new Thickness(selected ? 3 : 1);
-            chip.BorderBrush = selected
-                ? (Brush)FindResource("SettingsInk")
-                : new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF));
-        }
-        VisualizerBackdropCheck.IsChecked = v.LyricsBackdrop;
-    }
+    void LoadVisualizerContrastOptions() => VisualizerBackdropCheck.IsChecked = Visualizer.LyricsBackdrop;
 
     internal void DebugSetLyricsInk(VisualizerLyricsColorMode mode, bool backdrop)
     {

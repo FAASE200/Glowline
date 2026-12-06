@@ -593,21 +593,44 @@
              lyrics, edited right on screen. It covers the regular layouts. -->
         <Grid x:Name="VisualizerLayer" Panel.ZIndex="5" Visibility="Collapsed" Background="#101018"
               ClipToBounds="True">
-            <Image x:Name="VisualizerImage" Stretch="UniformToFill" IsHitTestVisible="False"
-                   RenderOptions.BitmapScalingMode="Linear" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            <MediaElement x:Name="VisualizerVideo" Stretch="UniformToFill" Opacity="0" IsHitTestVisible="False"
-                          LoadedBehavior="Manual" UnloadedBehavior="Manual" IsMuted="True" Volume="0"
-                          ScrubbingEnabled="False"
-                          MediaOpened="VisualizerVideo_MediaOpened"
-                          MediaEnded="VisualizerVideo_MediaEnded"
-                          MediaFailed="VisualizerVideo_MediaFailed"/>
+            <!-- Blurred copy behind a fitted picture: a tiny bitmap, blurred once and cached. -->
+            <Border x:Name="VisualizerBarsHost" Visibility="Collapsed" IsHitTestVisible="False" ClipToBounds="True">
+                <Border.CacheMode>
+                    <BitmapCache RenderAtScale="0.5"/>
+                </Border.CacheMode>
+                <Image x:Name="VisualizerBars" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="Linear"
+                       HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Image.Effect>
+                        <BlurEffect Radius="28" RenderingBias="Performance"/>
+                    </Image.Effect>
+                </Image>
+            </Border>
+            <Canvas x:Name="VisualizerMediaCanvas" ClipToBounds="True" IsHitTestVisible="False">
+                <Image x:Name="VisualizerImage" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"/>
+                <MediaElement x:Name="VisualizerVideo" Stretch="Fill" Opacity="0"
+                              LoadedBehavior="Manual" UnloadedBehavior="Manual" IsMuted="True" Volume="0"
+                              ScrubbingEnabled="False"
+                              MediaOpened="VisualizerVideo_MediaOpened"
+                              MediaEnded="VisualizerVideo_MediaEnded"
+                              MediaFailed="VisualizerVideo_MediaFailed"/>
+            </Canvas>
             <Border x:Name="VisualizerDim" Background="#000000" Opacity="0.3" IsHitTestVisible="False"/>
+            <Border x:Name="VisualizerVignette" Opacity="0" IsHitTestVisible="False">
+                <Border.Background>
+                    <RadialGradientBrush RadiusX="0.75" RadiusY="0.75">
+                        <GradientStop Color="#00000000" Offset="0.45"/>
+                        <GradientStop Color="#CC000000" Offset="1"/>
+                    </RadialGradientBrush>
+                </Border.Background>
+            </Border>
             <Border x:Name="VisualizerBackgroundHit" Background="Transparent" IsHitTestVisible="False"
-                    Cursor="Hand"/>
+                    Cursor="Hand" ToolTip="{loc:T VisualizerBackgroundHitTip}"/>
 
             <Canvas x:Name="VisualizerCanvas">
                 <Grid x:Name="VisualizerLyricsBox" Width="800" Height="400">
-                    <Border x:Name="VisualizerLyricsVeil" Margin="-90,-50" IsHitTestVisible="False"/>
+                    <Canvas IsHitTestVisible="False">
+                        <Border x:Name="VisualizerLyricsVeil"/>
+                    </Canvas>
                     <Grid x:Name="VisualizerLyricsSlot"/>
                     <Grid x:Name="VisualizerLyricsHandle" Background="#01000000" Visibility="Collapsed"
                           Cursor="SizeAll" ToolTip="{loc:T VisualizerLyricsHandleTip}">
@@ -631,152 +654,220 @@
                         </TextBlock.Effect>
                     </TextBlock>
                     <Grid x:Name="VisualizerCreditsHandle" Background="#01000000" Visibility="Collapsed"
-                          Cursor="Hand" ToolTip="{loc:T VisualizerCreditsHandleTip}">
+                          Cursor="SizeAll" ToolTip="{loc:T VisualizerCreditsHandleTip}">
                         <Rectangle Stroke="#D9FFFFFF" StrokeThickness="1.5" StrokeDashArray="5 4"
                                    RadiusX="10" RadiusY="10" Margin="-10,-8"/>
                     </Grid>
                 </Grid>
 
-                <Border x:Name="VisualizerMenu" Width="300" Visibility="Collapsed" Panel.ZIndex="30"
+                <Border x:Name="VisualizerMenu" Width="324" Visibility="Collapsed" Panel.ZIndex="30"
                         Background="{DynamicResource SettingsGlassSurface}" BorderBrush="{DynamicResource SettingsGlassBorder}"
-                        BorderThickness="1" CornerRadius="16" Padding="18,14,18,16"
+                        BorderThickness="1" CornerRadius="16" Padding="18,14,6,16"
                         TextElement.Foreground="{DynamicResource SettingsInk}">
                     <Border.Effect>
                         <DropShadowEffect BlurRadius="40" ShadowDepth="10" Opacity="0.4" Color="Black" RenderingBias="Performance"/>
                     </Border.Effect>
-                    <StackPanel>
-                        <Grid>
+                    <DockPanel>
+                        <Grid DockPanel.Dock="Top" Margin="0,0,12,0">
                             <TextBlock x:Name="VisualizerMenuTitle" FontSize="15" FontWeight="SemiBold"
                                        VerticalAlignment="Center"/>
-                            <Button x:Name="VisualizerMenuClose" Style="{StaticResource SettingsIconAction}"
-                                    HorizontalAlignment="Right" Width="26" Height="26" ToolTip="{loc:T CloseSettings}">
-                                <Path Data="M 2,2 L 10,10 M 10,2 L 2,10"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.3" Width="9" Height="9" Stretch="Uniform"/>
-                            </Button>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button x:Name="VisualizerMenuReset" Style="{StaticResource SettingsAction}"
+                                        Padding="9,3" FontSize="11.5" Margin="0,0,6,0"
+                                        Content="{loc:T VisualizerReset}" ToolTip="{loc:T VisualizerResetTip}"/>
+                                <Button x:Name="VisualizerMenuClose" Style="{StaticResource SettingsIconAction}"
+                                        Width="26" Height="26" ToolTip="{loc:T CloseSettings}">
+                                    <Path Data="M 2,2 L 10,10 M 10,2 L 2,10"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.3" Width="9" Height="9" Stretch="Uniform"/>
+                                </Button>
+                            </StackPanel>
                         </Grid>
 
-                        <!-- Background -->
-                        <StackPanel x:Name="VisualizerBackgroundPanel" Margin="0,10,0,0">
-                            <Button x:Name="VisualizerPickFileButton" Content="{loc:T VisualizerPickFile}"
-                                    Style="{StaticResource SettingsPrimaryAction}" HorizontalAlignment="Stretch"/>
-                            <TextBlock Text="{loc:T VisualizerPickFileHint}" FontSize="10.5" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource SettingsMuted}" Margin="0,6,0,0"/>
-                            <Grid x:Name="VisualizerFileRow" Margin="0,10,0,0" Visibility="Collapsed">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock x:Name="VisualizerFileText" FontSize="12" VerticalAlignment="Center"
-                                           TextTrimming="CharacterEllipsis"/>
-                                <Button x:Name="VisualizerRemoveFileButton" Grid.Column="1" Margin="10,0,0,0"
-                                        Content="{loc:T VisualizerRemoveFile}" Padding="10,5"
-                                        Style="{StaticResource SettingsAction}"/>
-                            </Grid>
-                            <TextBlock Text="{loc:T VisualizerColor}" FontSize="12" Margin="0,12,0,0"
-                                       Foreground="{DynamicResource SettingsMuted}"/>
-                            <WrapPanel x:Name="VisualizerSwatches" Margin="0,6,0,0"/>
-                            <TextBlock Text="{loc:T VisualizerDim}" FontSize="12" Margin="0,12,0,0"
-                                       Foreground="{DynamicResource SettingsMuted}"/>
-                            <Slider x:Name="VisualizerDimSlider" Minimum="0" Maximum="85" SmallChange="1"
-                                    Margin="0,4,0,0" Style="{StaticResource SettingsSlider}"/>
-                        </StackPanel>
+                        <ScrollViewer x:Name="VisualizerMenuScroll" VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                            <StackPanel Margin="0,0,12,0">
+                                <!-- Background -->
+                                <StackPanel x:Name="VisualizerBackgroundPanel" Margin="0,10,0,0">
+                                    <Button x:Name="VisualizerPickFileButton" Content="{loc:T VisualizerPickFile}"
+                                            Style="{StaticResource SettingsPrimaryAction}" HorizontalAlignment="Stretch"/>
+                                    <TextBlock Text="{loc:T VisualizerPickFileHint}" FontSize="10.5" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource SettingsMuted}" Margin="0,6,0,0"/>
+                                    <Grid x:Name="VisualizerFileRow" Margin="0,10,0,0" Visibility="Collapsed">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="VisualizerFileText" FontSize="12" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <Button x:Name="VisualizerRemoveFileButton" Grid.Column="1" Margin="10,0,0,0"
+                                                Content="{loc:T VisualizerRemoveFile}" Padding="10,5"
+                                                Style="{StaticResource SettingsAction}"/>
+                                    </Grid>
+                                    <StackPanel x:Name="VisualizerBackgroundFitPanel"/>
+                                    <TextBlock Text="{loc:T VisualizerColor}" FontSize="12" Margin="0,12,0,0"
+                                               Foreground="{DynamicResource SettingsMuted}"/>
+                                    <WrapPanel x:Name="VisualizerSwatches" Margin="0,6,0,0"/>
+                                    <StackPanel x:Name="VisualizerBackgroundColorHost"/>
+                                    <TextBlock Text="{loc:T VisualizerDim}" FontSize="12" Margin="0,12,0,0"
+                                               Foreground="{DynamicResource SettingsMuted}"/>
+                                    <Slider x:Name="VisualizerDimSlider" Minimum="0" Maximum="85" SmallChange="1"
+                                            Margin="0,4,0,0" Style="{StaticResource SettingsSlider}"/>
+                                    <StackPanel x:Name="VisualizerBackgroundMore"/>
+                                </StackPanel>
 
-                        <!-- Lyrics -->
-                        <StackPanel x:Name="VisualizerLyricsPanel" Margin="0,10,0,0">
-                            <TextBlock Text="{loc:T Size}" FontSize="12" Foreground="{DynamicResource SettingsMuted}"/>
-                            <Slider x:Name="VisualizerLyricsSizeSlider" Minimum="60" Maximum="180" SmallChange="1"
-                                    Margin="0,4,0,0" Style="{StaticResource SettingsSlider}"/>
-                            <TextBlock Text="{loc:T VisualizerWidth}" FontSize="12" Margin="0,10,0,0"
-                                       Foreground="{DynamicResource SettingsMuted}"/>
-                            <Slider x:Name="VisualizerLyricsWidthSlider" Minimum="25" Maximum="95" SmallChange="1"
-                                    Margin="0,4,0,0" Style="{StaticResource SettingsSlider}"/>
-                            <TextBlock Text="{loc:T VisualizerLyricsFont}" FontSize="12" Margin="0,10,0,0"
-                                       Foreground="{DynamicResource SettingsMuted}"/>
-                            <WrapPanel x:Name="VisualizerFonts" Margin="0,6,0,0"/>
-                            <TextBlock Text="{loc:T VisualizerVerseTransition}" FontSize="12" Margin="0,6,0,0"
-                                       Foreground="{DynamicResource SettingsMuted}"/>
-                            <Border Style="{StaticResource SettingsSegmentBar}" Margin="0,6,0,0">
-                                <UniformGrid Columns="3">
-                                    <RadioButton x:Name="VisualizerVerseFade" Content="{loc:T Fade}"
-                                                 Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
-                                    <RadioButton x:Name="VisualizerVerseSlide" Content="{loc:T Slide}"
-                                                 Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
-                                    <RadioButton x:Name="VisualizerVerseRise" Content="{loc:T VisualizerVerseRise}"
-                                                 Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
-                                    <RadioButton x:Name="VisualizerVerseScale" Content="{loc:T VisualizerVerseScale}"
-                                                 Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
-                                    <RadioButton x:Name="VisualizerVerseBlur" Content="{loc:T VisualizerVerseBlur}"
-                                                 Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
-                                    <RadioButton x:Name="VisualizerVerseNone" Content="{loc:T VisualizerVerseNone}"
-                                                 Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
-                                </UniformGrid>
-                            </Border>
-                            <TextBlock Text="{loc:T VisualizerTextColor}" FontSize="12" Margin="0,10,0,0"
-                                       Foreground="{DynamicResource SettingsMuted}"/>
-                            <WrapPanel x:Name="VisualizerInkChoices" Margin="0,6,0,0"/>
-                            <Grid Margin="0,4,0,0">
-                                <TextBlock Text="{loc:T VisualizerBackdrop}" FontSize="13" VerticalAlignment="Center"
-                                           ToolTip="{loc:T VisualizerBackdropTip}"/>
-                                <CheckBox x:Name="VisualizerBackdropCheck" HorizontalAlignment="Right"
-                                          Style="{StaticResource SettingsSwitch}"/>
-                            </Grid>
-                            <Button x:Name="VisualizerCenterLyricsButton" Content="{loc:T VisualizerCenterLyrics}"
-                                    Margin="0,12,0,0" HorizontalAlignment="Stretch" Style="{StaticResource SettingsAction}"/>
-                            <TextBlock Text="{loc:T VisualizerDragHint}" FontSize="10.5" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource SettingsMuted}" Margin="0,8,0,0"/>
-                        </StackPanel>
+                                <!-- Lyrics -->
+                                <StackPanel x:Name="VisualizerLyricsPanel" Margin="0,10,0,0">
+                                    <TextBlock Text="{loc:T Size}" FontSize="12" Foreground="{DynamicResource SettingsMuted}"/>
+                                    <Slider x:Name="VisualizerLyricsSizeSlider" Minimum="60" Maximum="180" SmallChange="1"
+                                            Margin="0,4,0,0" Style="{StaticResource SettingsSlider}"/>
+                                    <TextBlock Text="{loc:T VisualizerLyricsFont}" FontSize="12" Margin="0,10,0,0"
+                                               Foreground="{DynamicResource SettingsMuted}"/>
+                                    <WrapPanel x:Name="VisualizerFonts" Margin="0,6,0,0"/>
+                                    <UniformGrid Columns="2" Margin="0,0,0,0">
+                                        <Button x:Name="VisualizerMoreFontsButton" Content="{loc:T VisualizerMoreFonts}"
+                                                Style="{StaticResource SettingsAction}" Padding="8,5" FontSize="12" Margin="0,0,3,0"/>
+                                        <Button x:Name="VisualizerFontFileButton" Content="{loc:T VisualizerFontFile}"
+                                                Style="{StaticResource SettingsAction}" Padding="8,5" FontSize="12" Margin="3,0,0,0"
+                                                ToolTip="{loc:T VisualizerFontFileTip}"/>
+                                    </UniformGrid>
+                                    <StackPanel x:Name="VisualizerFontBrowser" Visibility="Collapsed" Margin="0,8,0,0">
+                                        <TextBox x:Name="VisualizerFontSearch" FontSize="13" Padding="8,5"
+                                                 Background="{DynamicResource SettingsGlassFill}" Foreground="{DynamicResource SettingsInk}"
+                                                 CaretBrush="{DynamicResource SettingsInk}" BorderBrush="{DynamicResource SettingsGlassBorder}"
+                                                 ToolTip="{loc:T VisualizerFontSearchTip}"/>
+                                        <ListBox x:Name="VisualizerFontList" Height="210" Margin="0,6,0,0"
+                                                 Background="Transparent" BorderThickness="0"
+                                                 Foreground="{DynamicResource SettingsInk}"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                 VirtualizingPanel.IsVirtualizing="True"
+                                                 VirtualizingPanel.VirtualizationMode="Recycling">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}" FontFamily="{Binding}" FontSize="15"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                            <ListBox.ItemContainerStyle>
+                                                <Style TargetType="ListBoxItem">
+                                                    <Setter Property="Foreground" Value="{DynamicResource SettingsInk}"/>
+                                                    <Setter Property="Cursor" Value="Hand"/>
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="ListBoxItem">
+                                                                <Border x:Name="Bd" Background="Transparent" CornerRadius="7" Padding="8,4">
+                                                                    <ContentPresenter/>
+                                                                </Border>
+                                                                <ControlTemplate.Triggers>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SettingsGlassFillHover}"/>
+                                                                    </Trigger>
+                                                                    <Trigger Property="IsSelected" Value="True">
+                                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SettingsGlassFillActive}"/>
+                                                                    </Trigger>
+                                                                </ControlTemplate.Triggers>
+                                                            </ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Style>
+                                            </ListBox.ItemContainerStyle>
+                                        </ListBox>
+                                    </StackPanel>
+                                    <TextBlock x:Name="VisualizerFontCurrent" FontSize="10.5" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource SettingsMuted}" Margin="0,6,0,0"/>
+                                    <TextBlock Text="{loc:T VisualizerTextColor}" FontSize="12" Margin="0,10,0,0"
+                                               Foreground="{DynamicResource SettingsMuted}"/>
+                                    <WrapPanel x:Name="VisualizerInkChoices" Margin="0,6,0,0"/>
+                                    <StackPanel x:Name="VisualizerInkPickerHost"/>
+                                    <Grid Margin="0,4,0,0">
+                                        <TextBlock Text="{loc:T VisualizerBackdrop}" FontSize="13" VerticalAlignment="Center"
+                                                   ToolTip="{loc:T VisualizerBackdropTip}"/>
+                                        <CheckBox x:Name="VisualizerBackdropCheck" HorizontalAlignment="Right"
+                                                  Style="{StaticResource SettingsSwitch}"/>
+                                    </Grid>
+                                    <TextBlock Text="{loc:T VisualizerVerseTransition}" FontSize="12" Margin="0,10,0,0"
+                                               Foreground="{DynamicResource SettingsMuted}"/>
+                                    <Border Style="{StaticResource SettingsSegmentBar}" Margin="0,6,0,0">
+                                        <UniformGrid Columns="3">
+                                            <RadioButton x:Name="VisualizerVerseFade" Content="{loc:T Fade}"
+                                                         Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
+                                            <RadioButton x:Name="VisualizerVerseSlide" Content="{loc:T Slide}"
+                                                         Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
+                                            <RadioButton x:Name="VisualizerVerseRise" Content="{loc:T VisualizerVerseRise}"
+                                                         Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
+                                            <RadioButton x:Name="VisualizerVerseScale" Content="{loc:T VisualizerVerseScale}"
+                                                         Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
+                                            <RadioButton x:Name="VisualizerVerseBlur" Content="{loc:T VisualizerVerseBlur}"
+                                                         Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
+                                            <RadioButton x:Name="VisualizerVerseNone" Content="{loc:T VisualizerVerseNone}"
+                                                         Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
+                                        </UniformGrid>
+                                    </Border>
+                                    <StackPanel x:Name="VisualizerLyricsMore"/>
+                                    <Button x:Name="VisualizerCenterLyricsButton" Content="{loc:T VisualizerCenterLyrics}"
+                                            Margin="0,12,0,0" HorizontalAlignment="Stretch" Style="{StaticResource SettingsAction}"/>
+                                    <TextBlock Text="{loc:T VisualizerDragHint}" FontSize="10.5" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource SettingsMuted}" Margin="0,8,0,0"/>
+                                </StackPanel>
 
-                        <!-- Library -->
-                        <StackPanel x:Name="VisualizerLibraryPanel" Margin="0,10,0,0">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBox x:Name="VisualizerLibraryName" MaxLength="48" FontSize="13" Padding="8,6"
-                                         VerticalContentAlignment="Center"
-                                         Background="{DynamicResource SettingsGlassFill}" Foreground="{DynamicResource SettingsInk}"
-                                         CaretBrush="{DynamicResource SettingsInk}" BorderBrush="{DynamicResource SettingsGlassBorder}"
-                                         ToolTip="{loc:T VisualizerLibraryNameTip}"/>
-                                <Button x:Name="VisualizerLibrarySaveButton" Grid.Column="1" Margin="8,0,0,0" Padding="12,6"
-                                        Content="{loc:T VisualizerLibrarySave}" Style="{StaticResource SettingsPrimaryAction}"/>
-                            </Grid>
-                            <TextBlock Text="{loc:T VisualizerLibraryHint}" FontSize="10.5" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource SettingsMuted}" Margin="0,6,0,0"/>
-                            <ScrollViewer MaxHeight="330" Margin="0,10,-10,0" VerticalScrollBarVisibility="Auto"
-                                          HorizontalScrollBarVisibility="Disabled">
-                                <WrapPanel x:Name="VisualizerLibraryItems"/>
-                            </ScrollViewer>
-                            <TextBlock x:Name="VisualizerLibraryEmpty" Text="{loc:T VisualizerLibraryEmpty}" FontSize="12"
-                                       TextWrapping="Wrap" Foreground="{DynamicResource SettingsMuted}" Margin="0,4,0,0"/>
-                        </StackPanel>
+                                <!-- Library -->
+                                <StackPanel x:Name="VisualizerLibraryPanel" Margin="0,10,0,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="VisualizerLibraryName" MaxLength="48" FontSize="13" Padding="8,6"
+                                                 VerticalContentAlignment="Center"
+                                                 Background="{DynamicResource SettingsGlassFill}" Foreground="{DynamicResource SettingsInk}"
+                                                 CaretBrush="{DynamicResource SettingsInk}" BorderBrush="{DynamicResource SettingsGlassBorder}"
+                                                 ToolTip="{loc:T VisualizerLibraryNameTip}"/>
+                                        <Button x:Name="VisualizerLibrarySaveButton" Grid.Column="1" Margin="8,0,0,0" Padding="12,6"
+                                                Content="{loc:T VisualizerLibrarySave}" Style="{StaticResource SettingsPrimaryAction}"/>
+                                    </Grid>
+                                    <UniformGrid Columns="2" Margin="0,8,0,0">
+                                        <Button x:Name="VisualizerLibraryImportButton" Content="{loc:T VisualizerLibraryImport}"
+                                                Style="{StaticResource SettingsAction}" Padding="8,5" FontSize="12" Margin="0,0,3,0"
+                                                ToolTip="{loc:T VisualizerLibraryImportTip}"/>
+                                        <Button x:Name="VisualizerLibraryExportButton" Content="{loc:T VisualizerLibraryExport}"
+                                                Style="{StaticResource SettingsAction}" Padding="8,5" FontSize="12" Margin="3,0,0,0"
+                                                ToolTip="{loc:T VisualizerLibraryExportTip}"/>
+                                    </UniformGrid>
+                                    <TextBlock Text="{loc:T VisualizerLibraryHint}" FontSize="10.5" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource SettingsMuted}" Margin="0,6,0,0"/>
+                                    <WrapPanel x:Name="VisualizerLibraryItems" Margin="0,10,0,0"/>
+                                    <TextBlock x:Name="VisualizerLibraryEmpty" Text="{loc:T VisualizerLibraryEmpty}" FontSize="12"
+                                               TextWrapping="Wrap" Foreground="{DynamicResource SettingsMuted}" Margin="0,4,0,0"/>
+                                </StackPanel>
 
-                        <!-- Credits -->
-                        <StackPanel x:Name="VisualizerCreditsPanel" Margin="0,10,0,0">
-                            <Grid>
-                                <TextBlock Text="{loc:T VisualizerShowCredits}" FontSize="13" VerticalAlignment="Center"/>
-                                <CheckBox x:Name="VisualizerShowCreditsCheck" HorizontalAlignment="Right"
-                                          Style="{StaticResource SettingsSwitch}"/>
-                            </Grid>
-                            <TextBlock Text="{loc:T Size}" FontSize="12" Margin="0,12,0,0"
-                                       Foreground="{DynamicResource SettingsMuted}"/>
-                            <Slider x:Name="VisualizerCreditsSizeSlider" Minimum="12" Maximum="48" SmallChange="1"
-                                    Margin="0,4,0,0" Style="{StaticResource SettingsSlider}"/>
-                            <TextBlock Text="{loc:T VisualizerCreditsAnim}" FontSize="12" Margin="0,12,0,0"
-                                       Foreground="{DynamicResource SettingsMuted}"/>
-                            <Border Style="{StaticResource SettingsSegmentBar}" Margin="0,6,0,0">
-                                <UniformGrid Columns="3">
-                                    <RadioButton x:Name="VisualizerCreditsAnimFade" Content="{loc:T Fade}"
-                                                 Style="{StaticResource SettingsSegment}" GroupName="VisualizerCreditsAnim"/>
-                                    <RadioButton x:Name="VisualizerCreditsAnimLetters" Content="{loc:T VisualizerAnimLetters}"
-                                                 Style="{StaticResource SettingsSegment}" GroupName="VisualizerCreditsAnim"/>
-                                    <RadioButton x:Name="VisualizerCreditsAnimLoop" Content="{loc:T VisualizerAnimLoop}"
-                                                 Style="{StaticResource SettingsSegment}" GroupName="VisualizerCreditsAnim"/>
-                                </UniformGrid>
-                            </Border>
-                        </StackPanel>
-                    </StackPanel>
+                                <!-- Credits -->
+                                <StackPanel x:Name="VisualizerCreditsPanel" Margin="0,10,0,0">
+                                    <Grid>
+                                        <TextBlock Text="{loc:T VisualizerShowCredits}" FontSize="13" VerticalAlignment="Center"/>
+                                        <CheckBox x:Name="VisualizerShowCreditsCheck" HorizontalAlignment="Right"
+                                                  Style="{StaticResource SettingsSwitch}"/>
+                                    </Grid>
+                                    <TextBlock Text="{loc:T Size}" FontSize="12" Margin="0,12,0,0"
+                                               Foreground="{DynamicResource SettingsMuted}"/>
+                                    <Slider x:Name="VisualizerCreditsSizeSlider" Minimum="12" Maximum="48" SmallChange="1"
+                                            Margin="0,4,0,0" Style="{StaticResource SettingsSlider}"/>
+                                    <TextBlock Text="{loc:T VisualizerCreditsAnim}" FontSize="12" Margin="0,12,0,0"
+                                               Foreground="{DynamicResource SettingsMuted}"/>
+                                    <Border Style="{StaticResource SettingsSegmentBar}" Margin="0,6,0,0">
+                                        <UniformGrid Columns="3">
+                                            <RadioButton x:Name="VisualizerCreditsAnimFade" Content="{loc:T Fade}"
+                                                         Style="{StaticResource SettingsSegment}" GroupName="VisualizerCreditsAnim"/>
+                                            <RadioButton x:Name="VisualizerCreditsAnimLetters" Content="{loc:T VisualizerAnimLetters}"
+                                                         Style="{StaticResource SettingsSegment}" GroupName="VisualizerCreditsAnim"/>
+                                            <RadioButton x:Name="VisualizerCreditsAnimLoop" Content="{loc:T VisualizerAnimLoop}"
+                                                         Style="{StaticResource SettingsSegment}" GroupName="VisualizerCreditsAnim"/>
+                                        </UniformGrid>
+                                    </Border>
+                                    <StackPanel x:Name="VisualizerCreditsMore"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
                 </Border>
             </Canvas>
 
@@ -788,15 +879,18 @@
                     <DropShadowEffect BlurRadius="40" ShadowDepth="10" Opacity="0.35" Color="Black" RenderingBias="Performance"/>
                 </Border.Effect>
                 <StackPanel Orientation="Horizontal">
+                    <Button x:Name="VisualizerUndoButton" Content="↶" FontSize="16" FontFamily="Segoe UI Symbol"
+                            Style="{StaticResource SettingsAction}" Padding="12,4" Margin="0,0,8,0"
+                            ToolTip="{loc:T VisualizerUndoTip}" IsEnabled="False"/>
                     <Button x:Name="VisualizerBackgroundButton" Content="{loc:T VisualizerBackground}"
                             Style="{StaticResource SettingsAction}" Padding="14,8"/>
                     <Button x:Name="VisualizerLibraryButton" Content="{loc:T VisualizerLibrary}"
                             Style="{StaticResource SettingsAction}" Padding="14,8" Margin="8,0,0,0"/>
-                    <TextBlock Text="{loc:T VisualizerEditHint}" FontSize="12" VerticalAlignment="Center"
-                               Foreground="{DynamicResource SettingsMuted}" Margin="16,0" MaxWidth="560"
+                    <TextBlock x:Name="VisualizerEditHint" Text="{loc:T VisualizerEditHint}" FontSize="12" VerticalAlignment="Center"
+                               Foreground="{DynamicResource SettingsMuted}" Margin="16,0" MaxWidth="520"
                                TextWrapping="Wrap"/>
                     <Button x:Name="VisualizerDoneButton" Content="{loc:T VisualizerDone}"
-                            Style="{StaticResource SettingsPrimaryAction}" Padding="18,8"/>
+                            Style="{StaticResource SettingsPrimaryAction}" Padding="18,8" Margin="8,0,0,0"/>
                 </StackPanel>
             </Border>
         </Grid>

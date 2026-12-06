@@ -151,6 +151,35 @@ public sealed class DesignService
         if (!Enum.IsDefined(v.VerseTransition)) v.VerseTransition = VisualizerVerseTransition.Rise;
         if (!Enum.IsDefined(v.LyricsColorMode)) v.LyricsColorMode = VisualizerLyricsColorMode.Auto;
         v.LyricsColor = VisualizerMediaStore.IsHexColor(v.LyricsColor) ? v.LyricsColor : "#FFFFFF";
+        if (!Enum.IsDefined(v.BackgroundFit)) v.BackgroundFit = VisualizerBackgroundFit.Cover;
+        v.BackgroundZoom = Clamp(v.BackgroundZoom, 1, 3, 1);
+        v.BackgroundFocusX = Clamp(v.BackgroundFocusX, 0, 1, 0.5);
+        v.BackgroundFocusY = Clamp(v.BackgroundFocusY, 0, 1, 0.5);
+        v.BackgroundBlur = Clamp(v.BackgroundBlur, 0, 30, 0);
+        v.BackgroundVignette = Clamp(v.BackgroundVignette, 0, 1, 0);
+        v.BackgroundSpeed = Clamp(v.BackgroundSpeed, 0.25, 2, 1);
+        v.LyricsFontFile = VisualizerMediaStore.SanitizeFontFileName(v.LyricsFontFile);
+        v.LyricsWeight = VisualizerMediaStore.SanitizeFontWeight(v.LyricsWeight);
+        if (!Enum.IsDefined(v.LyricsAlign)) v.LyricsAlign = VisualizerTextAlign.Center;
+        if (!Enum.IsDefined(v.LyricsCase)) v.LyricsCase = VisualizerTextCase.Normal;
+        v.LyricsHeightPercent = Clamp(v.LyricsHeightPercent, 20, 90, 48);
+        v.LyricsLineHeight = Clamp(v.LyricsLineHeight, 0.8, 2, 1.2);
+        v.LyricsSpacing = Clamp(v.LyricsSpacing, 0, 80, 24);
+        v.LyricsInactiveOpacity = Clamp(v.LyricsInactiveOpacity, 0.05, 1, 0.42);
+        v.LyricsHighlightColor = VisualizerMediaStore.OptionalColor(v.LyricsHighlightColor);
+        v.LyricsShadow = Clamp(v.LyricsShadow, 0, 1, 0.6);
+        v.VeilOpacity = Clamp(v.VeilOpacity, 0.05, 1, 0.55);
+        v.VeilWidth = Clamp(v.VeilWidth, 0.2, 3, 1);
+        v.VeilHeight = Clamp(v.VeilHeight, 0.2, 3, 1);
+        v.VeilSoftness = Clamp(v.VeilSoftness, 0, 1, 0.6);
+        v.VeilColor = VisualizerMediaStore.OptionalColor(v.VeilColor);
+        v.CreditsX = Clamp(v.CreditsX, 0, 1, 0.035);
+        v.CreditsY = Clamp(v.CreditsY, 0, 1, 0.05);
+        if (!Enum.IsDefined(v.CreditsAlign)) v.CreditsAlign = VisualizerTextAlign.Left;
+        v.CreditsFormat = VisualizerMediaStore.SanitizeCreditsFormat(v.CreditsFormat);
+        v.CreditsColor = VisualizerMediaStore.OptionalColor(v.CreditsColor);
+        v.CreditsSpeed = Clamp(v.CreditsSpeed, 0.5, 2.5, 1);
+        if (!Enum.IsDefined(v.CreditsCase)) v.CreditsCase = VisualizerTextCase.Normal;
     }
 
     static double SanitizeArtworkSize(double value) =>

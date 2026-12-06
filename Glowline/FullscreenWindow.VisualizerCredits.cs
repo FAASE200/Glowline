@@ -16,10 +16,13 @@ namespace Glowline;
 // (one layout pass, normal trimming) and costs almost nothing per frame.
 public partial class FullscreenWindow
 {
-    static readonly Duration CreditLetterIn = new(TimeSpan.FromMilliseconds(280));
-    static readonly Duration CreditLetterOut = new(TimeSpan.FromMilliseconds(200));
-    static readonly TimeSpan CreditsLoopHold = TimeSpan.FromSeconds(9);
-    static readonly TimeSpan CreditsLoopGap = TimeSpan.FromMilliseconds(1100);
+    // Every credits timing is divided by the user's speed setting.
+    double CreditsSpeed => _visualizerActive ? Math.Clamp(Visualizer.CreditsSpeed, 0.5, 2.5) : 1;
+    TimeSpan CreditsTime(double ms) => TimeSpan.FromMilliseconds(ms / CreditsSpeed);
+    Duration CreditLetterIn => new(CreditsTime(280));
+    Duration CreditLetterOut => new(CreditsTime(200));
+    TimeSpan CreditsLoopHold => CreditsTime(9000);
+    TimeSpan CreditsLoopGap => CreditsTime(1100);
 
     bool CreditsUseLetters => Visualizer.CreditsAnimation != VisualizerCreditsAnimation.Fade;
 
@@ -90,7 +93,7 @@ public partial class FullscreenWindow
             if (brush.Opacity > 0.01) shown.Add(brush);
         if (shown.Count == 0) return TimeSpan.Zero;
 
-        var window = Math.Min(420, 16.0 * shown.Count);
+        var window = Math.Min(420, 16.0 * shown.Count) / CreditsSpeed;
         Shuffle(shown);
         for (var i = 0; i < shown.Count; i++)
         {
@@ -110,16 +113,16 @@ public partial class FullscreenWindow
     {
         if (_creditLetters.Count == 0)
         {
-            VisualizerCredits.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(520))
+            VisualizerCredits.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, CreditsTime(520))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
             });
-            return TimeSpan.FromMilliseconds(520);
+            return CreditsTime(520);
         }
 
         var order = new List<SolidColorBrush>(_creditLetters);
         Shuffle(order);
-        var window = Math.Clamp(32.0 * order.Count, 320, 1150);
+        var window = Math.Clamp(32.0 * order.Count, 320, 1150) / CreditsSpeed;
         for (var i = 0; i < order.Count; i++)
         {
             var begin = TimeSpan.FromMilliseconds(window * i / Math.Max(1, order.Count - 1));

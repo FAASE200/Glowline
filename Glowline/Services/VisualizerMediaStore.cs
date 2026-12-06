@@ -87,6 +87,106 @@ public static class VisualizerMediaStore
         return name;
     }
 
+    static readonly string[] FontWeights = { "Light", "Normal", "Medium", "SemiBold", "Bold", "Black" };
+
+    public static string SanitizeFontWeight(string? value)
+    {
+        foreach (var weight in FontWeights)
+            if (string.Equals(weight, value, StringComparison.Ordinal)) return weight;
+        return "SemiBold";
+    }
+
+    /// <summary>"" (automatic) or a valid hex color.</summary>
+    public static string OptionalColor(string? value) => IsHexColor(value) ? value! : "";
+
+    public const int MaxCreditsFormatLength = 120;
+
+    /// <summary>A credits template; an empty or invalid one falls back to the default.</summary>
+    public static string SanitizeCreditsFormat(string? value)
+    {
+        var text = value ?? "";
+        if (text.Length > MaxCreditsFormatLength) text = text[..MaxCreditsFormatLength];
+        var clean = new System.Text.StringBuilder(text.Length);
+        foreach (var c in text)
+            if (c == '\n' || !char.IsControl(c)) clean.Append(c);
+        var result = clean.ToString();
+        return result.Trim().Length == 0 ? DesignVisualizer.DefaultCreditsFormat : result;
+    }
+
+    // ------------------------------------------------------------------
+    // The user's own font files (TrueType / OpenType)
+
+    public const long MaxFontBytes = 20L * 1024 * 1024;
+
+    public static string FontFileFilter => "Fonts|*.ttf;*.otf";
+
+    public static bool IsFontExtension(string? fileNameOrExtension)
+    {
+        var ext = Path.GetExtension(fileNameOrExtension ?? "");
+        if (ext.Length == 0) ext = fileNameOrExtension ?? "";
+        return string.Equals(ext, ".ttf", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(ext, ".otf", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Returns the name unchanged when it is a plain .ttf/.otf file name; otherwise "".</summary>
+    public static string SanitizeFontFileName(string? fileName)
+    {
+        var name = fileName?.Trim() ?? "";
+        if (name.Length is 0 or > 96) return "";
+        if (name.Contains("..") || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            name.IndexOfAny(new[] { '/', '\\', ':', '#' }) >= 0)
+            return "";
+        return IsFontExtension(name) ? name : "";
+    }
+
+    /// <summary>Full path of a stored font file, or null when it is missing.</summary>
+    public static string? ResolveFont(string? fileName)
+    {
+        var name = SanitizeFontFileName(fileName);
+        if (name.Length == 0) return null;
+        var path = Path.Combine(Directory, name);
+        return File.Exists(path) ? path : null;
+    }
+
+    /// <summary>True when the bytes start like a TrueType or OpenType font.</summary>
+    public static bool LooksLikeFont(ReadOnlySpan<byte> head) =>
+        head.Length >= 4 &&
+        ((head[0] == 0 && head[1] == 1 && head[2] == 0 && head[3] == 0) ||
+         (head[0] == 'O' && head[1] == 'T' && head[2] == 'T' && head[3] == 'O') ||
+         (head[0] == 't' && head[1] == 'r' && head[2] == 'u' && head[3] == 'e'));
+
+    /// <summary>Copies a font file into the media folder (hash-named) and returns its stored name.</summary>
+    public static async Task<string> StoreFontAsync(Stream source, string extension, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        extension = extension.ToLowerInvariant();
+        if (!IsFontExtension(extension)) throw new InvalidDataException("Only .ttf and .otf fonts are supported.");
+        using var buffer = new MemoryStream();
+        var chunk = new byte[0x10000];
+        int read;
+        while ((read = await source.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
+        {
+            if (buffer.Length + read > MaxFontBytes)
+                throw new InvalidDataException($"The font file must be smaller than {MaxFontBytes / (1024 * 1024)} MB.");
+            buffer.Write(chunk, 0, read);
+        }
+        var bytes = buffer.ToArray();
+        if (!LooksLikeFont(bytes)) throw new InvalidDataException("This file is not a TrueType or OpenType font.");
+
+        System.IO.Directory.CreateDirectory(Directory);
+        var hash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant()[..24];
+        var name = "font-" + hash + extension;
+        var final = Path.Combine(Directory, name);
+        if (!File.Exists(final))
+        {
+            var temp = Path.Combine(Directory, $".incoming-{Guid.NewGuid():N}.tmp");
+            await File.WriteAllBytesAsync(temp, bytes, ct).ConfigureAwait(false);
+            try { File.Move(temp, final); }
+            catch (IOException) when (File.Exists(final)) { File.Delete(temp); }
+        }
+        return name;
+    }
+
     public static bool IsHexColor(string? value)
     {
         if (value is null || value.Length is not (7 or 9) || value[0] != '#') return false;

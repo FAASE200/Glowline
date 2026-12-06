@@ -38,15 +38,74 @@ public sealed class VisualizerLibraryService
     {
         ArgumentNullException.ThrowIfNull(visualizer);
         Directory.CreateDirectory(LibraryDirectory);
-        var clean = CleanName(name);
-        var id = "viz-" + Guid.NewGuid().ToString("N")[..16];
-        var profile = new DesignProfile { Id = id, Name = clean };
-        profile.Visualizer.CopyFrom(visualizer);
-        profile.Visualizer.Enabled = true;
+        var id = NewId();
         var target = Path.Combine(LibraryDirectory, id + ".glow");
-        await GlowPackageService.ExportAsync(profile, previewPng, target, ct).ConfigureAwait(false);
+        var clean = await ExportAsync(name, visualizer, previewPng, target, ct).ConfigureAwait(false);
         return new VisualizerLibraryEntry(id, clean, previewPng, File.GetLastWriteTimeUtc(target));
     }
+
+    /// <summary>Writes a visualizer as a .glow file anywhere (to share it); returns the name it got.</summary>
+    public static async Task<string> ExportAsync(string name, DesignVisualizer visualizer, byte[]? previewPng, string path,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(visualizer);
+        var clean = CleanName(name);
+        var profile = new DesignProfile { Id = Guid.NewGuid().ToString("N"), Name = clean };
+        profile.Visualizer.CopyFrom(visualizer);
+        profile.Visualizer.Enabled = true;
+        await GlowPackageService.ExportAsync(profile, previewPng, path, ct).ConfigureAwait(false);
+        return clean;
+    }
+
+    /// <summary>
+    /// Adds a .glow someone shared. It is fully checked first (a broken or hostile file
+    /// is refused), then copied into the library as is.
+    /// </summary>
+    public async Task<VisualizerLibraryEntry> ImportAsync(string path, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var pkg = await GlowPackageService.ImportAsync(path, ct, includeBackground: false).ConfigureAwait(false);
+        Directory.CreateDirectory(LibraryDirectory);
+        var id = NewId();
+        var target = Path.Combine(LibraryDirectory, id + ".glow");
+        await Task.Run(() => File.Copy(path, target), ct).ConfigureAwait(false);
+        File.SetLastWriteTimeUtc(target, DateTime.UtcNow);
+        return new VisualizerLibraryEntry(id, CleanName(pkg.Profile.Name), pkg.PreviewPng, File.GetLastWriteTimeUtc(target));
+    }
+
+    /// <summary>Gives a saved visualizer a new name (its settings and files stay the same).</summary>
+    public async Task RenameAsync(string id, string name, CancellationToken ct = default)
+    {
+        var path = PathFor(id);
+        var pkg = await GlowPackageService.ImportAsync(path, ct).ConfigureAwait(false);
+        var written = File.GetLastWriteTimeUtc(path);
+        await ExportAsync(name, pkg.Profile.Visualizer, pkg.PreviewPng, path, ct).ConfigureAwait(false);
+        // Renaming keeps its place in the list.
+        File.SetLastWriteTimeUtc(path, written);
+    }
+
+    /// <summary>Overwrites a saved visualizer with new settings, keeping its name.</summary>
+    public async Task ReplaceAsync(string id, DesignVisualizer visualizer, byte[]? previewPng, CancellationToken ct = default)
+    {
+        var path = PathFor(id);
+        var pkg = await GlowPackageService.ImportAsync(path, ct, includeBackground: false).ConfigureAwait(false);
+        await ExportAsync(pkg.Profile.Name, visualizer, previewPng, path, ct).ConfigureAwait(false);
+    }
+
+    public async Task<VisualizerLibraryEntry> DuplicateAsync(string id, string copyName, CancellationToken ct = default)
+    {
+        var pkg = await GlowPackageService.ImportAsync(PathFor(id), ct).ConfigureAwait(false);
+        return await SaveAsync(copyName, pkg.Profile.Visualizer, pkg.PreviewPng, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Copies a saved visualizer's file somewhere else (to share it).</summary>
+    public Task CopyToAsync(string id, string destination, CancellationToken ct = default)
+    {
+        var source = PathFor(id);
+        return Task.Run(() => File.Copy(source, destination, overwrite: true), ct);
+    }
+
+    static string NewId() => "viz-" + Guid.NewGuid().ToString("N")[..16];
 
     /// <summary>Saved visualizers, newest first. Backgrounds are not unpacked here.</summary>
     public async Task<IReadOnlyList<VisualizerLibraryEntry>> ListAsync(CancellationToken ct = default)

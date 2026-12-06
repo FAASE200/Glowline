@@ -317,6 +317,8 @@ public partial class FullscreenWindow
 
     LrcLine EffectiveLine(LrcLine line)
     {
+        if (_visualizerActive && Visualizer.LyricsCase != VisualizerTextCase.Normal)
+            line = ApplyVisualizerCase(line, Visualizer.LyricsCase);
         if (App.Designs.Active.Lyrics.ShowBackingVocals || line.Background.Length == 0) return line;
         return new LrcLine
         {
@@ -352,7 +354,14 @@ public partial class FullscreenWindow
     };
 
     TextAlignment CurrentLyricAlignment() =>
-        _centeredTheme || _visualizerActive ? TextAlignment.Center : MapAlignment(App.Designs.Active.Lyrics.Alignment);
+        _visualizerActive
+            ? Visualizer.LyricsAlign switch
+            {
+                VisualizerTextAlign.Left => TextAlignment.Left,
+                VisualizerTextAlign.Right => TextAlignment.Right,
+                _ => TextAlignment.Center,
+            }
+            : _centeredTheme ? TextAlignment.Center : MapAlignment(App.Designs.Active.Lyrics.Alignment);
 
     static Color ParseColor(string value)
     {

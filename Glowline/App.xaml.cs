@@ -862,6 +862,85 @@ public partial class App : Application
                 await Task.Delay(900);
                 Log.Write($"visualizer library applied ({libraryCount} saved): " + fullscreen.DebugVisualizer());
                 SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-library-applied.png"), Colors.Black);
+
+                // GLOWLINE_QA_SQUARE=<square picture>: how a 1:1 background fits a 16:9 window.
+                var qaSquare = Environment.GetEnvironmentVariable("GLOWLINE_QA_SQUARE");
+                if (!string.IsNullOrWhiteSpace(qaSquare) && File.Exists(qaSquare))
+                {
+                    var square = await VisualizerMediaStore.ImportFileAsync(qaSquare);
+                    fullscreen.DebugSetVisualizer(true, square, editing: false);
+                    foreach (var fit in new[] { VisualizerBackgroundFit.Cover, VisualizerBackgroundFit.Contain, VisualizerBackgroundFit.Stretch })
+                    {
+                        fullscreen.DebugEditVisualizer(v => { v.BackgroundFit = fit; v.BackgroundZoom = 1; v.BackgroundFocusX = 0.5; v.BackgroundFocusY = 0.5; });
+                        await Task.Delay(900);
+                        SnapshotWindow(fullscreen, Path.Combine(dir, $"visualizer-square-{fit.ToString().ToLowerInvariant()}.png"), Colors.Black);
+                    }
+                    fullscreen.DebugEditVisualizer(v => { v.BackgroundFit = VisualizerBackgroundFit.Contain; v.BackgroundBlurredBars = false; v.BackgroundColor = "#1B2A3A"; });
+                    await Task.Delay(600);
+                    SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-square-contain-color.png"), Colors.Black);
+                    fullscreen.DebugEditVisualizer(v => { v.BackgroundFit = VisualizerBackgroundFit.Cover; v.BackgroundBlurredBars = true; v.BackgroundZoom = 1.4; v.BackgroundFocusY = 0.15; v.BackgroundVignette = 0.6; });
+                    await Task.Delay(600);
+                    SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-square-framed.png"), Colors.Black);
+                }
+
+                // GLOWLINE_QA_FONT=<.ttf/.otf>: the user's own font with custom colors and layout.
+                var qaFont = Environment.GetEnvironmentVariable("GLOWLINE_QA_FONT");
+                if (!string.IsNullOrWhiteSpace(qaFont) && File.Exists(qaFont))
+                {
+                    var fontOk = await fullscreen.DebugImportFontAsync(qaFont);
+                    fullscreen.DebugEditVisualizer(v =>
+                    {
+                        v.LyricsColorMode = VisualizerLyricsColorMode.Custom;
+                        v.LyricsColor = "#FFE7B3";
+                        v.LyricsHighlightColor = "#FF8A3D";
+                        v.LyricsAlign = VisualizerTextAlign.Left;
+                        v.LyricsX = 0.08;
+                        v.VeilWidth = 1.6;
+                        v.VeilColor = "#2A0E3A";
+                        v.CreditsX = 0.5;
+                        v.CreditsY = 0.93;
+                        v.CreditsAlign = VisualizerTextAlign.Center;
+                        v.CreditsFormat = "{title}\\n{artist}";
+                        v.CreditsColor = "#FFD27A";
+                    });
+                    await Task.Delay(1500);
+                    Log.Write($"visualizer custom font ({fontOk}): " + fullscreen.DebugVisualizer());
+                    SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-custom-font.png"), Colors.Black);
+                }
+
+                // Every option of each menu, unfolded and scrolled.
+                foreach (var menu in new[] { "background", "lyrics", "credits" })
+                {
+                    fullscreen.DebugSetVisualizer(true, null, editing: true, menu: menu);
+                    await Task.Delay(300);
+                    fullscreen.DebugExpandVisualizerOptions();
+                    await Task.Delay(300);
+                    var extent = fullscreen.DebugVisualizerMenuExtent();
+                    for (var page = 0; page < 4; page++)
+                    {
+                        fullscreen.DebugScrollVisualizerMenu(page * 520);
+                        await Task.Delay(150);
+                        SnapshotWindow(fullscreen, Path.Combine(dir, $"visualizer-menu-{menu}-all-{page + 1}.png"), Colors.Black);
+                        if ((page + 1) * 520 >= extent - 400) break;
+                    }
+                }
+
+                // A small window: everything stays proportional and centered.
+                fullscreen.DebugSetVisualizer(true, null, editing: false);
+                var (oldW, oldH) = (fullscreen.Width, fullscreen.Height);
+                fullscreen.Width = 980;
+                fullscreen.Height = 690;
+                await Task.Delay(1200);
+                Log.Write("visualizer small: " + fullscreen.DebugVisualizer());
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-small.png"), Colors.Black);
+                fullscreen.DebugSetVisualizer(true, null, editing: true, menu: "lyrics");
+                await Task.Delay(500);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-small-menu.png"), Colors.Black);
+                fullscreen.DebugSetVisualizer(true, null, editing: false);
+                fullscreen.Width = oldW;
+                fullscreen.Height = oldH;
+                await Task.Delay(500);
+
                 fullscreen.DebugSetVisualizer(false, null, editing: false);
                 await Task.Delay(900);
                 Log.Write("visualizer off: " + fullscreen.DebugVisualizer() + " | " + fullscreen.DebugState());

@@ -94,6 +94,7 @@ public partial class FullscreenWindow
         WireVisualizerStyleOptions();
         WireVisualizerLibrary();
         WireVisualizerContrastOptions();
+        BuildVisualizerOptions();
         VisualizerPickFileButton.Click += async (_, __) => await PickVisualizerBackgroundAsync();
         VisualizerRemoveFileButton.Click += (_, __) =>
         {
@@ -116,13 +117,7 @@ public partial class FullscreenWindow
             ApplyTextStyle(force: false);
             PersistVisualizer();
         };
-        VisualizerLyricsWidthSlider.ValueChanged += (_, e) =>
-        {
-            if (_loadingVisualizerMenu) return;
-            Visualizer.LyricsWidthPercent = Math.Round(e.NewValue);
-            LayoutVisualizer();
-            PersistVisualizer();
-        };
+
         VisualizerCenterLyricsButton.Click += (_, __) =>
         {
             Visualizer.LyricsX = 0.5;
@@ -176,19 +171,20 @@ public partial class FullscreenWindow
         VisualizerLyricsHandle.MouseMove += LyricsHandle_MouseMove;
         VisualizerLyricsHandle.MouseLeftButtonUp += LyricsHandle_MouseUp;
         VisualizerLyricsHandle.LostMouseCapture += (_, __) => _lyricsDragging = false;
-        VisualizerCreditsHandle.MouseLeftButtonUp += (_, e) =>
-        {
-            OpenVisualizerMenu(VisualizerMenuKind.Credits, VisualizerCreditsBox);
-            e.Handled = true;
-        };
-        VisualizerBackgroundHit.MouseLeftButtonUp += (_, e) =>
-        {
-            if (!_visualizerEditing) return;
-            if (_visualizerMenu != VisualizerMenuKind.None) CloseVisualizerMenu();
-            else OpenVisualizerMenu(VisualizerMenuKind.Background, null, e.GetPosition(VisualizerCanvas));
-            e.Handled = true;
-        };
+        VisualizerCreditsHandle.MouseLeftButtonDown += CreditsHandle_MouseDown;
+        VisualizerCreditsHandle.MouseMove += CreditsHandle_MouseMove;
+        VisualizerCreditsHandle.MouseLeftButtonUp += CreditsHandle_MouseUp;
+        VisualizerCreditsHandle.LostMouseCapture += (_, __) => _creditsDragging = false;
+        VisualizerCreditsBox.SizeChanged += (_, __) => PlaceVisualizerCredits();
+        VisualizerBackgroundHit.MouseLeftButtonDown += BackgroundHit_MouseDown;
+        VisualizerBackgroundHit.MouseMove += BackgroundHit_MouseMove;
+        VisualizerBackgroundHit.MouseLeftButtonUp += BackgroundHit_MouseUp;
+        VisualizerBackgroundHit.LostMouseCapture += (_, __) => _backgroundDragging = false;
+        VisualizerBackgroundHit.MouseWheel += BackgroundHit_MouseWheel;
         VisualizerLayer.SizeChanged += (_, __) => LayoutVisualizer();
+        AllowDrop = true;
+        DragOver += VisualizerDragOver;
+        Drop += VisualizerDrop;
     }
 
     // ------------------------------------------------------------------
@@ -258,6 +254,7 @@ public partial class FullscreenWindow
 
     void PersistVisualizer()
     {
+        RecordVisualizerUndo();
         if (App.SnapshotMode) return;
         App.MainWindowRef?.PersistActiveDesign();
     }
@@ -284,14 +281,52 @@ public partial class FullscreenWindow
         if (w < 1 || h < 1) return;
         var v = Visualizer;
 
+        // The text follows the window size: re-check it (no-op unless the scale changed).
+        ApplyTextStyle(force: false);
+        ApplyVisualizerCreditsStyle();
+
         var boxW = Math.Round(w * Math.Clamp(v.LyricsWidthPercent, 25, 95) / 100.0);
-        var boxH = Math.Round(Math.Clamp(h * 0.48, Math.Min(240, h), h));
+        var boxH = Math.Round(Math.Clamp(h * Math.Clamp(v.LyricsHeightPercent, 20, 90) / 100.0, Math.Min(160, h), h));
         if (Math.Abs(VisualizerLyricsBox.Width - boxW) > 0.5) VisualizerLyricsBox.Width = boxW;
         if (Math.Abs(VisualizerLyricsBox.Height - boxH) > 0.5) VisualizerLyricsBox.Height = boxH;
         PlaceLyricsBox(w, h, boxW, boxH);
+        // Keep the words (and their backdrop) off the very edge of the box, which can touch the window.
+        var inset = Math.Round(Math.Clamp(_baseFontSize * 0.8, 8, 64));
+        if (Math.Abs(VisualizerLyricsSlot.Margin.Left - inset) > 0.5)
+            VisualizerLyricsSlot.Margin = new Thickness(inset, 0, inset, 0);
 
-        VisualizerCredits.MaxWidth = Math.Max(240, w - 44 - 140);
-        UpdateVisualizerImageSize();
+        PlaceVisualizerCredits();
+        LayoutVisualizerBackground();
+        // A narrow window has no room for the hint in the edit bar.
+        VisualizerEditHint.Visibility = w < 1180 ? Visibility.Collapsed : Visibility.Visible;
+        if (VisualizerMenu.Visibility == Visibility.Visible)
+            VisualizerMenu.MaxHeight = Math.Max(220, VisualizerMenuBottomLimit(h) - 76);
+        UpdateVisualizerVeil(animate: false);
+    }
+
+    /// <summary>Puts the credits at their saved spot (left, center or right anchored) and keeps them on screen.</summary>
+    void PlaceVisualizerCredits()
+    {
+        if (!_visualizerActive) return;
+        var w = VisualizerLayer.ActualWidth;
+        var h = VisualizerLayer.ActualHeight;
+        if (w < 1 || h < 1) return;
+        var v = Visualizer;
+        var margin = Math.Round(16 * VisualizerViewportScale());
+        VisualizerCredits.MaxWidth = Math.Max(160, w - 2 * margin);
+        var bw = VisualizerCreditsBox.ActualWidth;
+        var bh = VisualizerCreditsBox.ActualHeight;
+        var anchor = Math.Clamp(v.CreditsX, 0, 1) * w;
+        var left = v.CreditsAlign switch
+        {
+            VisualizerTextAlign.Center => anchor - bw / 2,
+            VisualizerTextAlign.Right => anchor - bw,
+            _ => anchor,
+        };
+        left = Math.Clamp(left, margin, Math.Max(margin, w - bw - margin));
+        var top = Math.Clamp(Math.Clamp(v.CreditsY, 0, 1) * h, margin, Math.Max(margin, h - bh - margin));
+        Canvas.SetLeft(VisualizerCreditsBox, Math.Round(left));
+        Canvas.SetTop(VisualizerCreditsBox, Math.Round(top));
     }
 
     void PlaceLyricsBox(double w, double h, double boxW, double boxH)
@@ -303,13 +338,7 @@ public partial class FullscreenWindow
         Canvas.SetTop(VisualizerLyricsBox, Math.Round(top));
     }
 
-    void UpdateVisualizerImageSize()
-    {
-        // Explicit size: an Image with UniformToFill inside a Grid otherwise
-        // grows the layer past the window for tall pictures.
-        VisualizerImage.Width = VisualizerLayer.ActualWidth;
-        VisualizerImage.Height = VisualizerLayer.ActualHeight;
-    }
+    void UpdateVisualizerImageSize() => LayoutVisualizerBackground();
 
     // ------------------------------------------------------------------
     // Credits: "Song - Artist - Album" in the top-left corner
@@ -320,11 +349,14 @@ public partial class FullscreenWindow
         var track = App.SnapshotMode
             ? _lyrics.Track ?? _media.LastSnapshot?.Track
             : _media.LastSnapshot?.Track ?? _lyrics.Track;
-        var parts = new List<string>(3);
-        if (!string.IsNullOrWhiteSpace(track?.Title)) parts.Add(track!.Title.Trim());
-        if (!string.IsNullOrWhiteSpace(track?.Artist)) parts.Add(track!.Artist.Trim());
-        if (!string.IsNullOrWhiteSpace(track?.Album)) parts.Add(track!.Album.Trim());
-        var text = parts.Count == 0 ? Loc.T("NoPlayback") : string.Join(" - ", parts);
+        var title = track?.Title?.Trim() ?? "";
+        var artist = track?.Artist?.Trim() ?? "";
+        var album = track?.Album?.Trim() ?? "";
+        var text = title.Length + artist.Length + album.Length == 0
+            ? Loc.T("NoPlayback")
+            : RenderCreditsFormat(Visualizer.CreditsFormat, title, artist, album);
+        if (text.Length == 0) text = title.Length > 0 ? title : artist;
+        text = CaseText(text, Visualizer.CreditsCase);
         if (text == _visualizerCreditsText && _creditLetters.Count + _creditsPlainLength > 0) return;
         _visualizerCreditsText = text;
         ShowVisualizerCredits(text, animate);
@@ -333,10 +365,14 @@ public partial class FullscreenWindow
     void ApplyVisualizerCreditsStyle()
     {
         var v = Visualizer;
-        VisualizerCredits.FontSize = Math.Clamp(v.CreditsSize, 12, 48);
-        VisualizerCredits.FontFamily = new FontFamily(v.LyricsFont.Length > 0
-            ? v.LyricsFont + ", Segoe UI"
-            : "Segoe UI Variable Display, Segoe UI");
+        VisualizerCredits.FontSize = Math.Round(Math.Clamp(v.CreditsSize, 12, 48) * VisualizerViewportScale(), 1);
+        VisualizerCredits.FontFamily = VisualizerFontFamily() ?? new FontFamily("Segoe UI Variable Display, Segoe UI");
+        VisualizerCredits.TextAlignment = v.CreditsAlign switch
+        {
+            VisualizerTextAlign.Center => TextAlignment.Center,
+            VisualizerTextAlign.Right => TextAlignment.Right,
+            _ => TextAlignment.Left,
+        };
         var creditsInk = VisualizerCreditsInk();
         var darkInk = Luminance(creditsInk) < 0.5;
         VisualizerCredits.Foreground = new SolidColorBrush(creditsInk);
@@ -415,6 +451,8 @@ public partial class FullscreenWindow
         _gifIndex = 0;
         VisualizerImage.BeginAnimation(OpacityProperty, null);
         VisualizerImage.Source = null;
+        VisualizerBars.Source = null;
+        VisualizerBarsHost.Visibility = Visibility.Collapsed;
         _visualizerVideoReady = false;
         _visualizerVideoPlaying = false;
         try
@@ -476,6 +514,7 @@ public partial class FullscreenWindow
     void ShowVisualizerFrame(BitmapSource frame, bool fade)
     {
         VisualizerImage.Source = frame;
+        VisualizerBars.Source = TinyCopy(frame);
         UpdateVisualizerImageSize();
         InvalidateVisualizerContrast();
         if (!fade || App.Designs.Active.ReduceMotion)
@@ -504,7 +543,7 @@ public partial class FullscreenWindow
             if (frames.Count > 1)
             {
                 _gifTimer ??= CreateGifTimer();
-                _gifTimer.Interval = frames[0].Delay;
+                _gifTimer.Interval = GifDelay(frames[0].Delay);
             }
             SyncVisualizerPlayback();
         }
@@ -530,7 +569,7 @@ public partial class FullscreenWindow
             }
             _gifIndex = (_gifIndex + 1) % frames.Count;
             VisualizerImage.Source = frames[_gifIndex].Frame;
-            timer.Interval = frames[_gifIndex].Delay;
+            timer.Interval = GifDelay(frames[_gifIndex].Delay);
         };
         return timer;
     }
@@ -668,6 +707,8 @@ public partial class FullscreenWindow
         }
         Log.Write($"visualizer: video opened {VisualizerVideo.NaturalVideoWidth}x{VisualizerVideo.NaturalVideoHeight}");
         _visualizerVideoReady = true;
+        ApplyVisualizerSpeed();
+        LayoutVisualizerBackground();
         InvalidateVisualizerContrast();
         VisualizerVideo.BeginAnimation(OpacityProperty,
             new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(420))
@@ -735,12 +776,22 @@ public partial class FullscreenWindow
             Title = Loc.T("VisualizerPickFile"),
         };
         if (dialog.ShowDialog(this) != true) return;
+        await SetVisualizerBackgroundFileAsync(dialog.FileName);
+    }
+
+    /// <summary>Copies a picture, GIF or video into the media folder and makes it the background.</summary>
+    internal async Task SetVisualizerBackgroundFileAsync(string path)
+    {
         try
         {
             VisualizerPickFileButton.IsEnabled = false;
-            var name = await VisualizerMediaStore.ImportFileAsync(dialog.FileName);
+            var name = await VisualizerMediaStore.ImportFileAsync(path);
             Visualizer.BackgroundFile = name;
             Visualizer.BackgroundKind = VisualizerMediaStore.KindForFile(name) ?? VisualizerBackgroundKind.Color;
+            // A new picture starts centered, without the previous one's framing.
+            Visualizer.BackgroundZoom = 1;
+            Visualizer.BackgroundFocusX = 0.5;
+            Visualizer.BackgroundFocusY = 0.5;
             OnVisualizerEdited(reloadBackground: true);
         }
         catch (Exception ex)
@@ -769,6 +820,7 @@ public partial class FullscreenWindow
     {
         if (!_visualizerActive || _visualizerEditing) return;
         _visualizerEditing = true;
+        StartVisualizerUndo();
         LyricsHost.IsHitTestVisible = false;
         VisualizerLyricsHandle.Visibility = Visibility.Visible;
         VisualizerCreditsHandle.Visibility = Visibility.Visible;
@@ -819,8 +871,12 @@ public partial class FullscreenWindow
         VisualizerCreditsPanel.Visibility = kind == VisualizerMenuKind.Credits ? Visibility.Visible : Visibility.Collapsed;
         VisualizerLibraryPanel.Visibility = kind == VisualizerMenuKind.Library ? Visibility.Visible : Visibility.Collapsed;
         if (kind == VisualizerMenuKind.Library) _ = RefreshVisualizerLibraryAsync();
+        CloseColorPicker();
+        if (kind != VisualizerMenuKind.Lyrics) VisualizerFontBrowser.Visibility = Visibility.Collapsed;
         LoadVisualizerMenu();
         VisualizerMenu.Visibility = Visibility.Visible;
+        VisualizerMenu.MaxHeight = Math.Max(220, VisualizerMenuBottomLimit(VisualizerCanvas.ActualHeight) - 76);
+        VisualizerMenuScroll.ScrollToTop();
         if (at is { } point) PositionVisualizerMenu(point);
         else PositionVisualizerMenu(anchor);
         VisualizerMenu.BeginAnimation(OpacityProperty,
@@ -839,7 +895,7 @@ public partial class FullscreenWindow
         var v = Visualizer;
         VisualizerDimSlider.Value = Math.Round(Math.Clamp(v.BackgroundDim, 0, 0.85) * 100);
         VisualizerLyricsSizeSlider.Value = Math.Round(Math.Clamp(v.LyricsScale, 0.6, 1.8) * 100);
-        VisualizerLyricsWidthSlider.Value = Math.Clamp(v.LyricsWidthPercent, 25, 95);
+
         VisualizerShowCreditsCheck.IsChecked = v.ShowCredits;
         VisualizerCreditsSizeSlider.Value = Math.Clamp(v.CreditsSize, 12, 48);
         VisualizerCreditsAnimFade.IsChecked = v.CreditsAnimation == VisualizerCreditsAnimation.Fade;
@@ -847,9 +903,12 @@ public partial class FullscreenWindow
         VisualizerCreditsAnimLoop.IsChecked = v.CreditsAnimation == VisualizerCreditsAnimation.LettersLoop;
         LoadVisualizerStyleOptions();
         LoadVisualizerContrastOptions();
+        foreach (var load in _visualizerLoaders) load();
         var hasFile = v.BackgroundKind != VisualizerBackgroundKind.Color &&
                       VisualizerMediaStore.Resolve(v.BackgroundFile) is not null;
         VisualizerFileRow.Visibility = hasFile ? Visibility.Visible : Visibility.Collapsed;
+        VisualizerBackgroundFitPanel.Visibility = hasFile ? Visibility.Visible : Visibility.Collapsed;
+        VisualizerMenuReset.Visibility = _visualizerMenu == VisualizerMenuKind.Library ? Visibility.Collapsed : Visibility.Visible;
         VisualizerFileText.Text = hasFile
             ? v.BackgroundKind switch
             {

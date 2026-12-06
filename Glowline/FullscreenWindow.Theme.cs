@@ -44,24 +44,22 @@ public partial class FullscreenWindow
             var ink = VisualizerInk();
             _blockText = ink;
             _wordDim = WithAlpha(ink, 0x59);
-            _wordBright = ink;
+            _wordBright = VisualizerHighlightInk(ink);
             _backgroundVocal = WithAlpha(ink, 0x99);
             _statusText = WithAlpha(ink, 0x99);
             _plainText = WithAlpha(ink, 0xDC);
         }
 
-        var alignment = centered || _visualizerActive ? TextAlignment.Center : App.Designs.Active.Lyrics.Alignment switch
-        {
-            DesignAlignment.Left => TextAlignment.Left,
-            DesignAlignment.Right => TextAlignment.Right,
-            _ => TextAlignment.Center,
-        };
+        var alignment = CurrentLyricAlignment();
         StatusMessage.Foreground = new SolidColorBrush(_statusText);
         PlainFullText.Foreground = new SolidColorBrush(_plainText);
         PlainFullText.TextAlignment = alignment;
-        DarkIntroDots.HorizontalAlignment = centered || _visualizerActive
-            ? HorizontalAlignment.Center
-            : App.Designs.Active.Lyrics.Alignment == DesignAlignment.Right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        DarkIntroDots.HorizontalAlignment = alignment switch
+        {
+            TextAlignment.Left => HorizontalAlignment.Left,
+            TextAlignment.Right => HorizontalAlignment.Right,
+            _ => HorizontalAlignment.Center,
+        };
         DarkIntroDots.SetBrush(new SolidColorBrush(_visualizerActive ? VisualizerInk()
             : _customPalette ? _customText : centered ? _fusionPrimary : Colors.White));
 

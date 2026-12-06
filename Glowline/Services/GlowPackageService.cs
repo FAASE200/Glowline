@@ -19,7 +19,7 @@ public sealed class GlowPackage
 
 /// <summary>
 /// Reads and writes the .glow format (ZIP: manifest.json + optional preview.png
-/// + optional background.&lt;ext&gt; with the visualizer's own background file).
+/// + optional background.&lt;ext&gt; and font.&lt;ext&gt; with the visualizer's own files).
 /// Validation is strict on purpose: an imported package must never be able
 /// to carry impossible values or malicious paths into the active design.
 /// </summary>
@@ -37,6 +37,7 @@ public static class GlowPackageService
     const string ManifestName = "manifest.json";
     const string PreviewName = "preview.png";
     const string BackgroundPrefix = "background";
+    const string FontPrefix = "font";
     static readonly HashSet<string> ValidFontWeights = new(StringComparer.Ordinal)
     {
         "Light", "Normal", "Medium", "SemiBold", "Bold", "Black",
@@ -72,7 +73,13 @@ public static class GlowPackageService
                 VisualizerMediaStore.KindForFile(backgroundPath) ?? VisualizerBackgroundKind.Image))
             throw new InvalidDataException("The visualizer background exceeds the maximum allowed size.");
 
-        var json = BuildManifestJson(profile, backgroundEntry);
+        // A visualizer font of the user's own travels the same way.
+        var fontPath = VisualizerMediaStore.ResolveFont(profile.Visualizer?.LyricsFontFile);
+        var fontEntry = fontPath is null ? null : FontPrefix + Path.GetExtension(fontPath).ToLowerInvariant();
+        if (fontPath is not null && new FileInfo(fontPath).Length > VisualizerMediaStore.MaxFontBytes)
+            throw new InvalidDataException("The visualizer font exceeds the maximum allowed size.");
+
+        var json = BuildManifestJson(profile, backgroundEntry, fontEntry);
         ParseManifest(json);
         var tempPath = Path.Combine(dir, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
 
@@ -94,6 +101,9 @@ public static class GlowPackageService
                         FileShare.Read, 0x10000, useAsync: true);
                     await source.CopyToAsync(target, ct).ConfigureAwait(false);
                 }
+                if (fontPath is not null && fontEntry is not null)
+                    await WriteEntryAsync(zip, fontEntry, await File.ReadAllBytesAsync(fontPath, ct).ConfigureAwait(false), ct)
+                        .ConfigureAwait(false);
             }
 
             if (File.Exists(path)) File.Replace(tempPath, path, null, ignoreMetadataErrors: true);
@@ -169,6 +179,23 @@ public static class GlowPackageService
             visualizer.BackgroundKind = kind;
         }
 
+        var fontEntry = visualizer.LyricsFontFile.Length > 0 ? zip.GetEntry(visualizer.LyricsFontFile) : null;
+        if (fontEntry is null)
+        {
+            if (visualizer.LyricsFontFile.Length > 0)
+            {
+                // Without its file the font falls back to the design's own.
+                visualizer.LyricsFontFile = "";
+                visualizer.LyricsFont = "";
+            }
+        }
+        else if (includeBackground)
+        {
+            using var fontStream = fontEntry.Open();
+            visualizer.LyricsFontFile = await VisualizerMediaStore.StoreFontAsync(fontStream,
+                Path.GetExtension(fontEntry.FullName), ct).ConfigureAwait(false);
+        }
+
         return new GlowPackage { Profile = profile, PreviewPng = preview };
     }
 
@@ -177,6 +204,9 @@ public static class GlowPackageService
         name.Length > BackgroundPrefix.Length + 1 &&
         string.Equals(name, BackgroundPrefix + Path.GetExtension(name).ToLowerInvariant(), StringComparison.Ordinal) &&
         VisualizerMediaStore.KindForFile(name) is not null;
+
+    static bool IsFontEntryName(string name) =>
+        name is "font.ttf" or "font.otf";
 
     static async Task WriteEntryAsync(ZipArchive zip, string name, byte[] data, CancellationToken ct)
     {
@@ -205,6 +235,7 @@ public static class GlowPackageService
 
             long total = 0;
             var backgrounds = 0;
+            var fonts = 0;
             var names = new HashSet<string>(StringComparer.Ordinal);
             foreach (var entry in zip.Entries)
             {
@@ -213,11 +244,19 @@ public static class GlowPackageService
                     || (name.IndexOf(':') >= 0) || !names.Add(name))
                     throw new InvalidDataException($"Path not allowed inside the package: '{name}'.");
                 var isBackground = IsBackgroundEntryName(name);
+                var isFont = IsFontEntryName(name);
                 if (!string.Equals(name, ManifestName, StringComparison.Ordinal)
                     && !string.Equals(name, PreviewName, StringComparison.Ordinal)
-                    && !isBackground)
+                    && !isBackground && !isFont)
                     throw new InvalidDataException($"Unknown entry in the package: '{name}'.");
-                if (isBackground)
+                if (isFont)
+                {
+                    if (++fonts > 1)
+                        throw new InvalidDataException("The package carries more than one visualizer font.");
+                    if (entry.Length > VisualizerMediaStore.MaxFontBytes)
+                        throw new InvalidDataException("The visualizer font exceeds the maximum allowed size.");
+                }
+                else if (isBackground)
                 {
                     if (++backgrounds > 1)
                         throw new InvalidDataException("The package carries more than one visualizer background.");
@@ -263,7 +302,7 @@ public static class GlowPackageService
         return buffer;
     }
 
-    static string BuildManifestJson(DesignProfile p, string? backgroundEntry)
+    static string BuildManifestJson(DesignProfile p, string? backgroundEntry, string? fontEntry = null)
     {
         var sb = new StringBuilder(2048);
         sb.Append('{');
@@ -271,12 +310,12 @@ public static class GlowPackageService
         sb.Append("\"schemaVersion\":").Append(SchemaVersion).Append(',');
         sb.Append("\"exportedAt\":\"").Append(DateTimeOffset.UtcNow.ToString("O")).Append("\",");
         sb.Append("\"profile\":");
-        AppendProfile(sb, p, backgroundEntry);
+        AppendProfile(sb, p, backgroundEntry, fontEntry);
         sb.Append('}');
         return sb.ToString();
     }
 
-    static void AppendProfile(StringBuilder sb, DesignProfile p, string? backgroundEntry)
+    static void AppendProfile(StringBuilder sb, DesignProfile p, string? backgroundEntry, string? fontEntry)
     {
         sb.Append('{');
         Num(sb, "schemaVersion", p.SchemaVersion); sb.Append(',');
@@ -363,7 +402,37 @@ public static class GlowPackageService
         Str(sb, "verseTransition", v.VerseTransition.ToString()); sb.Append(',');
         Str(sb, "lyricsColorMode", v.LyricsColorMode.ToString()); sb.Append(',');
         Str(sb, "lyricsColor", v.LyricsColor); sb.Append(',');
-        Bool(sb, "lyricsBackdrop", v.LyricsBackdrop);
+        Bool(sb, "lyricsBackdrop", v.LyricsBackdrop); sb.Append(',');
+        Str(sb, "backgroundFit", v.BackgroundFit.ToString()); sb.Append(',');
+        Num(sb, "backgroundZoom", v.BackgroundZoom); sb.Append(',');
+        Num(sb, "backgroundFocusX", v.BackgroundFocusX); sb.Append(',');
+        Num(sb, "backgroundFocusY", v.BackgroundFocusY); sb.Append(',');
+        Num(sb, "backgroundBlur", v.BackgroundBlur); sb.Append(',');
+        Num(sb, "backgroundVignette", v.BackgroundVignette); sb.Append(',');
+        Num(sb, "backgroundSpeed", v.BackgroundSpeed); sb.Append(',');
+        Bool(sb, "backgroundBlurredBars", v.BackgroundBlurredBars); sb.Append(',');
+        Str(sb, "lyricsFontFile", fontEntry ?? ""); sb.Append(',');
+        Str(sb, "lyricsWeight", v.LyricsWeight); sb.Append(',');
+        Str(sb, "lyricsAlign", v.LyricsAlign.ToString()); sb.Append(',');
+        Str(sb, "lyricsCase", v.LyricsCase.ToString()); sb.Append(',');
+        Num(sb, "lyricsHeightPercent", v.LyricsHeightPercent); sb.Append(',');
+        Num(sb, "lyricsLineHeight", v.LyricsLineHeight); sb.Append(',');
+        Num(sb, "lyricsSpacing", v.LyricsSpacing); sb.Append(',');
+        Num(sb, "lyricsInactiveOpacity", v.LyricsInactiveOpacity); sb.Append(',');
+        Str(sb, "lyricsHighlightColor", v.LyricsHighlightColor); sb.Append(',');
+        Num(sb, "lyricsShadow", v.LyricsShadow); sb.Append(',');
+        Num(sb, "veilOpacity", v.VeilOpacity); sb.Append(',');
+        Num(sb, "veilWidth", v.VeilWidth); sb.Append(',');
+        Num(sb, "veilHeight", v.VeilHeight); sb.Append(',');
+        Num(sb, "veilSoftness", v.VeilSoftness); sb.Append(',');
+        Str(sb, "veilColor", v.VeilColor); sb.Append(',');
+        Num(sb, "creditsX", v.CreditsX); sb.Append(',');
+        Num(sb, "creditsY", v.CreditsY); sb.Append(',');
+        Str(sb, "creditsAlign", v.CreditsAlign.ToString()); sb.Append(',');
+        Str(sb, "creditsFormat", v.CreditsFormat); sb.Append(',');
+        Str(sb, "creditsColor", v.CreditsColor); sb.Append(',');
+        Num(sb, "creditsSpeed", v.CreditsSpeed); sb.Append(',');
+        Str(sb, "creditsCase", v.CreditsCase.ToString());
         sb.Append("},");
         Bool(sb, "reduceMotion", p.ReduceMotion);
         sb.Append('}');
@@ -550,6 +619,46 @@ public static class GlowPackageService
                 v.LyricsColorMode = GetEnum<VisualizerLyricsColorMode>(vis, "lyricsColorMode", v.LyricsColorMode);
                 v.LyricsColor = GetColor(vis, "lyricsColor", v.LyricsColor);
                 v.LyricsBackdrop = GetBool(vis, "lyricsBackdrop", v.LyricsBackdrop);
+                v.BackgroundFit = GetEnum<VisualizerBackgroundFit>(vis, "backgroundFit", v.BackgroundFit);
+                v.BackgroundZoom = GetDouble(vis, "backgroundZoom", 1, 3, v.BackgroundZoom);
+                v.BackgroundFocusX = GetDouble(vis, "backgroundFocusX", 0, 1, v.BackgroundFocusX);
+                v.BackgroundFocusY = GetDouble(vis, "backgroundFocusY", 0, 1, v.BackgroundFocusY);
+                v.BackgroundBlur = GetDouble(vis, "backgroundBlur", 0, 30, v.BackgroundBlur);
+                v.BackgroundVignette = GetDouble(vis, "backgroundVignette", 0, 1, v.BackgroundVignette);
+                v.BackgroundSpeed = GetDouble(vis, "backgroundSpeed", 0.25, 2, v.BackgroundSpeed);
+                v.BackgroundBlurredBars = GetBool(vis, "backgroundBlurredBars", v.BackgroundBlurredBars);
+                // Like the background, a font file is always the package's own font entry.
+                var font = GetString(vis, "lyricsFontFile", "");
+                if (font.Length > 0 && !IsFontEntryName(font))
+                    throw new InvalidDataException($"The visualizer font '{font}' is not a valid package entry.");
+                v.LyricsFontFile = font;
+                var weight = GetString(vis, "lyricsWeight", v.LyricsWeight);
+                if (!ValidFontWeights.Contains(weight))
+                    throw new InvalidDataException($"Unknown font weight: '{weight}'.");
+                v.LyricsWeight = weight;
+                v.LyricsAlign = GetEnum<VisualizerTextAlign>(vis, "lyricsAlign", v.LyricsAlign);
+                v.LyricsCase = GetEnum<VisualizerTextCase>(vis, "lyricsCase", v.LyricsCase);
+                v.LyricsHeightPercent = GetDouble(vis, "lyricsHeightPercent", 20, 90, v.LyricsHeightPercent);
+                v.LyricsLineHeight = GetDouble(vis, "lyricsLineHeight", 0.8, 2, v.LyricsLineHeight);
+                v.LyricsSpacing = GetDouble(vis, "lyricsSpacing", 0, 80, v.LyricsSpacing);
+                v.LyricsInactiveOpacity = GetDouble(vis, "lyricsInactiveOpacity", 0.05, 1, v.LyricsInactiveOpacity);
+                v.LyricsHighlightColor = GetOptionalColor(vis, "lyricsHighlightColor", v.LyricsHighlightColor);
+                v.LyricsShadow = GetDouble(vis, "lyricsShadow", 0, 1, v.LyricsShadow);
+                v.VeilOpacity = GetDouble(vis, "veilOpacity", 0.05, 1, v.VeilOpacity);
+                v.VeilWidth = GetDouble(vis, "veilWidth", 0.2, 3, v.VeilWidth);
+                v.VeilHeight = GetDouble(vis, "veilHeight", 0.2, 3, v.VeilHeight);
+                v.VeilSoftness = GetDouble(vis, "veilSoftness", 0, 1, v.VeilSoftness);
+                v.VeilColor = GetOptionalColor(vis, "veilColor", v.VeilColor);
+                v.CreditsX = GetDouble(vis, "creditsX", 0, 1, v.CreditsX);
+                v.CreditsY = GetDouble(vis, "creditsY", 0, 1, v.CreditsY);
+                v.CreditsAlign = GetEnum<VisualizerTextAlign>(vis, "creditsAlign", v.CreditsAlign);
+                var creditsFormat = GetString(vis, "creditsFormat", v.CreditsFormat);
+                if (creditsFormat.Length > VisualizerMediaStore.MaxCreditsFormatLength)
+                    throw new InvalidDataException("The credits format is too long.");
+                v.CreditsFormat = VisualizerMediaStore.SanitizeCreditsFormat(creditsFormat);
+                v.CreditsColor = GetOptionalColor(vis, "creditsColor", v.CreditsColor);
+                v.CreditsSpeed = GetDouble(vis, "creditsSpeed", 0.5, 2.5, v.CreditsSpeed);
+                v.CreditsCase = GetEnum<VisualizerTextCase>(vis, "creditsCase", v.CreditsCase);
             }
 
             return profile;
@@ -637,6 +746,16 @@ public static class GlowPackageService
     static string GetColor(JsonElement parent, string name, string fallback)
     {
         var value = GetString(parent, name, fallback);
+        if (!IsValidHexColor(value))
+            throw new InvalidDataException($"The field '{name}' is not a valid hex color: '{value}'.");
+        return value;
+    }
+
+    /// <summary>"" (automatic) or a valid hex color.</summary>
+    static string GetOptionalColor(JsonElement parent, string name, string fallback)
+    {
+        var value = GetString(parent, name, fallback);
+        if (value.Length == 0) return "";
         if (!IsValidHexColor(value))
             throw new InvalidDataException($"The field '{name}' is not a valid hex color: '{value}'.");
         return value;

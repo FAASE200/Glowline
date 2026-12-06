@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -55,12 +56,7 @@ public partial class FullscreenWindow
             chip.Click += (_, __) =>
             {
                 if (_loadingVisualizerMenu) return;
-                Visualizer.LyricsFont = family;
-                ApplyVisualizerCreditsStyle();
-                ApplyTextStyle(force: true);
-                LayoutVisualizer();
-                PersistVisualizer();
-                LoadVisualizerStyleOptions();
+                SetVisualizerFont(family, "");
             };
             VisualizerFonts.Children.Add(chip);
         }
@@ -88,12 +84,19 @@ public partial class FullscreenWindow
         foreach (var child in VisualizerFonts.Children)
         {
             if (child is not Button chip) continue;
-            var selected = string.Equals((string)chip.Tag, v.LyricsFont, StringComparison.OrdinalIgnoreCase);
+            var selected = v.LyricsFontFile.Length == 0 &&
+                           string.Equals((string)chip.Tag, v.LyricsFont, StringComparison.OrdinalIgnoreCase);
             chip.BorderThickness = new Thickness(selected ? 2 : 1);
             chip.BorderBrush = selected
                 ? (Brush)FindResource("SettingsInk")
                 : (Brush)FindResource("SettingsGlassBorder");
         }
+        // A font from the full list or from a file has no chip: name it under the chips.
+        var known = v.LyricsFontFile.Length == 0 && VisualizerFontChoices.Any(c =>
+            string.Equals(c.Family, v.LyricsFont, StringComparison.OrdinalIgnoreCase));
+        VisualizerFontCurrent.Text = known ? "" : string.Format(
+            Loc.T(v.LyricsFontFile.Length > 0 ? "VisualizerFontFromFile" : "VisualizerFontCurrent"), v.LyricsFont);
+        VisualizerFontCurrent.Visibility = known ? Visibility.Collapsed : Visibility.Visible;
         VisualizerVerseFade.IsChecked = v.VerseTransition == VisualizerVerseTransition.Fade;
         VisualizerVerseSlide.IsChecked = v.VerseTransition == VisualizerVerseTransition.Slide;
         VisualizerVerseRise.IsChecked = v.VerseTransition == VisualizerVerseTransition.Rise;
@@ -113,6 +116,8 @@ public partial class FullscreenWindow
             else OpenVisualizerMenu(VisualizerMenuKind.Library, VisualizerEditBar);
         };
         VisualizerLibrarySaveButton.Click += async (_, __) => await SaveVisualizerToLibraryAsync();
+        VisualizerLibraryImportButton.Click += async (_, __) => await PickGlowFilesAsync();
+        VisualizerLibraryExportButton.Click += async (_, __) => await ExportCurrentVisualizerAsync();
         VisualizerLibraryName.KeyDown += async (_, e) =>
         {
             if (e.Key != Key.Enter) return;
@@ -189,6 +194,20 @@ public partial class FullscreenWindow
             e.Handled = true;
             await DeleteVisualizerFromLibraryAsync(entry);
         };
+        var more = new Button
+        {
+            Content = "⋯",
+            FontSize = 12,
+            Width = 22,
+            Height = 22,
+            Padding = new Thickness(0, -2, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 4, 30, 0),
+            ToolTip = Loc.T("VisualizerLibraryMore"),
+            Style = (Style)FindResource("SettingsAction"),
+            Visibility = Visibility.Hidden,
+        };
 
         var name = new TextBlock
         {
@@ -200,7 +219,7 @@ public partial class FullscreenWindow
         };
 
         var stack = new StackPanel();
-        stack.Children.Add(new Grid { Children = { thumb, delete } });
+        stack.Children.Add(new Grid { Children = { thumb, more, delete } });
         stack.Children.Add(name);
 
         var card = new Button
@@ -214,10 +233,185 @@ public partial class FullscreenWindow
             BorderThickness = new Thickness(0),
             Template = CreatePlainButtonTemplate(),
         };
-        card.MouseEnter += (_, __) => delete.Visibility = Visibility.Visible;
-        card.MouseLeave += (_, __) => delete.Visibility = Visibility.Hidden;
+        card.MouseEnter += (_, __) => delete.Visibility = more.Visibility = Visibility.Visible;
+        card.MouseLeave += (_, __) => delete.Visibility = more.Visibility = Visibility.Hidden;
         card.Click += async (_, __) => await ApplyVisualizerFromLibraryAsync(entry);
+        card.ContextMenu = CreateLibraryCardMenu(entry, stack, name);
+        more.Click += (_, e) =>
+        {
+            e.Handled = true;
+            card.ContextMenu.PlacementTarget = more;
+            card.ContextMenu.IsOpen = true;
+        };
         return card;
+    }
+
+    ContextMenu CreateLibraryCardMenu(VisualizerLibraryEntry entry, StackPanel card, TextBlock name)
+    {
+        var menu = new ContextMenu();
+        MenuItem Item(string key, Func<Task> action)
+        {
+            var item = new MenuItem { Header = Loc.T(key) };
+            item.Click += async (_, __) => await action();
+            menu.Items.Add(item);
+            return item;
+        }
+        Item("VisualizerLibraryApply", () => ApplyVisualizerFromLibraryAsync(entry));
+        Item("VisualizerLibraryRename", () =>
+        {
+            BeginRenameLibraryCard(entry, card, name);
+            return Task.CompletedTask;
+        });
+        Item("VisualizerLibraryDuplicate", () => RunLibraryActionAsync(() =>
+            _visualizerLibrary.DuplicateAsync(entry.Id, VisualizerLibraryService.CleanName(
+                string.Format(Loc.T("VisualizerLibraryCopyName"), entry.Name)))));
+        Item("VisualizerLibraryReplace", () => RunLibraryActionAsync(() =>
+            _visualizerLibrary.ReplaceAsync(entry.Id, Visualizer, CaptureVisualizerPreview())));
+        Item("VisualizerLibraryExportOne", () => ExportLibraryEntryAsync(entry));
+        menu.Items.Add(new Separator());
+        Item("VisualizerLibraryDelete", () => DeleteVisualizerFromLibraryAsync(entry));
+        return menu;
+    }
+
+    async Task RunLibraryActionAsync(Func<Task> action)
+    {
+        if (_visualizerLibraryBusy) return;
+        _visualizerLibraryBusy = true;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("visualizer library: " + ex.Message);
+            MessageBox.Show(this, ex.Message, Loc.T("Designer.Error"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _visualizerLibraryBusy = false;
+        }
+        await RefreshVisualizerLibraryAsync();
+    }
+
+    /// <summary>Swaps the card's name for a text box; Enter or leaving it saves, Esc cancels.</summary>
+    void BeginRenameLibraryCard(VisualizerLibraryEntry entry, StackPanel card, TextBlock name)
+    {
+        var box = new TextBox
+        {
+            Text = entry.Name,
+            MaxLength = VisualizerLibraryService.MaxNameLength,
+            FontSize = 11.5,
+            Width = name.MaxWidth,
+            Margin = new Thickness(0, 3, 0, 0),
+            Padding = new Thickness(4, 1, 4, 1),
+        };
+        box.SetResourceReference(BackgroundProperty, "SettingsGlassFill");
+        box.SetResourceReference(ForegroundProperty, "SettingsInk");
+        box.SetResourceReference(TextBox.CaretBrushProperty, "SettingsInk");
+        box.SetResourceReference(BorderBrushProperty, "SettingsGlassBorder");
+        var index = card.Children.IndexOf(name);
+        card.Children.RemoveAt(index);
+        card.Children.Insert(index, box);
+        var done = false;
+        async Task Finish(bool save)
+        {
+            if (done) return;
+            done = true;
+            var newName = VisualizerLibraryService.CleanName(box.Text);
+            if (save && newName != entry.Name)
+                await RunLibraryActionAsync(() => _visualizerLibrary.RenameAsync(entry.Id, newName));
+            else
+                await RefreshVisualizerLibraryAsync();
+        }
+        box.KeyDown += async (_, e) =>
+        {
+            if (e.Key == Key.Enter) { e.Handled = true; await Finish(true); }
+            else if (e.Key == Key.Escape) { e.Handled = true; await Finish(false); }
+        };
+        box.LostKeyboardFocus += async (_, __) => await Finish(true);
+        // The card is a button: clicks in the box must not apply the visualizer.
+        box.PreviewMouseLeftButtonDown += (_, e) => e.Handled = !box.IsKeyboardFocusWithin && FocusBox(box);
+        box.MouseLeftButtonUp += (_, e) => e.Handled = true;
+        Dispatcher.BeginInvoke(() =>
+        {
+            box.Focus();
+            box.SelectAll();
+        }, System.Windows.Threading.DispatcherPriority.Input);
+    }
+
+    static bool FocusBox(TextBox box)
+    {
+        box.Focus();
+        return true;
+    }
+
+    async Task PickGlowFilesAsync()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "Glowline (*.glow)|*.glow",
+            Multiselect = true,
+            Title = Loc.T("VisualizerLibraryImport"),
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        var imported = await ImportGlowFilesAsync(dialog.FileNames);
+        if (imported.Count == 1) await ApplyVisualizerFromLibraryAsync(imported[0]);
+        Activate();
+    }
+
+    /// <summary>Adds shared .glow files to the library; a broken one is reported and skipped.</summary>
+    internal async Task<List<VisualizerLibraryEntry>> ImportGlowFilesAsync(IEnumerable<string> paths)
+    {
+        var imported = new List<VisualizerLibraryEntry>();
+        var failed = new List<string>();
+        foreach (var path in paths)
+        {
+            try
+            {
+                imported.Add(await _visualizerLibrary.ImportAsync(path));
+                Log.Write($"visualizer library: imported '{Path.GetFileName(path)}'");
+            }
+            catch (Exception ex)
+            {
+                Log.Write($"visualizer library import '{Path.GetFileName(path)}': {ex.Message}");
+                failed.Add($"{Path.GetFileName(path)}: {ex.Message}");
+            }
+        }
+        await RefreshVisualizerLibraryAsync();
+        if (failed.Count > 0 && !App.SnapshotMode)
+            MessageBox.Show(this, Loc.T("VisualizerLibraryImportFailed") + "\n\n" + string.Join("\n", failed),
+                Loc.T("VisualizerLibrary"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        return imported;
+    }
+
+    async Task ExportCurrentVisualizerAsync()
+    {
+        var name = VisualizerLibraryService.CleanName(VisualizerLibraryName.Text);
+        var path = AskExportPath(name);
+        if (path is null) return;
+        await RunLibraryActionAsync(() => VisualizerLibraryService.ExportAsync(name, Visualizer, CaptureVisualizerPreview(), path));
+        Log.Write($"visualizer exported: {Path.GetFileName(path)}");
+    }
+
+    async Task ExportLibraryEntryAsync(VisualizerLibraryEntry entry)
+    {
+        var path = AskExportPath(entry.Name);
+        if (path is null) return;
+        await RunLibraryActionAsync(() => _visualizerLibrary.CopyToAsync(entry.Id, path));
+    }
+
+    string? AskExportPath(string name)
+    {
+        var safe = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Filter = "Glowline (*.glow)|*.glow",
+            FileName = (safe.Length == 0 ? "Visualizer" : safe) + ".glow",
+            Title = Loc.T("VisualizerLibraryExport"),
+        };
+        var ok = dialog.ShowDialog(this) == true;
+        Activate();
+        return ok ? dialog.FileName : null;
     }
 
     static ControlTemplate CreatePlainButtonTemplate()
@@ -284,10 +478,7 @@ public partial class FullscreenWindow
             Visualizer.CopyFrom(saved);
             Visualizer.Enabled = true;
             Log.Write($"visualizer library: applied '{entry.Name}' ({Visualizer.BackgroundKind})");
-            _visualizerCreditsText = "";
-            OnVisualizerEdited(reloadBackground: true);
-            ApplyTextStyle(force: true);
-            LoadVisualizerMenu();
+            ReapplyWholeVisualizer();
         }
         catch (Exception ex)
         {

@@ -21,6 +21,13 @@ public enum VisualizerVerseTransition { Fade, Slide, Rise, Scale, Blur, None }
 
 public enum VisualizerLyricsColorMode { Auto, White, Black, Custom }
 
+/// <summary>How the visualizer background fills the screen.</summary>
+public enum VisualizerBackgroundFit { Cover, Contain, Stretch, Original }
+
+public enum VisualizerTextAlign { Left, Center, Right }
+
+public enum VisualizerTextCase { Normal, Upper, Lower }
+
 public abstract class DesignModel : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -258,6 +265,39 @@ public sealed class DesignVisualizer : DesignModel
     private VisualizerLyricsColorMode _lyricsColorMode = VisualizerLyricsColorMode.Auto;
     private string _lyricsColor = "#FFFFFF";
     private bool _lyricsBackdrop = true;
+    private VisualizerBackgroundFit _backgroundFit = VisualizerBackgroundFit.Cover;
+    private double _backgroundZoom = 1;
+    private double _backgroundFocusX = 0.5;
+    private double _backgroundFocusY = 0.5;
+    private double _backgroundBlur;
+    private double _backgroundVignette;
+    private double _backgroundSpeed = 1;
+    private bool _backgroundBlurredBars = true;
+    private string _lyricsFontFile = "";
+    private string _lyricsWeight = "SemiBold";
+    private VisualizerTextAlign _lyricsAlign = VisualizerTextAlign.Center;
+    private VisualizerTextCase _lyricsCase = VisualizerTextCase.Normal;
+    private double _lyricsHeightPercent = 48;
+    private double _lyricsLineHeight = 1.2;
+    private double _lyricsSpacing = 24;
+    private double _lyricsInactiveOpacity = 0.42;
+    private string _lyricsHighlightColor = "";
+    private double _lyricsShadow = 0.6;
+    private double _veilOpacity = 0.55;
+    private double _veilWidth = 1;
+    private double _veilHeight = 1;
+    private double _veilSoftness = 0.6;
+    private string _veilColor = "";
+    private double _creditsX = 0.035;
+    private double _creditsY = 0.05;
+    private VisualizerTextAlign _creditsAlign = VisualizerTextAlign.Left;
+    private string _creditsFormat = DefaultCreditsFormat;
+    private string _creditsColor = "";
+    private double _creditsSpeed = 1;
+    private VisualizerTextCase _creditsCase = VisualizerTextCase.Normal;
+
+    /// <summary>Credits template: {title}, {artist} and {album} are replaced; "\n" starts a new line.</summary>
+    public const string DefaultCreditsFormat = "{title} - {artist} - {album}";
 
     public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
     public VisualizerBackgroundKind BackgroundKind { get => _backgroundKind; set => Set(ref _backgroundKind, value); }
@@ -297,6 +337,76 @@ public sealed class DesignVisualizer : DesignModel
     /// <summary>A soft veil and shadow behind the lyrics so they read on any background.</summary>
     public bool LyricsBackdrop { get => _lyricsBackdrop; set => Set(ref _lyricsBackdrop, value); }
 
+    public VisualizerBackgroundFit BackgroundFit { get => _backgroundFit; set => Set(ref _backgroundFit, value); }
+
+    /// <summary>Extra zoom over the fit (1 = none, up to 3).</summary>
+    public double BackgroundZoom { get => _backgroundZoom; set => Set(ref _backgroundZoom, value); }
+
+    /// <summary>Which part of the background stays in view (0 = left/top, 0.5 = center, 1 = right/bottom).</summary>
+    public double BackgroundFocusX { get => _backgroundFocusX; set => Set(ref _backgroundFocusX, value); }
+    public double BackgroundFocusY { get => _backgroundFocusY; set => Set(ref _backgroundFocusY, value); }
+
+    public double BackgroundBlur { get => _backgroundBlur; set => Set(ref _backgroundBlur, value); }
+    public double BackgroundVignette { get => _backgroundVignette; set => Set(ref _backgroundVignette, value); }
+
+    /// <summary>Playback speed of a GIF or video background.</summary>
+    public double BackgroundSpeed { get => _backgroundSpeed; set => Set(ref _backgroundSpeed, value); }
+
+    /// <summary>Fills the empty sides of a fitted picture with a blurred copy of it instead of the solid color.</summary>
+    public bool BackgroundBlurredBars { get => _backgroundBlurredBars; set => Set(ref _backgroundBlurredBars, value); }
+
+    /// <summary>The user's own font file (bare name in the media folder); <see cref="LyricsFont"/> then holds its family name.</summary>
+    public string LyricsFontFile { get => _lyricsFontFile; set => Set(ref _lyricsFontFile, value ?? ""); }
+
+    public string LyricsWeight { get => _lyricsWeight; set => Set(ref _lyricsWeight, value ?? "SemiBold"); }
+    public VisualizerTextAlign LyricsAlign { get => _lyricsAlign; set => Set(ref _lyricsAlign, value); }
+    public VisualizerTextCase LyricsCase { get => _lyricsCase; set => Set(ref _lyricsCase, value); }
+
+    /// <summary>Height of the lyrics area as a percent of the window height.</summary>
+    public double LyricsHeightPercent { get => _lyricsHeightPercent; set => Set(ref _lyricsHeightPercent, value); }
+
+    /// <summary>Line height as a multiple of the font size.</summary>
+    public double LyricsLineHeight { get => _lyricsLineHeight; set => Set(ref _lyricsLineHeight, value); }
+
+    /// <summary>Space between verses, in pixels at full-screen size.</summary>
+    public double LyricsSpacing { get => _lyricsSpacing; set => Set(ref _lyricsSpacing, value); }
+
+    public double LyricsInactiveOpacity { get => _lyricsInactiveOpacity; set => Set(ref _lyricsInactiveOpacity, value); }
+
+    /// <summary>Color of the words already sung; "" uses the text color.</summary>
+    public string LyricsHighlightColor { get => _lyricsHighlightColor; set => Set(ref _lyricsHighlightColor, value ?? ""); }
+
+    /// <summary>Strength of the soft shadow under the lyrics (0 = none).</summary>
+    public double LyricsShadow { get => _lyricsShadow; set => Set(ref _lyricsShadow, value); }
+
+    public double VeilOpacity { get => _veilOpacity; set => Set(ref _veilOpacity, value); }
+
+    /// <summary>How far the veil reaches past the sides of the text (multiplier).</summary>
+    public double VeilWidth { get => _veilWidth; set => Set(ref _veilWidth, value); }
+
+    /// <summary>How far the veil reaches above and below the text (multiplier).</summary>
+    public double VeilHeight { get => _veilHeight; set => Set(ref _veilHeight, value); }
+
+    public double VeilSoftness { get => _veilSoftness; set => Set(ref _veilSoftness, value); }
+
+    /// <summary>Veil color; "" takes the opposite tone of the text.</summary>
+    public string VeilColor { get => _veilColor; set => Set(ref _veilColor, value ?? ""); }
+
+    /// <summary>Credits anchor as a fraction of the window (its left, center or right edge, by <see cref="CreditsAlign"/>).</summary>
+    public double CreditsX { get => _creditsX; set => Set(ref _creditsX, value); }
+
+    /// <summary>Top of the credits as a fraction of the window height.</summary>
+    public double CreditsY { get => _creditsY; set => Set(ref _creditsY, value); }
+
+    public VisualizerTextAlign CreditsAlign { get => _creditsAlign; set => Set(ref _creditsAlign, value); }
+    public string CreditsFormat { get => _creditsFormat; set => Set(ref _creditsFormat, value ?? DefaultCreditsFormat); }
+
+    /// <summary>Credits text color; "" follows the lyrics color.</summary>
+    public string CreditsColor { get => _creditsColor; set => Set(ref _creditsColor, value ?? ""); }
+
+    public double CreditsSpeed { get => _creditsSpeed; set => Set(ref _creditsSpeed, value); }
+    public VisualizerTextCase CreditsCase { get => _creditsCase; set => Set(ref _creditsCase, value); }
+
     /// <summary>Copies every visualizer setting from <paramref name="other"/>.</summary>
     public void CopyFrom(DesignVisualizer other)
     {
@@ -318,5 +428,34 @@ public sealed class DesignVisualizer : DesignModel
         LyricsColorMode = other.LyricsColorMode;
         LyricsColor = other.LyricsColor;
         LyricsBackdrop = other.LyricsBackdrop;
-    }
+        BackgroundFit = other.BackgroundFit;
+        BackgroundZoom = other.BackgroundZoom;
+        BackgroundFocusX = other.BackgroundFocusX;
+        BackgroundFocusY = other.BackgroundFocusY;
+        BackgroundBlur = other.BackgroundBlur;
+        BackgroundVignette = other.BackgroundVignette;
+        BackgroundSpeed = other.BackgroundSpeed;
+        BackgroundBlurredBars = other.BackgroundBlurredBars;
+        LyricsFontFile = other.LyricsFontFile;
+        LyricsWeight = other.LyricsWeight;
+        LyricsAlign = other.LyricsAlign;
+        LyricsCase = other.LyricsCase;
+        LyricsHeightPercent = other.LyricsHeightPercent;
+        LyricsLineHeight = other.LyricsLineHeight;
+        LyricsSpacing = other.LyricsSpacing;
+        LyricsInactiveOpacity = other.LyricsInactiveOpacity;
+        LyricsHighlightColor = other.LyricsHighlightColor;
+        LyricsShadow = other.LyricsShadow;
+        VeilOpacity = other.VeilOpacity;
+        VeilWidth = other.VeilWidth;
+        VeilHeight = other.VeilHeight;
+        VeilSoftness = other.VeilSoftness;
+        VeilColor = other.VeilColor;
+        CreditsX = other.CreditsX;
+        CreditsY = other.CreditsY;
+        CreditsAlign = other.CreditsAlign;
+        CreditsFormat = other.CreditsFormat;
+        CreditsColor = other.CreditsColor;
+        CreditsSpeed = other.CreditsSpeed;
+        CreditsCase = other.CreditsCase;    }
 }

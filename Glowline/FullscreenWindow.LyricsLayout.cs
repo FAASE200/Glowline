@@ -85,6 +85,7 @@ public partial class FullscreenWindow
 
         ApplyCurrentLine(_lyrics.GetLineIndex(_lyrics.GetAdjustedPosition()));
         LayoutBlocks();
+        if (_visualizerActive) UpdateVisualizerVeil(animate: false);
         if (LayoutLog) Log.Write("layout rebuild " + DebugLayout());
         _scrollOffset = CenterTarget();
         ScrollTransform.Y = _scrollOffset;
@@ -147,6 +148,7 @@ public partial class FullscreenWindow
             UpdateBlockTops();
             AnimateVerseTransition();
         }
+        if (_visualizerActive) UpdateVisualizerVeil();
     }
 
     void AnimateVerseTransition()
@@ -426,6 +428,7 @@ public partial class FullscreenWindow
         ScrollTransform.Y = _scrollOffset;
         _scrollInit = true;
         UpdateLightArtSize();
+        if (_visualizerActive) UpdateVisualizerVeil(animate: false);
     }
 }
 

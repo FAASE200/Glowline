@@ -113,11 +113,10 @@ public partial class FullscreenWindow : Window
     double _appliedDesignSpacing = -1;
     DesignAlignment _appliedDesignAlignment = (DesignAlignment)(-1);
     LyricAnimation _appliedDesignWordAnimation = (LyricAnimation)(-1);
-    string _appliedVisualizerFont = "";
+    string _appliedVisualizerKey = "";
     int _appliedDesignWordMs = -1;
     double _appliedDesignWordIntensity = -1;
     bool _appliedDesignReduceMotion;
-    double _appliedVisualizerScale = 1;
 
     readonly DispatcherTimer _idleTimer;
     DropShadowEffect? _darkGlow;
@@ -479,8 +478,7 @@ public partial class FullscreenWindow : Window
             animations.WordDurationMs == _appliedDesignWordMs &&
             Math.Abs(animations.WordIntensity - _appliedDesignWordIntensity) < 0.001 &&
             design.ReduceMotion == _appliedDesignReduceMotion &&
-            Math.Abs(VisualizerLyricsScale() - _appliedVisualizerScale) < 0.001 &&
-            string.Equals(VisualizerLyricsFont(), _appliedVisualizerFont, StringComparison.Ordinal) &&
+            string.Equals(VisualizerStyleKey(), _appliedVisualizerKey, StringComparison.Ordinal) &&
             string.Equals(s.LyricsFontFamily, _appliedFont, StringComparison.Ordinal) &&
             string.Equals(s.LyricsFontWeight, _appliedWeight, StringComparison.Ordinal) &&
             Math.Abs(scale - _appliedScale) < 0.001 &&
@@ -507,18 +505,20 @@ public partial class FullscreenWindow : Window
         _appliedDesignWordMs = animations.WordDurationMs;
         _appliedDesignWordIntensity = animations.WordIntensity;
         _appliedDesignReduceMotion = design.ReduceMotion;
-        _appliedVisualizerScale = VisualizerLyricsScale();
-        _appliedVisualizerFont = VisualizerLyricsFont();
+        _appliedVisualizerKey = VisualizerStyleKey();
 
-        _fontFamily = new FontFamily(_appliedVisualizerFont.Length > 0
-            ? _appliedVisualizerFont + ", Segoe UI"
-            : string.IsNullOrWhiteSpace(design.Typography.FontFamily)
-                ? "Segoe UI Variable Display"
-                : design.Typography.FontFamily);
-        _fontWeight = MapFontWeight(design.Typography.FontWeight);
+        _fontFamily = VisualizerFontFamily() ?? new FontFamily(string.IsNullOrWhiteSpace(design.Typography.FontFamily)
+            ? "Segoe UI Variable Display"
+            : design.Typography.FontFamily);
+        _fontWeight = MapFontWeight(_visualizerActive ? Visualizer.LyricsWeight : design.Typography.FontWeight);
         var boost = _centeredTheme || _visualizerActive ? 1.18 : 1.05;
-        _baseFontSize = Math.Clamp(design.Typography.LyricSize, 16, 64) * scale * boost * _appliedVisualizerScale;
-        _spacing = Math.Clamp(design.Lyrics.Spacing, 0, 80) * Math.Max(0.85, scale);
+        // In the visualizer the text follows the window size, so a small window looks like the full screen.
+        var viewport = VisualizerViewportScale();
+        _baseFontSize = Math.Clamp(design.Typography.LyricSize, 16, 64) * scale * boost * VisualizerLyricsScale() * viewport;
+        _spacing = _visualizerActive
+            ? Math.Clamp(Visualizer.LyricsSpacing, 0, 80) * viewport
+            : Math.Clamp(design.Lyrics.Spacing, 0, 80) * Math.Max(0.85, scale);
+        var lineHeight = _visualizerActive ? Math.Clamp(Visualizer.LyricsLineHeight, 0.8, 2.0) : Math.Clamp(design.Typography.LineHeight, 0.8, 2.0);
         _scrollRate = TextStyle.ScrollRate(s);
         _wordFade = TimeSpan.FromMilliseconds(Math.Clamp(design.Animations.WordDurationMs, 40, 500));
 
@@ -549,7 +549,7 @@ public partial class FullscreenWindow : Window
             block.FontFamily = _fontFamily;
             block.FontWeight = _fontWeight;
             block.FontSize = _baseFontSize;
-            block.LineHeight = _baseFontSize * Math.Clamp(design.Typography.LineHeight, 0.8, 2.0);
+            block.LineHeight = _baseFontSize * lineHeight;
             block.TextAlignment = alignment;
         }
 
@@ -594,6 +594,12 @@ public partial class FullscreenWindow : Window
             Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase) return;
         if ((_settingsPanelOpen || _visualizerMenu != VisualizerMenuKind.None) &&
             e.Key is Key.Space or Key.Left or Key.Right) return;
+        if (_visualizerEditing && e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            UndoVisualizer();
+            e.Handled = true;
+            return;
+        }
         switch (e.Key)
         {
             case Key.F11:
@@ -967,7 +973,7 @@ public partial class FullscreenWindow : Window
                     var center = top + _heights[i] / 2;
                     var distance = Math.Abs(center - hostHeight / 2);
                     var fade = Math.Clamp(1 - distance / (hostHeight * 0.42), 0, 1);
-                    var inactiveOpacity = Math.Clamp(App.Designs.Active.Lyrics.InactiveOpacity, 0, 1);
+                    var inactiveOpacity = Math.Clamp(_visualizerActive ? Visualizer.LyricsInactiveOpacity : App.Designs.Active.Lyrics.InactiveOpacity, 0, 1);
                     var opacity = intro ? inactiveOpacity * fade : (i == _currentLine ? fade : inactiveOpacity * fade);
                     if (!intro && i == _hoverLine && i != _currentLine)
                         opacity = Math.Min(1, opacity + 0.22 * fade);
