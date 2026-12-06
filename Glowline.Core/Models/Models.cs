@@ -131,7 +131,7 @@ public sealed class AppSettings
     public InterfaceTheme InterfaceTheme { get; set; } = InterfaceTheme.Dark;
     public bool InterfaceGlassEnabled { get; set; } = true;
     [JsonConverter(typeof(JsonStringEnumConverter))]
-    public InterfaceStyle InterfaceStyle { get; set; } = InterfaceStyle.Studio;
+    public InterfaceStyle InterfaceStyle { get; set; } = InterfaceStyle.Classic;
     public bool SoundSenseEnabled { get; set; } = true;
     public double SoundSenseIntensity { get; set; } = 0.7;
     [JsonConverter(typeof(JsonStringEnumConverter))]
