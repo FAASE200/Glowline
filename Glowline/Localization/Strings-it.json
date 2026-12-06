@@ -633,5 +633,6 @@
   "InterfaceStyle": "Stile dell'interfaccia",
   "InterfaceStyleClassic": "Classico",
   "InterfaceStyleStudio": "Studio",
-  "InterfaceStyleHint": "Studio è piatto e compatto, con angoli netti e selezioni piene. Classico è l'aspetto morbido in vetro. Vale per il menu rapido, il menu avanzato e il costruttore."
+  "InterfaceStyleHint": "Studio è piatto e compatto, con angoli netti e selezioni piene. Terminale è uno schermo a fosfori verdi con carattere a spaziatura fissa e linee di scansione. Classico è l'aspetto morbido in vetro. Vale per il menu rapido, il menu avanzato e il costruttore.",
+  "InterfaceStyleTerminal": "Terminale"
 }

@@ -180,7 +180,8 @@
                             <Border x:Name="Idle" CornerRadius="{DynamicResource UiRadiusSegment}" Background="{DynamicResource SettingsGlassFill}"
                                     Opacity="0"/>
                             <Border x:Name="Active" CornerRadius="{DynamicResource UiRadiusSegment}" Background="{DynamicResource SettingsSegActive}"
-                                    BorderBrush="{DynamicResource SettingsSegActiveBorder}" BorderThickness="1" Opacity="0"/>
+                                    BorderBrush="{DynamicResource SettingsSegActiveBorder}" BorderThickness="1" Opacity="0"
+                                    Effect="{DynamicResource UiGlow}"/>
                             <ContentPresenter Margin="11,5,11,6" HorizontalAlignment="Center" VerticalAlignment="Center"
                                               TextElement.Foreground="{TemplateBinding Foreground}"/>
                         </Grid>
@@ -241,7 +242,8 @@
                                     <Thumb Width="{DynamicResource UiThumbWidth}" Height="{DynamicResource UiThumbHeight}">
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
-                                                <Border Background="{DynamicResource SettingsAccent}" CornerRadius="{DynamicResource UiRadiusThumb}"/>
+                                                <Border Background="{DynamicResource SettingsAccent}" CornerRadius="{DynamicResource UiRadiusThumb}"
+                                                        Effect="{DynamicResource UiGlow}"/>
                                             </ControlTemplate>
                                         </Thumb.Template>
                                     </Thumb>
@@ -661,7 +663,7 @@
                     </Grid>
                 </Grid>
 
-                <Border x:Name="VisualizerMenu" Width="324" Visibility="Collapsed" Panel.ZIndex="1000"
+                <Border x:Name="VisualizerMenu" TextElement.FontFamily="{DynamicResource UiFontFamily}" Width="324" Visibility="Collapsed" Panel.ZIndex="1000"
                         Background="{DynamicResource SettingsGlassSurface}" BorderBrush="{DynamicResource SettingsGlassBorder}"
                         BorderThickness="1" CornerRadius="{DynamicResource UiRadiusMenu}" Padding="18,14,6,16"
                         TextElement.Foreground="{DynamicResource SettingsInk}">
@@ -872,7 +874,7 @@
                 </Border>
             </Canvas>
 
-            <Border x:Name="VisualizerEditBar" Visibility="Collapsed" HorizontalAlignment="Center"
+            <Border x:Name="VisualizerEditBar" TextElement.FontFamily="{DynamicResource UiFontFamily}" Visibility="Collapsed" HorizontalAlignment="Center"
                     VerticalAlignment="Bottom" Margin="0,0,0,46" Padding="8"
                     Background="{DynamicResource SettingsGlassSurface}" BorderBrush="{DynamicResource SettingsGlassBorder}"
                     BorderThickness="1" CornerRadius="{DynamicResource UiRadiusMenu}" TextElement.Foreground="{DynamicResource SettingsInk}">
@@ -910,7 +912,7 @@
                         Margin="10,0,0,0" ToolTip="{loc:T CloseGlowline}"/>
             </StackPanel>
 
-            <Border x:Name="SettingsPanel" Width="400" Margin="0,74,22,22"
+            <Border x:Name="SettingsPanel" TextElement.FontFamily="{DynamicResource UiFontFamily}" Width="400" Margin="0,74,22,22"
                     HorizontalAlignment="Right" VerticalAlignment="Top"
                     Background="{DynamicResource SettingsGlassSurface}" BorderBrush="{DynamicResource SettingsGlassBorder}"
                     BorderThickness="1" CornerRadius="{DynamicResource UiRadiusPanel}" Visibility="Collapsed" Opacity="0" Panel.ZIndex="20"
@@ -1139,6 +1141,8 @@
                                     <RadioButton x:Name="SettingsStyleClassicRadio" Content="{loc:T InterfaceStyleClassic}"
                                                  Style="{StaticResource SettingsSegment}" GroupName="QuickInterfaceStyle"/>
                                     <RadioButton x:Name="SettingsStyleStudioRadio" Content="{loc:T InterfaceStyleStudio}"
+                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickInterfaceStyle"/>
+                                    <RadioButton x:Name="SettingsStyleTerminalRadio" Content="{loc:T InterfaceStyleTerminal}"
                                                  Style="{StaticResource SettingsSegment}" GroupName="QuickInterfaceStyle"/>
                                 </StackPanel>
                             </Border>

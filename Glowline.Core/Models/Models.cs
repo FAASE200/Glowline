@@ -110,11 +110,12 @@ public enum WordAnimationStyle
     Wave,
 }
 
-/// <summary>How the quick menu, the advanced menu and the builder look: soft glass, or a flat studio look.</summary>
+/// <summary>How the quick menu, the advanced menu and the builder look: soft glass, a flat studio look, or a phosphor terminal.</summary>
 public enum InterfaceStyle
 {
     Classic,
     Studio,
+    Terminal,
 }
 
 public sealed class AppSettings

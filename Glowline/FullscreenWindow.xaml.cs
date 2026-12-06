@@ -263,6 +263,7 @@ public partial class FullscreenWindow : Window
         SettingsThemeDarkRadio.Checked += (_, __) => QuickInterfaceTheme_Changed(_, __);
         SettingsStyleClassicRadio.Checked += (_, __) => ApplyQuickInterfaceStyle();
         SettingsStyleStudioRadio.Checked += (_, __) => ApplyQuickInterfaceStyle();
+        SettingsStyleTerminalRadio.Checked += (_, __) => ApplyQuickInterfaceStyle();
         InterfaceStyleService.Changed += OnInterfaceStyleChanged;
         SettingsInterfaceGlassCheck.Checked += (_, __) => ApplyQuickInterfaceGlass();
         SettingsInterfaceGlassCheck.Unchecked += (_, __) => ApplyQuickInterfaceGlass();

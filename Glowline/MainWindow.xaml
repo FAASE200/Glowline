@@ -9,7 +9,7 @@
         WindowStyle="None" ResizeMode="CanResize" AllowsTransparency="True"
         Icon="app.ico"
         Background="Transparent" Foreground="{DynamicResource Ink}"
-        FontFamily="Segoe UI Variable Text, Segoe UI"
+        FontFamily="{DynamicResource UiFontFamily}"
         TextOptions.TextFormattingMode="Ideal"
         UseLayoutRounding="True" SnapsToDevicePixels="True">
     <Window.Resources>
@@ -1220,6 +1220,9 @@
                                                      GroupName="InterfaceStyle" Style="{StaticResource SegmentRadio}"
                                                      Checked="InterfaceStyle_Changed"/>
                                         <RadioButton x:Name="StyleStudioRadio" Content="{loc:T InterfaceStyleStudio}"
+                                                     GroupName="InterfaceStyle" Style="{StaticResource SegmentRadio}"
+                                                     Checked="InterfaceStyle_Changed"/>
+                                        <RadioButton x:Name="StyleTerminalRadio" Content="{loc:T InterfaceStyleTerminal}"
                                                      GroupName="InterfaceStyle" Style="{StaticResource SegmentRadio}"
                                                      Checked="InterfaceStyle_Changed"/>
                                     </StackPanel>

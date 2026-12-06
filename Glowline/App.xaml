@@ -4,6 +4,8 @@
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
         <!-- Interface style tokens. These are the "Classic" values; InterfaceStyleService swaps them for "Studio". -->
+        <FontFamily x:Key="UiFontFamily">Segoe UI Variable Text, Segoe UI</FontFamily>
+        <x:Null x:Key="UiGlow"/>
         <CornerRadius x:Key="UiRadiusPanel">18</CornerRadius>
         <CornerRadius x:Key="UiRadiusMenu">16</CornerRadius>
         <CornerRadius x:Key="UiRadiusWindow">12</CornerRadius>

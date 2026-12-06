@@ -246,7 +246,7 @@ public partial class FullscreenWindow
                 break;
             }
         }
-        LayoutScene();
+        if (_scene.TryGetValue(layer.Id, out var dragged)) LayoutScene(dragged);
         BuilderValuesChanged();
     }
 
@@ -388,7 +388,7 @@ public partial class FullscreenWindow
                 var step = shift ? 10 : 1;
                 layer.X += e.Key == Key.Left ? -step / w : e.Key == Key.Right ? step / w : 0;
                 layer.Y += e.Key == Key.Up ? -step / h : e.Key == Key.Down ? step / h : 0;
-                LayoutScene();
+                if (_scene.TryGetValue(layer.Id, out var nudged)) LayoutScene(nudged);
                 BuilderValuesChanged();
                 // One undo step for a burst of key presses.
                 _nudgeTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
@@ -612,8 +612,9 @@ public partial class FullscreenWindow
             if (restyle) StyleSceneItem(item);
             // Reactions edited in the dock must not leave stale smoothing behind.
             item.Engine.Prune(layer.Reactions);
+            LayoutScene(item);
         }
-        LayoutScene();
+        else LayoutScene();
         if (persist) PersistVisualizer();
     }
 

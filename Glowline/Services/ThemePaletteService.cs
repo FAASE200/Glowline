@@ -60,6 +60,52 @@ public sealed class ThemePalette
         OnAccent = Color.FromRgb(0x08, 0x0A, 0x0F),
     };
 
+    /// <summary>The terminal style's own palette: phosphor green on deep navy-black, amber for the quiet text.</summary>
+    public static ThemePalette Phosphor { get; } = new()
+    {
+        Theme = InterfaceTheme.Dark,
+        Ink = Color.FromRgb(0xCF, 0xFF, 0xD8),
+        Muted = Color.FromRgb(0x5F, 0xBF, 0x7A),
+        Faint = Color.FromRgb(0xFF, 0xB0, 0x00),
+        Line = Color.FromRgb(0x14, 0x60, 0x2E),
+        Paper = Color.FromRgb(0x05, 0x0A, 0x0E),
+        Canvas = Color.FromRgb(0x03, 0x06, 0x0A),
+        Accent = Color.FromRgb(0x00, 0xFF, 0x41),
+        AccentSoft = Color.FromRgb(0x0A, 0x2A, 0x14),
+        Hover = Color.FromRgb(0x0B, 0x1F, 0x16),
+        Track = Color.FromRgb(0x12, 0x3B, 0x22),
+        Thumb = Color.FromRgb(0x00, 0xFF, 0x41),
+        ThumbStroke = Color.FromRgb(0x00, 0xFF, 0x41),
+        ScrollThumb = Color.FromRgb(0x1F, 0x7A, 0x3E),
+        ScrollThumbHover = Color.FromRgb(0x00, 0xFF, 0x41),
+        Border = Color.FromRgb(0x1B, 0x6B, 0x35),
+        GlassSurface = Color.FromRgb(0x05, 0x0A, 0x0E),
+        GlassBorder = Color.FromRgb(0x1B, 0x6B, 0x35),
+        GlassFill = Color.FromArgb(0x11, 0x00, 0xFF, 0x41),
+        GlassFillHover = Color.FromArgb(0x22, 0x00, 0xFF, 0x41),
+        GlassFillActive = Color.FromArgb(0x33, 0x00, 0xFF, 0x41),
+        OverlayHover = Color.FromRgb(0x00, 0xFF, 0x41),
+        OnAccent = Color.FromRgb(0x00, 0x16, 0x0A),
+    };
+
+    /// <summary>A flat surface with faint horizontal scanlines, like a CRT. Opaque and frozen, so it costs nothing to repaint.</summary>
+    public static System.Windows.Media.Brush Scanlines(Color surface)
+    {
+        var drawing = new DrawingGroup();
+        drawing.Children.Add(new GeometryDrawing(new SolidColorBrush(surface), null, new System.Windows.Media.RectangleGeometry(new System.Windows.Rect(0, 0, 4, 4))));
+        drawing.Children.Add(new GeometryDrawing(new SolidColorBrush(Color.FromArgb(0x1A, 0x00, 0xFF, 0x41)), null, new System.Windows.Media.RectangleGeometry(new System.Windows.Rect(0, 0, 4, 1))));
+        var brush = new DrawingBrush(drawing)
+        {
+            TileMode = TileMode.Tile,
+            Viewport = new System.Windows.Rect(0, 0, 4, 4),
+            ViewportUnits = BrushMappingMode.Absolute,
+            Viewbox = new System.Windows.Rect(0, 0, 4, 4),
+            ViewboxUnits = BrushMappingMode.Absolute,
+        };
+        brush.Freeze();
+        return brush;
+    }
+
     public bool SameAs(ThemePalette other) =>
         Theme == other.Theme &&
         Ink == other.Ink && Muted == other.Muted && Faint == other.Faint && Line == other.Line &&

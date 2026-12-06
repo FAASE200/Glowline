@@ -633,5 +633,6 @@
   "InterfaceStyle": "界面风格",
   "InterfaceStyleClassic": "经典",
   "InterfaceStyleStudio": "工作室",
-  "InterfaceStyleHint": "工作室风格扁平紧凑，边角锐利，选中项为实心填充。经典风格是柔和的玻璃质感。适用于快速菜单、高级菜单和构建器。"
+  "InterfaceStyleHint": "工作室风格扁平紧凑，边角锐利，选中项为实心填充。终端风格是绿色荧光屏，使用等宽字体和扫描线。经典风格是柔和的玻璃质感。适用于快速菜单、高级菜单和构建器。",
+  "InterfaceStyleTerminal": "终端"
 }

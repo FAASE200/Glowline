@@ -227,6 +227,8 @@ public partial class MainWindow : Window
 
     void ApplyThemePalette(ThemePalette palette)
     {
+        var terminal = InterfaceStyleService.IsTerminal;
+        if (terminal) palette = ThemePalette.Phosphor;
         var glass = _settings.Settings.InterfaceGlassEnabled;
         SetPaletteBrush("Ink", palette.Ink);
         SetPaletteBrush("Muted", palette.Muted);
@@ -253,6 +255,13 @@ public partial class MainWindow : Window
         SetPaletteBrush("SegCheckedInk", studio ? palette.OnAccent : palette.Ink);
         Resources["SectionFill"] = studio ? new SolidColorBrush(palette.GlassFill) : Brushes.Transparent;
         if (studio) SetPaletteBrush("Line", palette.Line);
+        if (terminal)
+        {
+            var scan = ThemePalette.Scanlines(palette.Paper);
+            Resources["WindowBackground"] = scan;
+            Resources["Paper"] = scan;
+            Resources["TitleBarSurface"] = ThemePalette.Scanlines(palette.Canvas);
+        }
         UpdateWindowChrome(palette);
     }
 
@@ -625,6 +634,7 @@ public partial class MainWindow : Window
         InterfaceGlassCheck.IsChecked = s.InterfaceGlassEnabled;
         StyleClassicRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Classic;
         StyleStudioRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Studio;
+        StyleTerminalRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Terminal;
         SoundSenseCheck.IsChecked = s.SoundSenseEnabled;
         SoundSenseIntensitySlider.Value = Math.Clamp(s.SoundSenseIntensity * 100, 0, 100);
         SoundSenseIntensityText.Text = $"{(int)SoundSenseIntensitySlider.Value}%";
@@ -1516,7 +1526,8 @@ public partial class MainWindow : Window
     void InterfaceStyle_Changed(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        var style = StyleStudioRadio.IsChecked == true ? InterfaceStyle.Studio : InterfaceStyle.Classic;
+        var style = StyleTerminalRadio.IsChecked == true ? InterfaceStyle.Terminal
+            : StyleStudioRadio.IsChecked == true ? InterfaceStyle.Studio : InterfaceStyle.Classic;
         if (_settings.Settings.InterfaceStyle == style) return;
         _settings.Settings.InterfaceStyle = style;
         _settings.ScheduleSave();

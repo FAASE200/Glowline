@@ -13,7 +13,26 @@ public static class InterfaceStyleService
 {
     public static InterfaceStyle Current { get; private set; } = InterfaceStyle.Classic;
 
-    public static bool IsStudio => Current == InterfaceStyle.Studio;
+    /// <summary>Studio and Terminal share the flat structure; only the palette, font and glow differ.</summary>
+    public static bool IsStudio => Current != InterfaceStyle.Classic;
+
+    public static bool IsTerminal => Current == InterfaceStyle.Terminal;
+
+    static readonly System.Windows.Media.Effects.DropShadowEffect PhosphorGlow = CreateGlow();
+
+    static System.Windows.Media.Effects.DropShadowEffect CreateGlow()
+    {
+        var glow = new System.Windows.Media.Effects.DropShadowEffect
+        {
+            Color = System.Windows.Media.Color.FromRgb(0x00, 0xFF, 0x41),
+            BlurRadius = 9,
+            ShadowDepth = 0,
+            Opacity = 0.65,
+            RenderingBias = System.Windows.Media.Effects.RenderingBias.Performance,
+        };
+        glow.Freeze();
+        return glow;
+    }
 
     /// <summary>Raised after the resources changed, so windows can repaint what depends on the palette.</summary>
     public static event Action? Changed;
@@ -23,18 +42,21 @@ public static class InterfaceStyleService
         if (!Enum.IsDefined(style)) style = InterfaceStyle.Classic;
         Current = style;
         if (Application.Current is not { } app) return;
-        var s = style == InterfaceStyle.Studio;
+        var s = style != InterfaceStyle.Classic;
+        var t = style == InterfaceStyle.Terminal;
         var r = app.Resources;
-        r["UiRadiusPanel"] = new CornerRadius(s ? 6 : 18);
-        r["UiRadiusMenu"] = new CornerRadius(s ? 6 : 16);
-        r["UiRadiusWindow"] = new CornerRadius(s ? 6 : 12);
-        r["UiRadiusControl"] = new CornerRadius(s ? 4 : 9);
-        r["UiRadiusSegment"] = new CornerRadius(s ? 3 : 8);
-        r["UiRadiusSegmentBar"] = new CornerRadius(s ? 5 : 11);
-        r["UiRadiusSwitch"] = new CornerRadius(s ? 3 : 11);
-        r["UiRadiusSwitchThumb"] = new CornerRadius(s ? 2 : 8);
-        r["UiRadiusThumb"] = new CornerRadius(s ? 1.5 : 6);
-        r["UiRadiusSection"] = new CornerRadius(s ? 8 : 0);
+        r["UiRadiusPanel"] = new CornerRadius(t ? 0 : s ? 6 : 18);
+        r["UiRadiusMenu"] = new CornerRadius(t ? 0 : s ? 6 : 16);
+        r["UiRadiusWindow"] = new CornerRadius(t ? 0 : s ? 6 : 12);
+        r["UiRadiusControl"] = new CornerRadius(t ? 0 : s ? 4 : 9);
+        r["UiRadiusSegment"] = new CornerRadius(t ? 0 : s ? 3 : 8);
+        r["UiRadiusSegmentBar"] = new CornerRadius(t ? 0 : s ? 5 : 11);
+        r["UiRadiusSwitch"] = new CornerRadius(t ? 0 : s ? 3 : 11);
+        r["UiRadiusSwitchThumb"] = new CornerRadius(t ? 0 : s ? 2 : 8);
+        r["UiRadiusThumb"] = new CornerRadius(t ? 0 : s ? 1.5 : 6);
+        r["UiRadiusSection"] = new CornerRadius(t ? 0 : s ? 8 : 0);
+        r["UiFontFamily"] = new System.Windows.Media.FontFamily(t ? "Cascadia Mono, Consolas, Courier New" : "Segoe UI Variable Text, Segoe UI");
+        r["UiGlow"] = t ? PhosphorGlow : (object?)null;
         r["UiThumbWidth"] = s ? 6d : 12d;
         r["UiThumbHeight"] = s ? 16d : 12d;
         r["UiSegFillOpacity"] = s ? 1d : 0d;

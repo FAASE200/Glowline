@@ -114,6 +114,7 @@ public partial class FullscreenWindow
         _dock.SetResourceReference(Border.BackgroundProperty, "SettingsGlassSurface");
         _dock.SetResourceReference(Border.BorderBrushProperty, "SettingsGlassBorder");
         _dock.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "SettingsInk");
+        _dock.SetResourceReference(System.Windows.Documents.TextElement.FontFamilyProperty, "UiFontFamily");
         Panel.SetZIndex(_dock, 40);
         VisualizerLayer.Children.Add(_dock);
     }

@@ -633,5 +633,6 @@
   "InterfaceStyle": "Interface style",
   "InterfaceStyleClassic": "Classic",
   "InterfaceStyleStudio": "Studio",
-  "InterfaceStyleHint": "Studio is flat and dense, with sharp corners and filled selections. Classic is the soft glass look. Applies to the quick menu, the advanced menu and the builder."
+  "InterfaceStyleHint": "Studio is flat and dense, with sharp corners and filled selections. Terminal is a green phosphor screen with a monospaced font and scanlines. Classic is the soft glass look. Applies to the quick menu, the advanced menu and the builder.",
+  "InterfaceStyleTerminal": "Terminal"
 }

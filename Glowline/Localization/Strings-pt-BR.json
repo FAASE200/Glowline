@@ -633,5 +633,6 @@
   "InterfaceStyle": "Estilo da interface",
   "InterfaceStyleClassic": "Clássico",
   "InterfaceStyleStudio": "Studio",
-  "InterfaceStyleHint": "O Studio é plano e compacto, com cantos retos e seleções preenchidas. O Clássico é o visual suave de vidro. Vale para o menu rápido, o menu avançado e o construtor."
+  "InterfaceStyleHint": "O Studio é plano e compacto, com cantos retos e seleções preenchidas. O Terminal é uma tela de fósforo verde com fonte monoespaçada e linhas de varredura. O Clássico é o visual suave de vidro. Vale para o menu rápido, o menu avançado e o construtor.",
+  "InterfaceStyleTerminal": "Terminal"
 }

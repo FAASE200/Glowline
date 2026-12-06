@@ -23,6 +23,10 @@ public sealed class SpectrumVisual : FrameworkElement
     double _smoothing = 0.5;
     double _scale = 1;
     bool _brushesDirty = true;
+    Pen?[] _ringPens = new Pen?[48];
+    double _ringThickness;
+    Pen? _wavePen;
+    double _waveThickness;
     Brush _fill = Brushes.White;
     Brush[] _barFills = Array.Empty<Brush>();
 
@@ -34,6 +38,8 @@ public sealed class SpectrumVisual : FrameworkElement
         {
             _levels = new float[bands];
             _pens = new Pen?[bands];
+            _ringPens = new Pen?[bands];
+            _ringThickness = 0;
             _brushesDirty = true;
         }
         if (color1 != _color1 || color2 != _color2 || Math.Abs(scale - _scale) > 0.001) _brushesDirty = true;
@@ -78,6 +84,8 @@ public sealed class SpectrumVisual : FrameworkElement
     void RebuildBrushes()
     {
         _brushesDirty = false;
+        _ringThickness = 0;
+        _wavePen = null;
         var n = _levels.Length;
         _barFills = new Brush[n];
         for (var i = 0; i < n; i++)
@@ -149,13 +157,24 @@ public sealed class SpectrumVisual : FrameworkElement
         var inner = size * 0.30;
         var room = size * 0.20;
         var thickness = Math.Max(1.5, 2 * Math.PI * inner / n * _barRatio);
+        if (Math.Abs(thickness - _ringThickness) > 0.05)
+        {
+            _ringThickness = thickness;
+            Array.Clear(_ringPens);
+        }
         for (var i = 0; i < n; i++)
         {
             var angle = -Math.PI / 2 + 2 * Math.PI * i / n;
             var len = Math.Max(thickness * 0.6, _levels[i] * room);
             var c = Math.Cos(angle);
             var s = Math.Sin(angle);
-            var pen = new Pen(_barFills[i], thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            var pen = _ringPens[i];
+            if (pen is null)
+            {
+                pen = new Pen(_barFills[i], thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+                pen.Freeze();
+                _ringPens[i] = pen;
+            }
             dc.DrawLine(pen, new Point(cx + c * inner, cy + s * inner), new Point(cx + c * (inner + len), cy + s * (inner + len)));
         }
     }
@@ -180,8 +199,14 @@ public sealed class SpectrumVisual : FrameworkElement
             }
         }
         geometry.Freeze();
-        var pen = new Pen(_fill, Math.Max(2, _barRatio * 6 * _scale)) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-        dc.DrawGeometry(null, pen, geometry);
+        var width = Math.Max(2, _barRatio * 6 * _scale);
+        if (_wavePen is null || Math.Abs(width - _waveThickness) > 0.05)
+        {
+            _waveThickness = width;
+            _wavePen = new Pen(_fill, width) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            _wavePen.Freeze();
+        }
+        dc.DrawGeometry(null, _wavePen, geometry);
     }
 
     void DrawDots(DrawingContext dc, double w, double h, int n)

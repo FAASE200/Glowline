@@ -49,7 +49,20 @@ public partial class FullscreenWindow
         public double GifClock { get; set; }
         public double Width { get; set; }
         public double Height { get; set; }
+        // What was last applied to the visual tree, so a still layer costs nothing per frame.
+        public LayerPose LastPose { get; set; }
+        public bool PoseDirty { get; set; } = true;
+        public string GlowHex { get; set; } = "";
+        public Color GlowColor { get; set; }
+        public string ShadowHex { get; set; } = "";
+        public Color ShadowColor { get; set; }
+        public string SpectrumKey { get; set; } = "";
     }
+
+    static bool SamePose(in LayerPose a, in LayerPose b) =>
+        a.ScaleX == b.ScaleX && a.ScaleY == b.ScaleY && a.OpacityAdd == b.OpacityAdd && a.OffsetX == b.OffsetX &&
+        a.OffsetY == b.OffsetY && a.Rotation == b.Rotation && a.Blur == b.Blur && a.Glow == b.Glow &&
+        a.CornerAdd == b.CornerAdd && a.Shake == b.Shake;
 
     // Decoded GIF animations in layers share a small budget; extra GIFs show their first frame.
     const int SceneMaxAnimatedGifs = 3;
@@ -357,9 +370,27 @@ public partial class FullscreenWindow
         var h = VisualizerLayer.ActualHeight;
         if (w < 1 || h < 1) return;
         var k = h / 1080.0;
-        foreach (var item in _scene.Values)
+        foreach (var item in _scene.Values) LayoutSceneItem(item, w, h, k);
+        ApplySceneOrder();
+        UpdateSceneSelection();
+    }
+
+    /// <summary>Lays out one layer only (a drag or a slider touches one layer, not the whole scene).</summary>
+    internal void LayoutScene(SceneItem item)
+    {
+        if (!_visualizerActive) return;
+        var w = VisualizerLayer.ActualWidth;
+        var h = VisualizerLayer.ActualHeight;
+        if (w < 1 || h < 1) return;
+        LayoutSceneItem(item, w, h, h / 1080.0);
+        UpdateSceneSelection();
+    }
+
+    void LayoutSceneItem(SceneItem item, double w, double h, double k)
+    {
         {
             var l = item.Layer;
+            item.PoseDirty = true;
             var iw = Math.Max(2, Math.Round(l.Width * w));
             var ih = Math.Max(2, Math.Round(l.Height * h));
             item.Width = iw;
@@ -381,12 +412,16 @@ public partial class FullscreenWindow
             if (item.Placeholder is not null) item.Placeholder.FontSize = Math.Min(iw, ih) * 0.3;
             if (item.Label is not null) item.Label.FontSize = Math.Max(4, l.FontSize * k);
             if (item.Spectrum is not null)
-                item.Spectrum.Configure(l.Spectrum, l.Bands, ParseColor(l.Fill),
-                    ParseColor(l.Fill2.Length > 0 ? l.Fill2 : l.Fill), l.BarRatio, l.Roundness, l.Sensitivity, l.Smoothing, k);
+            {
+                var key = $"{l.Spectrum}|{l.Bands}|{l.Fill}|{l.Fill2}|{l.BarRatio}|{l.Roundness}|{l.Sensitivity}|{l.Smoothing}|{k:F3}";
+                if (key != item.SpectrumKey)
+                {
+                    item.SpectrumKey = key;
+                    item.Spectrum.Configure(l.Spectrum, l.Bands, ParseColor(l.Fill),
+                        ParseColor(l.Fill2.Length > 0 ? l.Fill2 : l.Fill), l.BarRatio, l.Roundness, l.Sensitivity, l.Smoothing, k);
+                }
+            }
         }
-        ApplySceneOrder();
-        ApplyScenePoses(neutral: true);
-        UpdateSceneSelection();
     }
 
     /// <summary>Stacks layers, lyrics and credits by their order (higher is in front).</summary>
@@ -477,6 +512,7 @@ public partial class FullscreenWindow
             var pose = calm || item.Layer.Reactions.Count == 0
                 ? LayerPose.Neutral
                 : item.Engine.Evaluate(item.Layer, frame, dt);
+            if (!item.PoseDirty && SamePose(pose, item.LastPose)) continue;
             ApplyPose(item, pose);
         }
     }
@@ -508,16 +544,13 @@ public partial class FullscreenWindow
         if (moved) item.Picture!.Source = frames[item.GifIndex].Frame;
     }
 
-    void ApplyScenePoses(bool neutral)
-    {
-        foreach (var item in _scene.Values) ApplyPose(item, LayerPose.Neutral);
-    }
-
     void ApplyPose(SceneItem item, in LayerPose pose)
     {
         var l = item.Layer;
         var w = VisualizerLayer.ActualWidth;
         var h = VisualizerLayer.ActualHeight;
+        item.LastPose = pose;
+        item.PoseDirty = false;
         item.Scale.ScaleX = pose.ScaleX;
         item.Scale.ScaleY = pose.ScaleY;
         item.Rotate.Angle = l.Rotation + pose.Rotation;
@@ -545,13 +578,24 @@ public partial class FullscreenWindow
             item.Glow ??= new DropShadowEffect { ShadowDepth = 0, RenderingBias = RenderingBias.Performance };
             if (glow > 0.01)
             {
-                item.Glow.Color = ParseColor(l.Kind == SceneLayerKind.Text ? l.Color : l.Kind is SceneLayerKind.Shape or SceneLayerKind.Spectrum ? l.Fill : "#FFFFFF");
+                var hex = l.Kind == SceneLayerKind.Text ? l.Color : l.Kind is SceneLayerKind.Shape or SceneLayerKind.Spectrum ? l.Fill : "#FFFFFF";
+                if (hex != item.GlowHex)
+                {
+                    item.GlowHex = hex;
+                    item.GlowColor = ParseColor(hex);
+                }
+                item.Glow.Color = item.GlowColor;
                 item.Glow.BlurRadius = 8 + 40 * glow;
                 item.Glow.Opacity = Math.Clamp(glow, 0, 1);
             }
             else
             {
-                item.Glow.Color = ParseColor(l.ShadowColor);
+                if (l.ShadowColor != item.ShadowHex)
+                {
+                    item.ShadowHex = l.ShadowColor;
+                    item.ShadowColor = ParseColor(l.ShadowColor);
+                }
+                item.Glow.Color = item.ShadowColor;
                 item.Glow.BlurRadius = l.ShadowBlur;
                 item.Glow.Opacity = shadow;
             }
