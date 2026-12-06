@@ -32,3 +32,6 @@ animframe.png
 # IDE
 *.user
 .vs/
+
+# Handoff tool output
+docs/handoff-opus/out/
