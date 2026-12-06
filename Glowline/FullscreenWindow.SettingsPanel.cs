@@ -81,6 +81,8 @@ public partial class FullscreenWindow
         SettingsThemeLightRadio.IsChecked = s.InterfaceTheme == InterfaceTheme.Light;
         SettingsThemeDarkRadio.IsChecked = s.InterfaceTheme == InterfaceTheme.Dark;
         SettingsInterfaceGlassCheck.IsChecked = s.InterfaceGlassEnabled;
+        SettingsStyleClassicRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Classic;
+        SettingsStyleStudioRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Studio;
         SettingsWordFade.IsChecked = s.WordAnimation == WordAnimationStyle.Fade;
         SettingsWordSlide.IsChecked = s.WordAnimation == WordAnimationStyle.Slide;
         SettingsWordZoom.IsChecked = s.WordAnimation == WordAnimationStyle.Zoom;
@@ -168,6 +170,17 @@ public partial class FullscreenWindow
         App.MainWindowRef?.RefreshSettingsUi();
     }
 
+    void ApplyQuickInterfaceStyle()
+    {
+        if (_loadingSettingsPanel) return;
+        var style = SettingsStyleStudioRadio.IsChecked == true ? InterfaceStyle.Studio : InterfaceStyle.Classic;
+        if (_settings.Settings.InterfaceStyle == style) return;
+        _settings.Settings.InterfaceStyle = style;
+        _settings.ScheduleSave();
+        InterfaceStyleService.Apply(style);
+        App.MainWindowRef?.RefreshSettingsUi();
+    }
+
     void ApplyQuickInterfaceGlass()
     {
         if (_loadingSettingsPanel) return;
@@ -187,6 +200,8 @@ public partial class FullscreenWindow
             SettingsThemeLightRadio.IsChecked = _settings.Settings.InterfaceTheme == InterfaceTheme.Light;
             SettingsThemeDarkRadio.IsChecked = _settings.Settings.InterfaceTheme == InterfaceTheme.Dark;
             SettingsInterfaceGlassCheck.IsChecked = _settings.Settings.InterfaceGlassEnabled;
+            SettingsStyleClassicRadio.IsChecked = _settings.Settings.InterfaceStyle == InterfaceStyle.Classic;
+            SettingsStyleStudioRadio.IsChecked = _settings.Settings.InterfaceStyle == InterfaceStyle.Studio;
             _loadingSettingsPanel = wasLoading;
         }
         ApplyQuickPalette(ThemePaletteService.Current);
@@ -250,6 +265,13 @@ public partial class FullscreenWindow
         ApplyQuickPalette(palette);
     }
 
+    void OnInterfaceStyleChanged()
+    {
+        ApplyQuickPalette(ThemePaletteService.Current);
+        // The builder dock and menus read the same resources; rebuild what was made in code.
+        if (_dockOpen) RebuildDock();
+    }
+
     void ApplyQuickPalette(ThemePalette palette)
     {
         var glass = _settings?.Settings.InterfaceGlassEnabled == true;
@@ -272,6 +294,19 @@ public partial class FullscreenWindow
         SetQuickPaletteBrush("SettingsGlassFillActive", palette.GlassFillActive);
         SetQuickPaletteBrush("SettingsOverlayHover", palette.OverlayHover);
         SetQuickPaletteBrush("SettingsOnAccent", palette.OnAccent);
+
+        // Studio: flat, opaque surfaces with a visible hairline, and filled selections.
+        var studio = InterfaceStyleService.IsStudio;
+        if (studio)
+        {
+            SetQuickPaletteBrush("SettingsGlassSurface", glass ? Color.FromArgb(0xEE, palette.Paper.R, palette.Paper.G, palette.Paper.B) : palette.Paper);
+            SetQuickPaletteBrush("SettingsGlassBorder", palette.Line);
+            SetQuickPaletteBrush("SettingsBorder", palette.Line);
+            SetQuickPaletteBrush("SettingsLine", palette.Line);
+        }
+        SetQuickPaletteBrush("SettingsSegActive", studio ? palette.Accent : palette.GlassFillActive);
+        SetQuickPaletteBrush("SettingsSegActiveBorder", studio ? palette.Accent : palette.GlassBorder);
+        SetQuickPaletteBrush("SettingsSegActiveInk", studio ? palette.OnAccent : palette.Ink);
     }
 
     void SetQuickPaletteBrush(string key, Color color) => Resources[key] = new SolidColorBrush(color);

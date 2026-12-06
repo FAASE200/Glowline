@@ -629,5 +629,9 @@
   "SceneTgtShake": "Zittern",
   "SceneToggleLock": "Sperren oder entsperren",
   "SceneToggleVisible": "Ein- oder ausblenden",
-  "SceneTogglePanel": "Bau-Panel ein- oder ausblenden"
+  "SceneTogglePanel": "Bau-Panel ein- oder ausblenden",
+  "InterfaceStyle": "Oberflächenstil",
+  "InterfaceStyleClassic": "Klassisch",
+  "InterfaceStyleStudio": "Studio",
+  "InterfaceStyleHint": "Studio ist flach und kompakt, mit eckigen Kanten und gefüllten Auswahlen. Klassisch ist der weiche Glaslook. Gilt für das Schnellmenü, das erweiterte Menü und den Baukasten."
 }

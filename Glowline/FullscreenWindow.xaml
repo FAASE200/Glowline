@@ -144,10 +144,11 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
                         <Grid Width="40" Height="22">
-                            <Border x:Name="Track" CornerRadius="11" Background="{DynamicResource SettingsTrack}"/>
-                            <Ellipse x:Name="Thumb" Width="16" Height="16" Fill="{DynamicResource SettingsThumb}"
-                                     Stroke="{DynamicResource SettingsThumbStroke}"
-                                     StrokeThickness="1" HorizontalAlignment="Left" Margin="3,0,0,0"/>
+                            <Border x:Name="Track" CornerRadius="{DynamicResource UiRadiusSwitch}" Background="{DynamicResource SettingsTrack}"/>
+                            <Border x:Name="Thumb" Width="16" Height="16" Background="{DynamicResource SettingsThumb}"
+                                    CornerRadius="{DynamicResource UiRadiusSwitchThumb}"
+                                    BorderBrush="{DynamicResource SettingsThumbStroke}"
+                                    BorderThickness="1" HorizontalAlignment="Left" Margin="3,0,0,0"/>
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
@@ -176,10 +177,10 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Grid Margin="1">
-                            <Border x:Name="Idle" CornerRadius="8" Background="{DynamicResource SettingsGlassFill}"
+                            <Border x:Name="Idle" CornerRadius="{DynamicResource UiRadiusSegment}" Background="{DynamicResource SettingsGlassFill}"
                                     Opacity="0"/>
-                            <Border x:Name="Active" CornerRadius="8" Background="{DynamicResource SettingsGlassFillActive}"
-                                    BorderBrush="{DynamicResource SettingsGlassBorder}" BorderThickness="1" Opacity="0"/>
+                            <Border x:Name="Active" CornerRadius="{DynamicResource UiRadiusSegment}" Background="{DynamicResource SettingsSegActive}"
+                                    BorderBrush="{DynamicResource SettingsSegActiveBorder}" BorderThickness="1" Opacity="0"/>
                             <ContentPresenter Margin="11,5,11,6" HorizontalAlignment="Center" VerticalAlignment="Center"
                                               TextElement.Foreground="{TemplateBinding Foreground}"/>
                         </Grid>
@@ -187,7 +188,7 @@
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Idle" Property="Opacity" Value="0"/>
                                 <Setter TargetName="Active" Property="Opacity" Value="1"/>
-                                <Setter Property="Foreground" Value="{DynamicResource SettingsInk}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource SettingsSegActiveInk}"/>
                             </Trigger>
                             <MultiTrigger>
                                 <MultiTrigger.Conditions>
@@ -215,7 +216,7 @@
             <Setter Property="Background" Value="{DynamicResource SettingsGlassFill}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource SettingsGlassBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="11"/>
+            <Setter Property="CornerRadius" Value="{DynamicResource UiRadiusSegmentBar}"/>
             <Setter Property="Padding" Value="3"/>
         </Style>
 
@@ -237,10 +238,10 @@
                                     </RepeatButton>
                                 </Track.DecreaseRepeatButton>
                                 <Track.Thumb>
-                                    <Thumb Width="12" Height="12">
+                                    <Thumb Width="{DynamicResource UiThumbWidth}" Height="{DynamicResource UiThumbHeight}">
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
-                                                <Ellipse Fill="{DynamicResource SettingsAccent}"/>
+                                                <Border Background="{DynamicResource SettingsAccent}" CornerRadius="{DynamicResource UiRadiusThumb}"/>
                                             </ControlTemplate>
                                         </Thumb.Template>
                                     </Thumb>
@@ -273,10 +274,10 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Grid>
-                            <Border x:Name="Bd" CornerRadius="9" Background="{TemplateBinding Background}"
+                            <Border x:Name="Bd" CornerRadius="{DynamicResource UiRadiusControl}" Background="{TemplateBinding Background}"
                                     BorderBrush="{TemplateBinding BorderBrush}"
                                     BorderThickness="{TemplateBinding BorderThickness}"/>
-                            <Border x:Name="Hl" CornerRadius="9" Background="{DynamicResource SettingsOverlayHover}" Opacity="0"/>
+                            <Border x:Name="Hl" CornerRadius="{DynamicResource UiRadiusControl}" Background="{DynamicResource SettingsOverlayHover}" Opacity="0"/>
                             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center"
                                               VerticalAlignment="Center"/>
                         </Grid>
@@ -662,7 +663,7 @@
 
                 <Border x:Name="VisualizerMenu" Width="324" Visibility="Collapsed" Panel.ZIndex="1000"
                         Background="{DynamicResource SettingsGlassSurface}" BorderBrush="{DynamicResource SettingsGlassBorder}"
-                        BorderThickness="1" CornerRadius="16" Padding="18,14,6,16"
+                        BorderThickness="1" CornerRadius="{DynamicResource UiRadiusMenu}" Padding="18,14,6,16"
                         TextElement.Foreground="{DynamicResource SettingsInk}">
                     <Border.Effect>
                         <DropShadowEffect BlurRadius="40" ShadowDepth="10" Opacity="0.4" Color="Black" RenderingBias="Performance"/>
@@ -874,7 +875,7 @@
             <Border x:Name="VisualizerEditBar" Visibility="Collapsed" HorizontalAlignment="Center"
                     VerticalAlignment="Bottom" Margin="0,0,0,46" Padding="8"
                     Background="{DynamicResource SettingsGlassSurface}" BorderBrush="{DynamicResource SettingsGlassBorder}"
-                    BorderThickness="1" CornerRadius="16" TextElement.Foreground="{DynamicResource SettingsInk}">
+                    BorderThickness="1" CornerRadius="{DynamicResource UiRadiusMenu}" TextElement.Foreground="{DynamicResource SettingsInk}">
                 <Border.Effect>
                     <DropShadowEffect BlurRadius="40" ShadowDepth="10" Opacity="0.35" Color="Black" RenderingBias="Performance"/>
                 </Border.Effect>
@@ -912,7 +913,7 @@
             <Border x:Name="SettingsPanel" Width="400" Margin="0,74,22,22"
                     HorizontalAlignment="Right" VerticalAlignment="Top"
                     Background="{DynamicResource SettingsGlassSurface}" BorderBrush="{DynamicResource SettingsGlassBorder}"
-                    BorderThickness="1" CornerRadius="18" Visibility="Collapsed" Opacity="0" Panel.ZIndex="20"
+                    BorderThickness="1" CornerRadius="{DynamicResource UiRadiusPanel}" Visibility="Collapsed" Opacity="0" Panel.ZIndex="20"
                     TextElement.Foreground="{DynamicResource SettingsInk}">
                 <Border.Effect>
                     <DropShadowEffect BlurRadius="70" ShadowDepth="18" Opacity="0.42" Color="Black" RenderingBias="Performance"/>
@@ -1130,6 +1131,17 @@
                                 <CheckBox x:Name="SettingsInterfaceGlassCheck" Grid.Column="1"
                                           Style="{StaticResource SettingsSwitch}" VerticalAlignment="Center"/>
                             </Grid>
+
+                            <TextBlock Text="{loc:T InterfaceStyle}" FontSize="12"
+                                       Foreground="{DynamicResource SettingsMuted}" Margin="0,16,0,0"/>
+                            <Border Style="{StaticResource SettingsSegmentBar}" HorizontalAlignment="Left" Margin="0,6,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton x:Name="SettingsStyleClassicRadio" Content="{loc:T InterfaceStyleClassic}"
+                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickInterfaceStyle"/>
+                                    <RadioButton x:Name="SettingsStyleStudioRadio" Content="{loc:T InterfaceStyleStudio}"
+                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickInterfaceStyle"/>
+                                </StackPanel>
+                            </Border>
 
                             <Border Height="1" Background="{DynamicResource SettingsLine}" Margin="0,20,0,16"/>
 

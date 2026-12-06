@@ -457,6 +457,7 @@ public partial class FullscreenWindow
         var v = Visualizer;
         if (v.Layers.Count >= SceneLimits.MaxLayers)
         {
+            if (App.SnapshotMode) return null;
             System.Media.SystemSounds.Beep.Play();
             MessageBox.Show(this, Loc.F("SceneLimitReached", SceneLimits.MaxLayers), Loc.T("Designer.Error"),
                 MessageBoxButton.OK, MessageBoxImage.Information);

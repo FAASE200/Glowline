@@ -35,10 +35,12 @@
         <SolidColorBrush x:Key="OnAccent" Color="#080A0F"/>
 
         <Style x:Key="Section" TargetType="Border">
-            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Background" Value="{DynamicResource SectionFill}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
-            <Setter Property="BorderThickness" Value="0,1,0,0"/>
-            <Setter Property="Padding" Value="0,26,0,28"/>
+            <Setter Property="BorderThickness" Value="{DynamicResource UiSectionBorder}"/>
+            <Setter Property="Padding" Value="{DynamicResource UiSectionPadding}"/>
+            <Setter Property="Margin" Value="{DynamicResource UiSectionMargin}"/>
+            <Setter Property="CornerRadius" Value="{DynamicResource UiRadiusSection}"/>
         </Style>
 
         <Style x:Key="SectionTitle" TargetType="TextBlock">
@@ -230,6 +232,8 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Grid>
+                            <Border x:Name="Fill" Background="{DynamicResource Accent}" Margin="1"
+                                    CornerRadius="{DynamicResource UiRadiusSegment}" Opacity="0"/>
                             <ContentPresenter Margin="10,5,10,8" HorizontalAlignment="Center" VerticalAlignment="Center"
                                               TextElement.Foreground="{TemplateBinding Foreground}"/>
                             <Border x:Name="Rule" Height="2" Background="{DynamicResource Accent}"
@@ -237,8 +241,9 @@
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Rule" Property="Opacity" Value="1"/>
-                                <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                                <Setter TargetName="Rule" Property="Opacity" Value="{DynamicResource UiSegRuleOpacity}"/>
+                                <Setter TargetName="Fill" Property="Opacity" Value="{DynamicResource UiSegFillOpacity}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource SegCheckedInk}"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
@@ -255,8 +260,9 @@
         <Style x:Key="SegmentBar" TargetType="Border">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
-            <Setter Property="BorderThickness" Value="0,0,0,1"/>
-            <Setter Property="Padding" Value="0"/>
+            <Setter Property="BorderThickness" Value="{DynamicResource UiSegBarBorder}"/>
+            <Setter Property="CornerRadius" Value="{DynamicResource UiRadiusSegmentBar}"/>
+            <Setter Property="Padding" Value="{DynamicResource UiSegBarPadding}"/>
         </Style>
 
         <Style TargetType="Slider">
@@ -569,7 +575,7 @@
                             ResizeBorderThickness="6" UseAeroCaptionButtons="False"/>
     </shell:WindowChrome.WindowChrome>
 
-    <Border CornerRadius="12" Background="{DynamicResource WindowBackground}"
+    <Border CornerRadius="{DynamicResource UiRadiusWindow}" Background="{DynamicResource WindowBackground}"
             BorderBrush="{DynamicResource GlassBorder}" BorderThickness="1">
         <Grid>
             <Grid.RowDefinitions>
@@ -1201,6 +1207,26 @@
                                     </StackPanel>
                                 </Border>
                             </Grid>
+                            <Grid Margin="26,16,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{loc:T InterfaceStyle}" Foreground="{DynamicResource Muted}"
+                                           FontSize="12" VerticalAlignment="Center"/>
+                                <Border Grid.Column="1" Style="{StaticResource SegmentBar}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="StyleClassicRadio" Content="{loc:T InterfaceStyleClassic}"
+                                                     GroupName="InterfaceStyle" Style="{StaticResource SegmentRadio}"
+                                                     Checked="InterfaceStyle_Changed"/>
+                                        <RadioButton x:Name="StyleStudioRadio" Content="{loc:T InterfaceStyleStudio}"
+                                                     GroupName="InterfaceStyle" Style="{StaticResource SegmentRadio}"
+                                                     Checked="InterfaceStyle_Changed"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                            <TextBlock Text="{loc:T InterfaceStyleHint}" Foreground="{DynamicResource Faint}"
+                                       FontSize="11" Margin="26,4,0,0" TextWrapping="Wrap"/>
                             <CheckBox x:Name="InterfaceGlassCheck" Content="{loc:T InterfaceTranslucent}"
                                       Margin="26,14,0,0" Checked="InterfaceGlass_Changed"
                                       Unchecked="InterfaceGlass_Changed"/>

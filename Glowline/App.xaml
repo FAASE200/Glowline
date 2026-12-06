@@ -3,6 +3,26 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
+        <!-- Interface style tokens. These are the "Classic" values; InterfaceStyleService swaps them for "Studio". -->
+        <CornerRadius x:Key="UiRadiusPanel">18</CornerRadius>
+        <CornerRadius x:Key="UiRadiusMenu">16</CornerRadius>
+        <CornerRadius x:Key="UiRadiusWindow">12</CornerRadius>
+        <CornerRadius x:Key="UiRadiusControl">9</CornerRadius>
+        <CornerRadius x:Key="UiRadiusSegment">8</CornerRadius>
+        <CornerRadius x:Key="UiRadiusSegmentBar">11</CornerRadius>
+        <CornerRadius x:Key="UiRadiusSwitch">11</CornerRadius>
+        <CornerRadius x:Key="UiRadiusSwitchThumb">8</CornerRadius>
+        <CornerRadius x:Key="UiRadiusThumb">6</CornerRadius>
+        <CornerRadius x:Key="UiRadiusSection">0</CornerRadius>
+        <sys:Double xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="UiThumbWidth">12</sys:Double>
+        <sys:Double xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="UiThumbHeight">12</sys:Double>
+        <sys:Double xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="UiSegFillOpacity">0</sys:Double>
+        <sys:Double xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="UiSegRuleOpacity">1</sys:Double>
+        <Thickness x:Key="UiSectionBorder">0,1,0,0</Thickness>
+        <Thickness x:Key="UiSectionPadding">0,26,0,28</Thickness>
+        <Thickness x:Key="UiSectionMargin">0</Thickness>
+        <Thickness x:Key="UiSegBarBorder">0,0,0,1</Thickness>
+        <Thickness x:Key="UiSegBarPadding">0</Thickness>
         <Style x:Key="ScrollThumb" TargetType="Thumb">
             <Setter Property="Template">
                 <Setter.Value>

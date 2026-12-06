@@ -629,5 +629,9 @@
   "SceneTgtShake": "Tremblement",
   "SceneToggleLock": "Verrouiller ou déverrouiller",
   "SceneToggleVisible": "Afficher ou masquer",
-  "SceneTogglePanel": "Afficher ou masquer le panneau de création"
+  "SceneTogglePanel": "Afficher ou masquer le panneau de création",
+  "InterfaceStyle": "Style de l'interface",
+  "InterfaceStyleClassic": "Classique",
+  "InterfaceStyleStudio": "Studio",
+  "InterfaceStyleHint": "Studio est plat et dense, avec des angles droits et des sélections pleines. Classique est l'aspect verre doux. S'applique au menu rapide, au menu avancé et au créateur."
 }

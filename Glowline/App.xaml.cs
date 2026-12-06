@@ -149,6 +149,7 @@ public partial class App : Application
         if (migrated) Settings.Save();
 
         Loc.SetLanguage(Settings.Settings.Language);
+        InterfaceStyleService.Apply(Settings.Settings.InterfaceStyle);
         var qaLanguage = Environment.GetEnvironmentVariable("GLOWLINE_QA_LANG");
         if (!string.IsNullOrWhiteSpace(qaLanguage))
         {
@@ -820,6 +821,8 @@ public partial class App : Application
                 await Task.Delay(700);
                 Log.Write("scene: " + fullscreen.DebugScene());
                 SnapshotWindow(fullscreen, Path.Combine(dir, "scene-edit.png"), Colors.Black);
+                var sceneFailures = await fullscreen.DebugSceneChecksAsync();
+                Log.Write(sceneFailures.Count == 0 ? "SCENE-QA OK" : "SCENE-QA FAIL: " + string.Join(" | ", sceneFailures));
                 fullscreen.DebugSelectLayer(1);
                 await Task.Delay(400);
                 SnapshotWindow(fullscreen, Path.Combine(dir, "scene-edit-text.png"), Colors.Black);

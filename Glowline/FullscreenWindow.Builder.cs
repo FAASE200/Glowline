@@ -106,11 +106,11 @@ public partial class FullscreenWindow
             Margin = new Thickness(0, 76, 22, 22),
             Padding = new Thickness(14, 14, 4, 0),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(14),
             Visibility = Visibility.Collapsed,
             Child = layout,
             Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 40, ShadowDepth = 10, Opacity = 0.35, Color = Colors.Black, RenderingBias = System.Windows.Media.Effects.RenderingBias.Performance },
         };
+        _dock.SetResourceReference(Border.CornerRadiusProperty, "UiRadiusMenu");
         _dock.SetResourceReference(Border.BackgroundProperty, "SettingsGlassSurface");
         _dock.SetResourceReference(Border.BorderBrushProperty, "SettingsGlassBorder");
         _dock.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "SettingsInk");

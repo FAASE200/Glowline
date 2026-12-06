@@ -110,6 +110,13 @@ public enum WordAnimationStyle
     Wave,
 }
 
+/// <summary>How the quick menu, the advanced menu and the builder look: soft glass, or a flat studio look.</summary>
+public enum InterfaceStyle
+{
+    Classic,
+    Studio,
+}
+
 public sealed class AppSettings
 {
     public double FontScale { get; set; } = 1.0;
@@ -122,6 +129,8 @@ public sealed class AppSettings
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public InterfaceTheme InterfaceTheme { get; set; } = InterfaceTheme.Dark;
     public bool InterfaceGlassEnabled { get; set; } = true;
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public InterfaceStyle InterfaceStyle { get; set; } = InterfaceStyle.Studio;
     public bool SoundSenseEnabled { get; set; } = true;
     public double SoundSenseIntensity { get; set; } = 0.7;
     [JsonConverter(typeof(JsonStringEnumConverter))]

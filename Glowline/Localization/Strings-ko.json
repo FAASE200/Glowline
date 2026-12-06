@@ -629,5 +629,9 @@
   "SceneTgtShake": "떨림",
   "SceneToggleLock": "잠금 / 해제",
   "SceneToggleVisible": "표시 / 숨기기",
-  "SceneTogglePanel": "빌더 패널 표시 / 숨기기"
+  "SceneTogglePanel": "빌더 패널 표시 / 숨기기",
+  "InterfaceStyle": "인터페이스 스타일",
+  "InterfaceStyleClassic": "클래식",
+  "InterfaceStyleStudio": "스튜디오",
+  "InterfaceStyleHint": "스튜디오는 평평하고 촘촘하며 모서리가 각지고 선택 항목이 채워집니다. 클래식은 부드러운 유리 느낌입니다. 빠른 메뉴, 고급 메뉴, 빌더에 적용됩니다."
 }

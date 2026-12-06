@@ -629,5 +629,9 @@
   "SceneTgtShake": "振動",
   "SceneToggleLock": "ロック / 解除",
   "SceneToggleVisible": "表示 / 非表示",
-  "SceneTogglePanel": "ビルダーパネルの表示 / 非表示"
+  "SceneTogglePanel": "ビルダーパネルの表示 / 非表示",
+  "InterfaceStyle": "インターフェースのスタイル",
+  "InterfaceStyleClassic": "クラシック",
+  "InterfaceStyleStudio": "スタジオ",
+  "InterfaceStyleHint": "スタジオはフラットで密度が高く、角がシャープで選択は塗りつぶしです。クラシックはやわらかなガラス調です。クイックメニュー、詳細メニュー、ビルダーに適用されます。"
 }

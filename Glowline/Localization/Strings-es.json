@@ -629,5 +629,9 @@
   "SceneTgtShake": "Temblor",
   "SceneToggleLock": "Bloquear o desbloquear",
   "SceneToggleVisible": "Mostrar u ocultar",
-  "SceneTogglePanel": "Mostrar u ocultar el panel de construcción"
+  "SceneTogglePanel": "Mostrar u ocultar el panel de construcción",
+  "InterfaceStyle": "Estilo de interfaz",
+  "InterfaceStyleClassic": "Clásico",
+  "InterfaceStyleStudio": "Studio",
+  "InterfaceStyleHint": "Studio es plano y compacto, con esquinas rectas y selecciones rellenas. Clásico es el aspecto suave de cristal. Se aplica al menú rápido, al menú avanzado y al constructor."
 }

@@ -134,8 +134,13 @@ public partial class MainWindow : Window
         InitializeComponent();
         InitDesignDrop();
         ThemePaletteService.Changed += OnThemePaletteChanged;
+        InterfaceStyleService.Changed += OnInterfaceStyleChanged;
         ApplyThemePalette(ThemePaletteService.Current);
-        Closed += (_, __) => ThemePaletteService.Changed -= OnThemePaletteChanged;
+        Closed += (_, __) =>
+        {
+            ThemePaletteService.Changed -= OnThemePaletteChanged;
+            InterfaceStyleService.Changed -= OnInterfaceStyleChanged;
+        };
         StateChanged += (_, __) => UpdateCaptionGlyphs();
         var work = SystemParameters.WorkArea;
         if (Height > work.Height - 24) Height = Math.Max(MinHeight, work.Height - 24);
@@ -210,6 +215,16 @@ public partial class MainWindow : Window
         ApplyThemePalette(palette);
     }
 
+    void OnInterfaceStyleChanged()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(OnInterfaceStyleChanged));
+            return;
+        }
+        ApplyThemePalette(ThemePaletteService.Current);
+    }
+
     void ApplyThemePalette(ThemePalette palette)
     {
         var glass = _settings.Settings.InterfaceGlassEnabled;
@@ -234,6 +249,10 @@ public partial class MainWindow : Window
         SetPaletteBrush("GlassFillActive", palette.GlassFillActive);
         SetPaletteBrush("OverlayHover", palette.OverlayHover);
         SetPaletteBrush("OnAccent", palette.OnAccent);
+        var studio = InterfaceStyleService.IsStudio;
+        SetPaletteBrush("SegCheckedInk", studio ? palette.OnAccent : palette.Ink);
+        Resources["SectionFill"] = studio ? new SolidColorBrush(palette.GlassFill) : Brushes.Transparent;
+        if (studio) SetPaletteBrush("Line", palette.Line);
         UpdateWindowChrome(palette);
     }
 
@@ -604,6 +623,8 @@ public partial class MainWindow : Window
         ThemeLightRadio.IsChecked = s.InterfaceTheme == InterfaceTheme.Light;
         ThemeDarkRadio.IsChecked = s.InterfaceTheme == InterfaceTheme.Dark;
         InterfaceGlassCheck.IsChecked = s.InterfaceGlassEnabled;
+        StyleClassicRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Classic;
+        StyleStudioRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Studio;
         SoundSenseCheck.IsChecked = s.SoundSenseEnabled;
         SoundSenseIntensitySlider.Value = Math.Clamp(s.SoundSenseIntensity * 100, 0, 100);
         SoundSenseIntensityText.Text = $"{(int)SoundSenseIntensitySlider.Value}%";
@@ -1489,6 +1510,17 @@ public partial class MainWindow : Window
         _settings.Settings.InterfaceTheme = theme;
         _settings.ScheduleSave();
         ThemePaletteService.SetInterfaceTheme(theme);
+        App.Primary?.ApplyInterfaceTheme();
+    }
+
+    void InterfaceStyle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        var style = StyleStudioRadio.IsChecked == true ? InterfaceStyle.Studio : InterfaceStyle.Classic;
+        if (_settings.Settings.InterfaceStyle == style) return;
+        _settings.Settings.InterfaceStyle = style;
+        _settings.ScheduleSave();
+        InterfaceStyleService.Apply(style);
         App.Primary?.ApplyInterfaceTheme();
     }
 

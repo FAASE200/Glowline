@@ -629,5 +629,9 @@
   "SceneTgtShake": "Shake",
   "SceneToggleLock": "Lock or unlock",
   "SceneToggleVisible": "Show or hide",
-  "SceneTogglePanel": "Show or hide the builder panel"
+  "SceneTogglePanel": "Show or hide the builder panel",
+  "InterfaceStyle": "Interface style",
+  "InterfaceStyleClassic": "Classic",
+  "InterfaceStyleStudio": "Studio",
+  "InterfaceStyleHint": "Studio is flat and dense, with sharp corners and filled selections. Classic is the soft glass look. Applies to the quick menu, the advanced menu and the builder."
 }
