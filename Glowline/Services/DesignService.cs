@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using Glowline.Models;
 
@@ -180,7 +182,30 @@ public sealed class DesignService
         v.CreditsColor = VisualizerMediaStore.OptionalColor(v.CreditsColor);
         v.CreditsSpeed = Clamp(v.CreditsSpeed, 0.5, 2.5, 1);
         if (!Enum.IsDefined(v.CreditsCase)) v.CreditsCase = VisualizerTextCase.Normal;
+        v.LyricsOrder = Clamp(v.LyricsOrder, -1000, 1000, 0);
+        v.CreditsOrder = Clamp(v.CreditsOrder, -1000, 1000, 1);
+        NormalizeLayers(v);
     }
+
+    /// <summary>Keeps only layers the renderer can draw, with every value in range and every picture a bare media-folder file.</summary>
+    internal static void NormalizeLayers(DesignVisualizer v)
+    {
+        var kept = new List<SceneLayer>();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var layer in (v.Layers ?? new List<SceneLayer>()).Where(l => l is not null).Take(SceneLimits.MaxLayers))
+        {
+            if (!layer.Normalize(VisualizerMediaStore.IsHexColor, IsLayerAsset, VisualizerMediaStore.SanitizeFontName)) continue;
+            if (!ids.Add(layer.Id)) layer.Id = SceneLayer.NewId();
+            kept.Add(layer);
+        }
+        v.Layers = kept;
+    }
+
+    /// <summary>A layer picture is "" or a bare image or GIF file from the media folder (never a video).</summary>
+    internal static bool IsLayerAsset(string? name) =>
+        string.IsNullOrEmpty(name) ||
+        (VisualizerMediaStore.SanitizeFileName(name) == name &&
+         VisualizerMediaStore.KindForFile(name) is VisualizerBackgroundKind.Image or VisualizerBackgroundKind.Gif);
 
     static double SanitizeArtworkSize(double value) =>
         double.IsFinite(value) ? Math.Clamp(value, 10, 60) : 26;

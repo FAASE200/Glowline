@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
@@ -295,6 +297,20 @@ public sealed class DesignVisualizer : DesignModel
     private string _creditsColor = "";
     private double _creditsSpeed = 1;
     private VisualizerTextCase _creditsCase = VisualizerTextCase.Normal;
+    private double _lyricsOrder;
+    private double _creditsOrder = 1;
+
+    /// <summary>
+    /// Everything placed on the visualizer besides the lyrics and the credits: the cover,
+    /// pictures, text, shapes and audio spectrums, each with its own reactions to the music.
+    /// </summary>
+    public List<SceneLayer> Layers { get; set; } = new();
+
+    /// <summary>Where the lyrics sit in the stacking order of the scene (higher is in front).</summary>
+    public double LyricsOrder { get => _lyricsOrder; set => Set(ref _lyricsOrder, value); }
+
+    /// <summary>Where the song credits sit in the stacking order of the scene.</summary>
+    public double CreditsOrder { get => _creditsOrder; set => Set(ref _creditsOrder, value); }
 
     /// <summary>Credits template: {title}, {artist} and {album} are replaced; "\n" starts a new line.</summary>
     public const string DefaultCreditsFormat = "{title} - {artist} - {album}";
@@ -457,5 +473,9 @@ public sealed class DesignVisualizer : DesignModel
         CreditsFormat = other.CreditsFormat;
         CreditsColor = other.CreditsColor;
         CreditsSpeed = other.CreditsSpeed;
-        CreditsCase = other.CreditsCase;    }
+        CreditsCase = other.CreditsCase;
+        LyricsOrder = other.LyricsOrder;
+        CreditsOrder = other.CreditsOrder;
+        Layers = other.Layers.Select(l => l.Clone()).ToList();
+    }
 }

@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Linq;
@@ -120,7 +121,11 @@ public static class GlowPackageService
         }
         var fontEntry = fontPath is null ? null : FontPrefix + Path.GetExtension(fontPath).ToLowerInvariant();
 
-        var json = BuildManifestJson(profile, backgroundEntry, fontEntry);
+        var layerAssets = profile.Visualizer is null
+            ? new Dictionary<string, (string Entry, byte[] Bytes)>()
+            : PrepareLayerAssets(profile.Visualizer);
+        var layerEntries = layerAssets.ToDictionary(a => a.Key, a => a.Value.Entry, StringComparer.Ordinal);
+        var json = BuildManifestJson(profile, backgroundEntry, fontEntry, layerEntries);
         ParseManifest(json);
         var tempPath = Path.Combine(dir, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
 
@@ -146,6 +151,12 @@ public static class GlowPackageService
                             FileShare.Read, 0x10000, useAsync: true);
                         await source.CopyToAsync(target, ct).ConfigureAwait(false);
                     }
+                }
+                foreach (var (_, asset) in layerAssets)
+                {
+                    var assetEntry = zip.CreateEntry(asset.Entry, CompressionLevel.NoCompression);
+                    using var assetTarget = assetEntry.Open();
+                    await assetTarget.WriteAsync(asset.Bytes, ct).ConfigureAwait(false);
                 }
                 if (fontPath is not null && fontEntry is not null)
                     await WriteEntryAsync(zip, fontEntry, await File.ReadAllBytesAsync(fontPath, ct).ConfigureAwait(false), ct)
@@ -285,6 +296,8 @@ public static class GlowPackageService
             v.LyricsFontFile = "";
             v.LyricsFont = "";
         }
+        foreach (var layer in v.Layers)
+            if (layer.Asset.Length > 0 && !peek.EntryNames.Contains(layer.Asset)) layer.Asset = "";
         var preview = peek.Preview is null ? null : MediaSanitizer.CleanPng(peek.Preview);
         return new GlowPackage { Profile = profile, PreviewPng = preview };
     }
@@ -320,6 +333,27 @@ public static class GlowPackageService
                 visualizer.BackgroundFile = await VisualizerMediaStore.StoreAsync(source, extension,
                     VisualizerMediaStore.MaxBytesFor(kind), ct).ConfigureAwait(false);
             visualizer.BackgroundKind = kind;
+        }
+
+        var stored = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var layer in visualizer.Layers)
+        {
+            if (layer.Asset.Length == 0) continue;
+            if (!stored.TryGetValue(layer.Asset, out var storedName))
+            {
+                var entry = extraction.Media.FirstOrDefault(m => m.Name == layer.Asset && m.Role == GlowEntryRole.Image);
+                if (entry is null) { layer.Asset = ""; continue; }
+                var cleaned = await Task.Run(() => MediaSanitizer.Clean(entry.Path, entry.Kind), ct).ConfigureAwait(false);
+                var extension = cleaned?.Extension ?? Path.GetExtension(entry.Name);
+                Stream source = cleaned is { } c
+                    ? new MemoryStream(c.Bytes)
+                    : new FileStream(entry.Path, FileMode.Open, FileAccess.Read, FileShare.Read, 0x10000, useAsync: true);
+                await using (source.ConfigureAwait(false))
+                    storedName = await VisualizerMediaStore.StoreAsync(source, extension,
+                        VisualizerMediaStore.MaxImageBytes, ct).ConfigureAwait(false);
+                stored[layer.Asset] = storedName;
+            }
+            layer.Asset = storedName;
         }
 
         var font = visualizer.LyricsFontFile.Length > 0
@@ -362,7 +396,8 @@ public static class GlowPackageService
         await stream.FlushAsync(ct).ConfigureAwait(false);
     }
 
-    static string BuildManifestJson(DesignProfile p, string? backgroundEntry, string? fontEntry = null)
+    static string BuildManifestJson(DesignProfile p, string? backgroundEntry, string? fontEntry = null,
+        IReadOnlyDictionary<string, string>? layerEntries = null)
     {
         var sb = new StringBuilder(2048);
         sb.Append('{');
@@ -370,12 +405,13 @@ public static class GlowPackageService
         sb.Append("\"schemaVersion\":").Append(SchemaVersion).Append(',');
         sb.Append("\"exportedAt\":\"").Append(DateTimeOffset.UtcNow.ToString("O")).Append("\",");
         sb.Append("\"profile\":");
-        AppendProfile(sb, p, backgroundEntry, fontEntry);
+        AppendProfile(sb, p, backgroundEntry, fontEntry, layerEntries);
         sb.Append('}');
         return sb.ToString();
     }
 
-    static void AppendProfile(StringBuilder sb, DesignProfile p, string? backgroundEntry, string? fontEntry)
+    static void AppendProfile(StringBuilder sb, DesignProfile p, string? backgroundEntry, string? fontEntry,
+        IReadOnlyDictionary<string, string>? layerEntries)
     {
         sb.Append('{');
         Num(sb, "schemaVersion", p.SchemaVersion); sb.Append(',');
@@ -492,7 +528,10 @@ public static class GlowPackageService
         Str(sb, "creditsFormat", v.CreditsFormat); sb.Append(',');
         Str(sb, "creditsColor", v.CreditsColor); sb.Append(',');
         Num(sb, "creditsSpeed", v.CreditsSpeed); sb.Append(',');
-        Str(sb, "creditsCase", v.CreditsCase.ToString());
+        Str(sb, "creditsCase", v.CreditsCase.ToString()); sb.Append(',');
+        Num(sb, "lyricsOrder", v.LyricsOrder); sb.Append(',');
+        Num(sb, "creditsOrder", v.CreditsOrder);
+        AppendLayers(sb, v, layerEntries);
         sb.Append("},");
         Bool(sb, "reduceMotion", p.ReduceMotion);
         sb.Append('}');
@@ -719,10 +758,211 @@ public static class GlowPackageService
                 v.CreditsColor = GetOptionalColor(vis, "creditsColor", v.CreditsColor);
                 v.CreditsSpeed = GetDouble(vis, "creditsSpeed", 0.5, 2.5, v.CreditsSpeed);
                 v.CreditsCase = GetEnum<VisualizerTextCase>(vis, "creditsCase", v.CreditsCase);
+                v.LyricsOrder = GetDouble(vis, "lyricsOrder", -1000, 1000, v.LyricsOrder);
+                v.CreditsOrder = GetDouble(vis, "creditsOrder", -1000, 1000, v.CreditsOrder);
+                ParseLayers(vis, v);
             }
 
             return profile;
         }
+    }
+
+
+    // ------------------------------------------------------------------ scene layers
+
+    static readonly Regex LayerEntryName = new(@"^img-\d{1,3}\.(png|jpg|jpeg|gif|webp)$",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromMilliseconds(100));
+
+    static void AppendLayers(StringBuilder sb, DesignVisualizer v, IReadOnlyDictionary<string, string>? entries)
+    {
+        sb.Append(",\"layers\":[");
+        var first = true;
+        foreach (var l in v.Layers.Take(SceneLimits.MaxLayers))
+        {
+            if (!first) sb.Append(',');
+            first = false;
+            sb.Append('{');
+            Str(sb, "id", l.Id); sb.Append(',');
+            Str(sb, "name", l.Name); sb.Append(',');
+            Str(sb, "kind", l.Kind.ToString()); sb.Append(',');
+            Bool(sb, "visible", l.Visible); sb.Append(',');
+            Bool(sb, "locked", l.Locked); sb.Append(',');
+            Num(sb, "order", l.Order); sb.Append(',');
+            Num(sb, "x", l.X); sb.Append(',');
+            Num(sb, "y", l.Y); sb.Append(',');
+            Num(sb, "width", l.Width); sb.Append(',');
+            Num(sb, "height", l.Height); sb.Append(',');
+            Num(sb, "rotation", l.Rotation); sb.Append(',');
+            Num(sb, "opacity", l.Opacity); sb.Append(',');
+            Num(sb, "cornerRadius", l.CornerRadius); sb.Append(',');
+            Num(sb, "blur", l.Blur); sb.Append(',');
+            Num(sb, "shadowOpacity", l.ShadowOpacity); sb.Append(',');
+            Num(sb, "shadowBlur", l.ShadowBlur); sb.Append(',');
+            Str(sb, "shadowColor", l.ShadowColor); sb.Append(',');
+            Num(sb, "borderThickness", l.BorderThickness); sb.Append(',');
+            Str(sb, "borderColor", l.BorderColor); sb.Append(',');
+            Str(sb, "asset", entries is not null && entries.TryGetValue(l.Asset, out var entry) ? entry : ""); sb.Append(',');
+            Str(sb, "fit", l.Fit.ToString()); sb.Append(',');
+            Str(sb, "text", l.Text); sb.Append(',');
+            Str(sb, "font", l.Font); sb.Append(',');
+            Str(sb, "weight", l.Weight); sb.Append(',');
+            Num(sb, "fontSize", l.FontSize); sb.Append(',');
+            Str(sb, "color", l.Color); sb.Append(',');
+            Str(sb, "align", l.Align.ToString()); sb.Append(',');
+            Str(sb, "case", l.Case.ToString()); sb.Append(',');
+            Bool(sb, "italic", l.Italic); sb.Append(',');
+            Str(sb, "shape", l.Shape.ToString()); sb.Append(',');
+            Str(sb, "fill", l.Fill); sb.Append(',');
+            Str(sb, "fill2", l.Fill2); sb.Append(',');
+            Num(sb, "gradientAngle", l.GradientAngle); sb.Append(',');
+            Str(sb, "spectrum", l.Spectrum.ToString()); sb.Append(',');
+            Num(sb, "bands", l.Bands); sb.Append(',');
+            Num(sb, "barRatio", l.BarRatio); sb.Append(',');
+            Num(sb, "roundness", l.Roundness); sb.Append(',');
+            Num(sb, "sensitivity", l.Sensitivity); sb.Append(',');
+            Num(sb, "smoothing", l.Smoothing); sb.Append(',');
+            sb.Append("\"reactions\":[");
+            var firstReaction = true;
+            foreach (var r in l.Reactions.Take(SceneLimits.MaxReactionsPerLayer))
+            {
+                if (!firstReaction) sb.Append(',');
+                firstReaction = false;
+                sb.Append('{');
+                Str(sb, "source", r.Source.ToString()); sb.Append(',');
+                Str(sb, "target", r.Target.ToString()); sb.Append(',');
+                Num(sb, "amount", r.Amount); sb.Append(',');
+                Num(sb, "smooth", r.Smooth); sb.Append(',');
+                Num(sb, "threshold", r.Threshold); sb.Append(',');
+                Bool(sb, "invert", r.Invert);
+                sb.Append('}');
+            }
+            sb.Append("]}");
+        }
+        sb.Append(']');
+    }
+
+    static void ParseLayers(JsonElement vis, DesignVisualizer v)
+    {
+        v.Layers = new List<SceneLayer>();
+        if (!vis.TryGetProperty("layers", out var array) || array.ValueKind == JsonValueKind.Null) return;
+        if (array.ValueKind != JsonValueKind.Array) throw new InvalidDataException("'layers' must be an array.");
+        if (array.GetArrayLength() > SceneLimits.MaxLayers)
+            throw new InvalidDataException($"A design may have at most {SceneLimits.MaxLayers} layers.");
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var el in array.EnumerateArray())
+        {
+            RequireObject(el, "layer");
+            var l = new SceneLayer();
+            var id = GetString(el, "id", "");
+            l.Id = id.Length is > 0 and <= 24 && id.All(char.IsAsciiLetterOrDigit) && ids.Add(id) ? id : SceneLayer.NewId();
+            ids.Add(l.Id);
+            l.Name = ClampLength(GetString(el, "name", ""), SceneLimits.MaxNameLength);
+            l.Kind = GetEnum(el, "kind", SceneLayerKind.Image);
+            l.Visible = GetBool(el, "visible", true);
+            l.Locked = GetBool(el, "locked", false);
+            l.Order = GetDouble(el, "order", -1000, 1000, 0);
+            l.X = GetDouble(el, "x", -0.5, 1.5, 0.5);
+            l.Y = GetDouble(el, "y", -0.5, 1.5, 0.5);
+            l.Width = GetDouble(el, "width", 0.005, 2, 0.2);
+            l.Height = GetDouble(el, "height", 0.005, 2, 0.2);
+            l.Rotation = GetDouble(el, "rotation", -360, 360, 0);
+            l.Opacity = GetDouble(el, "opacity", 0, 1, 1);
+            l.CornerRadius = GetDouble(el, "cornerRadius", 0, 0.5, 0);
+            l.Blur = GetDouble(el, "blur", 0, SceneLimits.MaxBlur, 0);
+            l.ShadowOpacity = GetDouble(el, "shadowOpacity", 0, 1, 0);
+            l.ShadowBlur = GetDouble(el, "shadowBlur", 0, 80, 24);
+            l.ShadowColor = GetColor(el, "shadowColor", l.ShadowColor);
+            l.BorderThickness = GetDouble(el, "borderThickness", 0, 24, 0);
+            l.BorderColor = GetColor(el, "borderColor", l.BorderColor);
+            var asset = GetString(el, "asset", "");
+            if (asset.Length > 0 && !LayerEntryName.IsMatch(asset))
+                throw new InvalidDataException($"The layer picture '{ClampLength(asset, 40)}' is not a valid package entry.");
+            l.Asset = asset;
+            l.Fit = GetEnum(el, "fit", SceneFit.Cover);
+            var text = GetString(el, "text", "");
+            if (text.Length > SceneLimits.MaxTextLength) throw new InvalidDataException("A layer's text is too long.");
+            l.Text = text;
+            l.Font = VisualizerMediaStore.SanitizeFontName(GetString(el, "font", ""));
+            var weight = GetString(el, "weight", l.Weight);
+            if (!ValidFontWeights.Contains(weight)) throw new InvalidDataException($"Unknown font weight: '{ClampLength(weight, 20)}'.");
+            l.Weight = weight;
+            l.FontSize = GetDouble(el, "fontSize", SceneLimits.MinFontSize, SceneLimits.MaxFontSize, 48);
+            l.Color = GetColor(el, "color", l.Color);
+            l.Align = GetEnum(el, "align", VisualizerTextAlign.Center);
+            l.Case = GetEnum(el, "case", VisualizerTextCase.Normal);
+            l.Italic = GetBool(el, "italic", false);
+            l.Shape = GetEnum(el, "shape", SceneShape.Rectangle);
+            l.Fill = GetColor(el, "fill", l.Fill);
+            l.Fill2 = GetOptionalColor(el, "fill2", "");
+            l.GradientAngle = GetDouble(el, "gradientAngle", 0, 360, 90);
+            l.Spectrum = GetEnum(el, "spectrum", SpectrumStyle.Bars);
+            l.Bands = (int)GetIntInRange(el, "bands", SceneLimits.MinBands, SceneLimits.MaxBands, 48);
+            l.BarRatio = GetDouble(el, "barRatio", 0.1, 1, 0.7);
+            l.Roundness = GetDouble(el, "roundness", 0, 1, 0.5);
+            l.Sensitivity = GetDouble(el, "sensitivity", 0.2, 4, 1);
+            l.Smoothing = GetDouble(el, "smoothing", 0, 0.95, 0.5);
+
+            if (el.TryGetProperty("reactions", out var reactions) && reactions.ValueKind != JsonValueKind.Null)
+            {
+                if (reactions.ValueKind != JsonValueKind.Array) throw new InvalidDataException("'reactions' must be an array.");
+                if (reactions.GetArrayLength() > SceneLimits.MaxReactionsPerLayer)
+                    throw new InvalidDataException($"A layer may have at most {SceneLimits.MaxReactionsPerLayer} reactions.");
+                foreach (var rel in reactions.EnumerateArray())
+                {
+                    RequireObject(rel, "reaction");
+                    l.Reactions.Add(new SceneReaction
+                    {
+                        Source = GetEnum(rel, "source", ReactionSource.Bass),
+                        Target = GetEnum(rel, "target", ReactionTarget.Scale),
+                        Amount = GetDouble(rel, "amount", -3, 3, 0.25),
+                        Smooth = GetDouble(rel, "smooth", 0, 1, 0.4),
+                        Threshold = GetDouble(rel, "threshold", 0, 0.9, 0),
+                        Invert = GetBool(rel, "invert", false),
+                    });
+                }
+            }
+            v.Layers.Add(l);
+        }
+    }
+
+    /// <summary>The package entries (img-N.ext) a design's layer pictures will travel as, keyed by their media-folder name.</summary>
+    static Dictionary<string, (string Entry, byte[] Bytes)> PrepareLayerAssets(DesignVisualizer v)
+    {
+        var result = new Dictionary<string, (string, byte[])>(StringComparer.Ordinal);
+        var n = 0;
+        foreach (var layer in v.Layers.Take(SceneLimits.MaxLayers))
+        {
+            if (layer.Asset.Length == 0 || result.ContainsKey(layer.Asset)) continue;
+            var path = VisualizerMediaStore.Resolve(layer.Asset);
+            if (path is null || n >= GlowLimits.MaxImages) continue;
+            var extension = Path.GetExtension(path).ToLowerInvariant();
+            try
+            {
+                byte[] bytes;
+                string entryExtension;
+                if (extension == ".bmp") { bytes = MediaSanitizer.ToPng(path); entryExtension = ".png"; }
+                else
+                {
+                    var kind = MediaValidator.KindForExtension(extension);
+                    if (kind is not (GlowMediaKind.Png or GlowMediaKind.Jpeg or GlowMediaKind.Gif or GlowMediaKind.WebP)) continue;
+                    var cleaned = MediaSanitizer.Clean(path, kind.Value);
+                    if (cleaned is { } c) { bytes = c.Bytes; entryExtension = c.Extension; }
+                    else
+                    {
+                        bytes = File.ReadAllBytes(path);
+                        MediaValidator.Validate(kind.Value, new MemoryStream(bytes));
+                        entryExtension = extension;
+                    }
+                }
+                n++;
+                result[layer.Asset] = ($"img-{n}{entryExtension}", bytes);
+            }
+            catch (GlowSecurityException ex)
+            {
+                Log.Write($"[glow] layer picture not exported ({ex.Message})");
+            }
+        }
+        return result;
     }
 
     static JsonElement RequireObject(JsonElement el, string name)

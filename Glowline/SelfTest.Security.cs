@@ -41,6 +41,32 @@ internal static partial class SelfTest
             check(GlowPackageService.ImportAsync(good).GetAwaiter().GetResult().Profile.Name == "Safe",
                 "an ordinary package still imports");
 
+            // A scene with a picture layer and reactions travels in a package and comes back intact.
+            var pngBytes = Png();
+            string stored;
+            using (var ms = new MemoryStream(pngBytes))
+                stored = VisualizerMediaStore.StoreAsync(ms, ".png", VisualizerMediaStore.MaxImageBytes).GetAwaiter().GetResult();
+            var scene = new DesignProfile { Name = "Scene" };
+            scene.Visualizer.Enabled = true;
+            var pictureLayer = new SceneLayer { Name = "Logo", Kind = SceneLayerKind.Image, Asset = stored, X = 0.25, Y = 0.75, Width = 0.3, Height = 0.4, Rotation = 12, Order = 3 };
+            pictureLayer.Reactions.Add(new SceneReaction { Source = ReactionSource.Bass, Target = ReactionTarget.Scale, Amount = 0.6, Smooth = 0.2, Threshold = 0.1, Invert = true });
+            var textLayer = new SceneLayer { Name = "Title", Kind = SceneLayerKind.Text, Text = "{title} ♪ {artist}", FontSize = 64, Color = "#FFD54F", Order = 4 };
+            var spectrumLayer = new SceneLayer { Name = "Bars", Kind = SceneLayerKind.Spectrum, Spectrum = SpectrumStyle.Circle, Bands = 64, Fill2 = "#FF7AB6", Order = 5 };
+            scene.Visualizer.Layers.AddRange(new[] { pictureLayer, textLayer, spectrumLayer });
+            scene.Visualizer.LyricsOrder = 10;
+            var scenePath = Path.Combine(root, "scene.glow");
+            GlowPackageService.ExportAsync(scene, null, scenePath).GetAwaiter().GetResult();
+            VisualizerMediaStore.Directory = Path.Combine(root, "media-elsewhere");
+            var sceneBack = GlowPackageService.ImportAsync(scenePath).GetAwaiter().GetResult().Profile.Visualizer;
+            check(sceneBack.Layers.Count == 3 && sceneBack.Layers[0].Name == "Logo" && sceneBack.Layers[1].Text == "{title} ♪ {artist}" &&
+                  sceneBack.Layers[2].Spectrum == SpectrumStyle.Circle && sceneBack.Layers[2].Fill2 == "#FF7AB6" && sceneBack.LyricsOrder == 10,
+                "a scene with layers round-trips through a package");
+            var back0 = sceneBack.Layers[0];
+            check(back0.Reactions.Count == 1 && back0.Reactions[0].Invert && Math.Abs(back0.Reactions[0].Amount - 0.6) < 1e-9 &&
+                  Math.Abs(back0.Rotation - 12) < 1e-9 && VisualizerMediaStore.Resolve(back0.Asset) is not null,
+                "layer reactions and pictures round-trip through a package");
+            VisualizerMediaStore.Directory = Path.Combine(root, "media");
+
             bool Refused(string label, Action<ZipArchive> tamper)
             {
                 var path = Path.Combine(root, Guid.NewGuid().ToString("N")[..6] + ".glow");
