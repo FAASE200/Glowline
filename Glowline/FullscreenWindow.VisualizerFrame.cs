@@ -122,6 +122,13 @@ public partial class FullscreenWindow
         element.Height = rect.Height;
         Canvas.SetLeft(element, rect.X);
         Canvas.SetTop(element, rect.Y);
+        if (video && _videoB is not null)
+        {
+            _videoB.Width = rect.Width;
+            _videoB.Height = rect.Height;
+            Canvas.SetLeft(_videoB, rect.X);
+            Canvas.SetTop(_videoB, rect.Y);
+        }
 
         // Empty sides of a fitted picture get its own blurred copy (still pictures only:
         // a blurred copy of a playing video would cost a second video render).

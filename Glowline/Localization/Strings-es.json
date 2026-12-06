@@ -77,6 +77,8 @@
   "Bounce": "Rebote",
   "Speed": "Velocidad",
   "IntroDots": "Puntos de espera en la intro",
+  "ContinuousScroll": "Desplazamiento continuo",
+  "ContinuousScrollHint": "La letra baja de forma constante con la canción, en vez de saltar a cada verso nuevo.",
   "InterludeSeparation": "Separar versos en los interludios",
   "AnimationDescription": "Desvanecer, deslizar, zoom y rebote se aplican palabra a palabra. La velocidad también ajusta el desplazamiento de líneas y los fundidos.",
   "SearchLyricsTitle": "Buscar letra manualmente",

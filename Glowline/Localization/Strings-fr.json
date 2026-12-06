@@ -77,6 +77,8 @@
   "Bounce": "Rebond",
   "Speed": "Vitesse",
   "IntroDots": "Points d'attente en intro",
+  "ContinuousScroll": "Défilement continu",
+  "ContinuousScrollHint": "Les paroles défilent en continu avec la chanson, au lieu de sauter à chaque nouvelle ligne.",
   "InterludeSeparation": "Séparer les vers pendant les interludes",
   "AnimationDescription": "Fondu, glissement, zoom et rebond s'appliquent mot par mot. La vitesse ajuste aussi le défilement des lignes et les fondus.",
   "SearchLyricsTitle": "Rechercher des paroles manuellement",

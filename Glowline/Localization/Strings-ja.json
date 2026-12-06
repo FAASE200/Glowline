@@ -77,6 +77,8 @@
   "Bounce": "バウンス",
   "Speed": "速度",
   "IntroDots": "イントロの待機ドット",
+  "ContinuousScroll": "連続スクロール",
+  "ContinuousScrollHint": "歌詞は行ごとに切り替わらず、曲に合わせて一定の速さで流れます。",
   "InterludeSeparation": "間奏中に行を分ける",
   "AnimationDescription": "フェード、スライド、ズーム、バウンスは単語ごとに適用されます。速度は行のスクロールとフェードも調整します。",
   "SearchLyricsTitle": "歌詞を手動で検索",

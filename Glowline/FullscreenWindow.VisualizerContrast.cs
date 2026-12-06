@@ -129,20 +129,6 @@ public partial class FullscreenWindow
         UpdateVisualizerVeil(animate: false);
     }
 
-    /// <summary>Drops and re-creates the effects over the lyrics and the credits, so their offscreen surfaces are drawn afresh.</summary>
-    void RefreshVisualizerTextEffects()
-    {
-        if (!_visualizerActive) return;
-        var slotEffect = VisualizerLyricsSlot.Effect;
-        VisualizerLyricsSlot.Effect = null;
-        VisualizerLyricsSlot.Effect = slotEffect;
-        var creditsEffect = VisualizerCredits.Effect;
-        VisualizerCredits.Effect = null;
-        VisualizerCredits.Effect = creditsEffect;
-        VisualizerLyricsSlot.InvalidateVisual();
-        VisualizerCredits.InvalidateVisual();
-    }
-
     // ------------------------------------------------------------------
     // Measuring the background
 
@@ -247,7 +233,7 @@ public partial class FullscreenWindow
     /// <summary>Renders the background (image, GIF frame or video frame) at 64x36; null when there is nothing to read.</summary>
     byte[]? SampleVisualizerBackground(double w, double h)
     {
-        FrameworkElement source = Visualizer.BackgroundKind == VisualizerBackgroundKind.Video ? VisualizerVideo : VisualizerImage;
+        FrameworkElement source = Visualizer.BackgroundKind == VisualizerBackgroundKind.Video ? ActiveVideo : VisualizerImage;
         if (!source.IsVisible || source.ActualWidth < 1) return null;
         try
         {

@@ -436,10 +436,7 @@ public partial class FullscreenWindow
                 Log.Write("visualizer: loading video " + Path.GetFileName(path));
                 _visualizerVideoReady = false;
                 VisualizerVideo.Opacity = 0;
-                VisualizerVideo.Source = new Uri(path);
-                // Play() opens the media; MediaOpened pauses it again if the window is minimized.
-                VisualizerVideo.Play();
-                _visualizerVideoPlaying = true;
+                StartVisualizerVideo(path);
                 break;
         }
     }
@@ -466,9 +463,7 @@ public partial class FullscreenWindow
         try
         {
             VisualizerVideo.BeginAnimation(OpacityProperty, null);
-            VisualizerVideo.Opacity = 0;
-            VisualizerVideo.Stop();
-            VisualizerVideo.Source = null;
+            StopVisualizerVideo();
         }
         catch
         {
@@ -710,9 +705,10 @@ public partial class FullscreenWindow
     {
         if (!_visualizerActive)
         {
-            VisualizerVideo.Pause();
+            VideoPauseAll();
             return;
         }
+        VideoOpenedFirst();
         Log.Write($"visualizer: video opened {VisualizerVideo.NaturalVideoWidth}x{VisualizerVideo.NaturalVideoHeight}");
         _visualizerVideoReady = true;
         ApplyVisualizerSpeed();
@@ -727,23 +723,6 @@ public partial class FullscreenWindow
     }
 
     bool _keepingMenuClear;
-
-    void VisualizerVideo_MediaEnded(object sender, RoutedEventArgs e)
-    {
-        // Looped: back to the start without reloading the file.
-        VisualizerVideo.Position = TimeSpan.Zero;
-        if (ShouldRunVisualizer())
-        {
-            VisualizerVideo.Play();
-            _visualizerVideoPlaying = true;
-            Log.Write("visualizer video: playing");
-        }
-        // The restart is a moment of its own: no frame is read from the video while it settles,
-        // and the effects over the lyrics are rebuilt so no stale block is left on the letters.
-        InvalidateVisualizerContrast();
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(RefreshVisualizerTextEffects));
-    }
-
     void VisualizerVideo_MediaFailed(object sender, ExceptionRoutedEventArgs e)
     {
         Log.Write("visualizer video: " + e.ErrorException.Message);
@@ -767,16 +746,16 @@ public partial class FullscreenWindow
             else if (!animated && _gifTimer.IsEnabled) _gifTimer.Stop();
         }
 
-        if (VisualizerVideo.Source is null) return;
+        if (!VideoLoaded) return;
         if (run && !_visualizerVideoPlaying)
         {
-            VisualizerVideo.Play();
+            VideoResumeAll();
             _visualizerVideoPlaying = true;
             Log.Write("visualizer video: playing");
         }
         else if (!run && _visualizerVideoPlaying)
         {
-            VisualizerVideo.Pause();
+            VideoPauseAll();
             _visualizerVideoPlaying = false;
             Log.Write("visualizer video: paused");
         }

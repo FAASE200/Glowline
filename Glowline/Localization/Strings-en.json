@@ -77,6 +77,8 @@
   "Bounce": "Bounce",
   "Speed": "Speed",
   "IntroDots": "Intro waiting dots",
+  "ContinuousScroll": "Continuous scroll",
+  "ContinuousScrollHint": "The lyrics drift steadily with the song instead of jumping to each new line.",
   "InterludeSeparation": "Separate lines during instrumental gaps",
   "AnimationDescription": "Fade, slide, zoom and bounce apply word by word. Speed also adjusts line scrolling and fades.",
   "SearchLyricsTitle": "Search lyrics manually",

@@ -961,7 +961,7 @@ public partial class FullscreenWindow : Window
 
             if (hostHeight > 1)
             {
-                var target = CenterTarget();
+                var target = ScrollTarget(pos, intro, interlude);
                 if (!_scrollInit)
                 {
                     _scrollOffset = target;

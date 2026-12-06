@@ -77,6 +77,8 @@
   "Bounce": "Rimbalzo",
   "Speed": "Velocità",
   "IntroDots": "Punti di attesa nell'intro",
+  "ContinuousScroll": "Scorrimento continuo",
+  "ContinuousScrollHint": "Il testo scorre in modo costante con il brano, invece di saltare a ogni nuovo verso.",
   "InterludeSeparation": "Separa i versi negli intervalli",
   "AnimationDescription": "Dissolvenza, scorrimento, zoom e rimbalzo si applicano parola per parola. La velocità regola anche lo scorrimento delle righe e le dissolvenze.",
   "SearchLyricsTitle": "Cerca il testo manualmente",

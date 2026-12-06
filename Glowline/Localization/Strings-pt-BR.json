@@ -77,6 +77,8 @@
   "Bounce": "Quicar",
   "Speed": "Velocidade",
   "IntroDots": "Pontos de espera na introdução",
+  "ContinuousScroll": "Rolagem contínua",
+  "ContinuousScrollHint": "A letra desce de forma constante com a música, em vez de pular a cada verso novo.",
   "InterludeSeparation": "Separar versos nos intervalos",
   "AnimationDescription": "Fade, deslizar, zoom e quicar são aplicados palavra por palavra. A velocidade também ajusta a rolagem das linhas e os fades.",
   "SearchLyricsTitle": "Buscar letra manualmente",

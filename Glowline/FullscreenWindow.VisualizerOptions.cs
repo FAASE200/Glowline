@@ -618,7 +618,7 @@ public partial class FullscreenWindow
         var speed = Math.Clamp(Visualizer.BackgroundSpeed, 0.25, 2);
         try
         {
-            if (VisualizerVideo.Source is not null) VisualizerVideo.SpeedRatio = speed;
+            VideoSetSpeed(speed);
         }
         catch (Exception ex)
         {

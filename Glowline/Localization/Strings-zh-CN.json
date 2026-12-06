@@ -77,6 +77,8 @@
   "Bounce": "弹跳",
   "Speed": "速度",
   "IntroDots": "前奏等待圆点",
+  "ContinuousScroll": "连续滚动",
+  "ContinuousScrollHint": "歌词随歌曲匀速滚动，而不是在每一句换行时跳动。",
   "InterludeSeparation": "间奏时分行显示",
   "AnimationDescription": "淡入淡出、滑动、缩放和弹跳按单词应用。速度也会调整歌词滚动和淡入淡出。",
   "SearchLyricsTitle": "手动搜索歌词",

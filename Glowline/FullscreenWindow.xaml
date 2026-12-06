@@ -616,7 +616,7 @@
                 <Image x:Name="VisualizerImage" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"/>
                 <MediaElement x:Name="VisualizerVideo" Stretch="Fill" Opacity="0"
                               LoadedBehavior="Manual" UnloadedBehavior="Manual" IsMuted="True" Volume="0"
-                              ScrubbingEnabled="False"
+                              ScrubbingEnabled="True"
                               MediaOpened="VisualizerVideo_MediaOpened"
                               MediaEnded="VisualizerVideo_MediaEnded"
                               MediaFailed="VisualizerVideo_MediaFailed"/>

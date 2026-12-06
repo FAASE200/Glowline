@@ -639,6 +639,7 @@ public partial class MainWindow : Window
         WordMotionText.Text = $"{(int)WordMotionSlider.Value}%";
         IntroDotsCheck.IsChecked = s.IntroDotsEnabled;
         InterludeAnimCheck.IsChecked = s.InterludeAnimationEnabled;
+        ContinuousScrollCheck.IsChecked = s.ContinuousLyricScroll;
 
         StartWithWindowsCheck.IsChecked = Autostart.IsEnabled();
         SoftwareRenderCheck.IsChecked = s.SoftwareRendering;
@@ -1405,6 +1406,13 @@ public partial class MainWindow : Window
     {
         if (_loading) return;
         _settings.Settings.InterludeAnimationEnabled = InterludeAnimCheck.IsChecked == true;
+        _settings.ScheduleSave();
+    }
+
+    void ContinuousScroll_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _settings.Settings.ContinuousLyricScroll = ContinuousScrollCheck.IsChecked == true;
         _settings.ScheduleSave();
     }
 

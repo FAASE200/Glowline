@@ -407,13 +407,35 @@ public partial class FullscreenWindow
         return position >= start && position < end;
     }
 
-    double CenterTarget()
+    double CenterTarget() => CenterTargetFor(_currentLine);
+
+    double CenterTargetFor(int index)
     {
-        var index = _currentLine;
         if (index < 0 && _lines.Count > 0) index = 0;
         if (index < 0 || index >= _tops.Count) return 0;
         return LyricsCanvas.ActualHeight / 2 - (_tops[index] + _heights[index] / 2) +
                App.Designs.Active.Lyrics.VerticalOffset;
+    }
+
+    /// <summary>Longest stretch over which the list drifts to the next line; a long instrumental gap does not crawl.</summary>
+    const double ContinuousScrollSpan = 4.0;
+
+    /// <summary>
+    /// Where the list should be at this moment: the current line is centered when it starts and the list
+    /// then drifts steadily until the next line is centered, so the lyrics keep moving with the song.
+    /// </summary>
+    double ScrollTarget(double position, bool intro, bool interlude)
+    {
+        var target = CenterTarget();
+        if (!_settings.Settings.ContinuousLyricScroll || intro || interlude || App.Designs.Active.ReduceMotion) return target;
+        var index = _currentLine;
+        if (index < 0 || index + 1 >= _lines.Count || index + 1 >= _tops.Count) return target;
+        var start = _lines[index].Time;
+        var gap = _lines[index + 1].Time - start;
+        if (gap <= 0.05) return target;
+        var span = Math.Min(gap, ContinuousScrollSpan);
+        var progress = Math.Clamp((position - start) / span, 0, 1);
+        return target + (CenterTargetFor(index + 1) - target) * progress;
     }
 
     void OnHostResized()
