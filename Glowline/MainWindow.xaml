@@ -1101,9 +1101,9 @@
                                       Checked="IntroDots_Changed" Unchecked="IntroDots_Changed"/>
                             <CheckBox x:Name="InterludeAnimCheck" Content="{loc:T InterludeSeparation}" Margin="26,10,0,0"
                                       Checked="InterludeAnim_Changed" Unchecked="InterludeAnim_Changed"/>
-                            <CheckBox x:Name="ContinuousScrollCheck" Content="{loc:T ContinuousScroll}" Margin="26,10,0,0"
-                                      Checked="ContinuousScroll_Changed" Unchecked="ContinuousScroll_Changed"/>
-                            <TextBlock Text="{loc:T ContinuousScrollHint}" Foreground="{DynamicResource Faint}"
+                            <CheckBox x:Name="TimedScrollCheck" Content="{loc:T TimedScroll}" Margin="26,10,0,0"
+                                      Checked="TimedScroll_Changed" Unchecked="TimedScroll_Changed"/>
+                            <TextBlock Text="{loc:T TimedScrollHint}" Foreground="{DynamicResource Faint}"
                                        FontSize="11" Margin="26,4,0,0" TextWrapping="Wrap"/>
                             <TextBlock Text="{loc:T AnimationDescription}" Foreground="{DynamicResource Faint}"
                                        FontSize="11" Margin="26,10,0,0" TextWrapping="Wrap"/>

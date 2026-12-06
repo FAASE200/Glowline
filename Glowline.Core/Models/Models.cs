@@ -146,8 +146,8 @@ public sealed class AppSettings
     public bool IntroDotsEnabled { get; set; } = true;
     public bool InterludeAnimationEnabled { get; set; } = true;
 
-    /// <summary>The lyrics drift steadily with the song instead of jumping to each new line.</summary>
-    public bool ContinuousLyricScroll { get; set; } = true;
+    /// <summary>The lyrics hold still and glide down when the first word of the next verse appears, easing in and out equally.</summary>
+    public bool TimedLyricScroll { get; set; } = true;
     public bool AnimatedCoversEnabled { get; set; }
     public bool AutoUpdateEnabled { get; set; } = true;
     public int SchemaVersion { get; set; }

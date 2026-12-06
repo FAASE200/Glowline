@@ -171,6 +171,8 @@ public partial class FullscreenWindow
             return;
         }
         if (design.ReduceMotion || design.Animations.VerseTransition == VerseTransition.None) return;
+        // The list already travels to the next verse; a lift on top of that would move it twice.
+        if (TimedScrollOn && design.Animations.VerseTransition is VerseTransition.Slide or VerseTransition.Roll) return;
 
         var duration = TimeSpan.FromMilliseconds(Math.Clamp(design.Animations.TransitionDurationMs, 80, 1200));
         var ease = CreateDesignEasing(design.Animations.Easing);
@@ -204,6 +206,8 @@ public partial class FullscreenWindow
     {
         var kind = Visualizer.VerseTransition;
         if (design.ReduceMotion || kind == VisualizerVerseTransition.None) return;
+        // The list already travels to the next verse; the lift from below would move it twice.
+        if (TimedScrollOn && kind is VisualizerVerseTransition.Slide or VisualizerVerseTransition.Rise) return;
         var duration = TimeSpan.FromMilliseconds(Math.Clamp(design.Animations.TransitionDurationMs, 200, 900));
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         switch (kind)
@@ -417,25 +421,42 @@ public partial class FullscreenWindow
                App.Designs.Active.Lyrics.VerticalOffset;
     }
 
-    /// <summary>Longest stretch over which the list drifts to the next line; a long instrumental gap does not crawl.</summary>
-    const double ContinuousScrollSpan = 4.0;
+    /// <summary>How long the glide to the next verse lasts. Speeding up and slowing down take half each.</summary>
+    const double TimedScrollGlide = 0.95;
 
-    /// <summary>
-    /// Where the list should be at this moment: the current line is centered when it starts and the list
-    /// then drifts steadily until the next line is centered, so the lyrics keep moving with the song.
-    /// </summary>
-    double ScrollTarget(double position, bool intro, bool interlude)
+    bool TimedScrollOn => _settings.Settings.TimedLyricScroll && !App.Designs.Active.ReduceMotion;
+
+    // The list holds still on the current verse. When the first word of the next one appears it starts to
+    // move, with the same soft push at the start as the soft stop at the end (like Apple Music).
+    bool _glideActive;
+    double _glideFrom;
+    DateTime _glideStart;
+
+    static double GlideEase(double t) => 0.5 - 0.5 * Math.Cos(Math.Clamp(t, 0, 1) * Math.PI);
+
+    void BeginGlide(DateTime now)
     {
-        var target = CenterTarget();
-        if (!_settings.Settings.ContinuousLyricScroll || intro || interlude || App.Designs.Active.ReduceMotion) return target;
-        var index = _currentLine;
-        if (index < 0 || index + 1 >= _lines.Count || index + 1 >= _tops.Count) return target;
-        var start = _lines[index].Time;
-        var gap = _lines[index + 1].Time - start;
-        if (gap <= 0.05) return target;
-        var span = Math.Min(gap, ContinuousScrollSpan);
-        var progress = Math.Clamp((position - start) / span, 0, 1);
-        return target + (CenterTargetFor(index + 1) - target) * progress;
+        _glideFrom = _scrollOffset;
+        _glideStart = now;
+        _glideActive = true;
+    }
+
+    /// <summary>Moves the list one frame. Returns the new offset.</summary>
+    double StepScroll(DateTime now, double dt, bool intro, bool interlude, double target)
+    {
+        if (_glideActive && (intro || interlude || !TimedScrollOn)) _glideActive = false;
+        if (_glideActive)
+        {
+            var t = (now - _glideStart).TotalSeconds / TimedScrollGlide;
+            if (t >= 1)
+            {
+                _glideActive = false;
+                return target;
+            }
+            return _glideFrom + (target - _glideFrom) * GlideEase(t);
+        }
+        var diff = target - _scrollOffset;
+        return _scrollOffset + (Math.Abs(diff) < 0.3 ? diff : diff * (1 - Math.Exp(-_scrollRate * dt)));
     }
 
     void OnHostResized()

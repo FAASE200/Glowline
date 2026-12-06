@@ -928,7 +928,11 @@ public partial class FullscreenWindow : Window
             var index = intro ? -1 : _lyrics.GetLineIndex(pos);
             if (index != _currentLine)
             {
+                var before = _currentLine;
                 ApplyCurrentLine(index);
+                if (TimedScrollOn && _scrollInit && !intro && !interlude && before >= 0 && index >= 0 &&
+                    Math.Abs(CenterTargetFor(index) - _scrollOffset) < LyricsCanvas.ActualHeight * 1.5)
+                    BeginGlide(now);
                 if (LayoutLog) Log.Write($"layout line={index} {DebugLayout()}");
             }
             if (!intro) _wordLine?.Paint(pos, animate: !App.Designs.Active.ReduceMotion);
@@ -961,14 +965,13 @@ public partial class FullscreenWindow : Window
 
             if (hostHeight > 1)
             {
-                var target = ScrollTarget(pos, intro, interlude);
+                var target = CenterTarget();
                 if (!_scrollInit)
                 {
                     _scrollOffset = target;
                     _scrollInit = true;
                 }
-                var diff = target - _scrollOffset;
-                _scrollOffset += Math.Abs(diff) < 0.3 ? diff : diff * (1 - Math.Exp(-_scrollRate * dt));
+                _scrollOffset = StepScroll(now, dt, intro, interlude, target);
                 ScrollTransform.Y = _scrollOffset;
 
                 for (var i = 0; i < _blocks.Count; i++)
