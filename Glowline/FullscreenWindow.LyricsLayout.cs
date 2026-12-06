@@ -30,6 +30,7 @@ public partial class FullscreenWindow
         LinesLayer.Children.Clear();
         _blocks.Clear();
         _lineActive.Clear();
+        _lineBlur.Clear();
         _heights.Clear();
         _tops.Clear();
         _wordLine = null;
@@ -422,8 +423,15 @@ public partial class FullscreenWindow
                App.Designs.Active.Lyrics.VerticalOffset;
     }
 
-    /// <summary>How long the glide to the next verse lasts. Speeding up and slowing down take half each.</summary>
-    const double TimedScrollGlide = 0.62;
+    /// <summary>
+    /// How long a glide runs before it is considered settled. The motion itself is a spring (Apple Music's feel):
+    /// a quick start and a long, soft settle with a barely visible overshoot; after this it is within a hundredth of a pixel.
+    /// </summary>
+    const double TimedScrollGlide = 0.9;
+
+    // The spring: natural frequency (rad/s) and damping ratio. 0.82 overshoots by about 1 % of the distance.
+    const double GlideSpringOmega = 11.5;
+    const double GlideSpringDamping = 0.82;
 
     /// <summary>Each line below the current one sets off this much later than the one above it (Apple Music's cascade).</summary>
     const double GlideStagger = 0.042;
@@ -441,7 +449,16 @@ public partial class FullscreenWindow
     double _glideFrom;
     DateTime _glideStart;
 
-    static double GlideEase(double t) => 0.5 - 0.5 * Math.Cos(Math.Clamp(t, 0, 1) * Math.PI);
+    /// <summary>Step response of an underdamped spring: 0 at the start, 1 once settled. <paramref name="t"/> in seconds.</summary>
+    static double GlideSpring(double t)
+    {
+        if (t <= 0) return 0;
+        if (t >= TimedScrollGlide) return 1;
+        const double z = GlideSpringDamping;
+        const double w = GlideSpringOmega;
+        var wd = w * Math.Sqrt(1 - z * z);
+        return 1 - Math.Exp(-z * w * t) * (Math.Cos(wd * t) + z / Math.Sqrt(1 - z * z) * Math.Sin(wd * t));
+    }
 
     void BeginGlide(DateTime now)
     {
@@ -462,7 +479,7 @@ public partial class FullscreenWindow
                 _glideActive = false;
                 return target;
             }
-            return _glideFrom + (target - _glideFrom) * GlideEase(t / TimedScrollGlide);
+            return _glideFrom + (target - _glideFrom) * GlideSpring(t);
         }
         var diff = target - _scrollOffset;
         return _scrollOffset + (Math.Abs(diff) < 0.3 ? diff : diff * (1 - Math.Exp(-_scrollRate * dt)));
@@ -484,11 +501,11 @@ public partial class FullscreenWindow
         _glideSpread = true;
         var t = (now - _glideStart).TotalSeconds;
         var distance = target - _glideFrom;
-        var lead = GlideEase(t / TimedScrollGlide);
+        var lead = GlideSpring(t);
         for (var i = 0; i < _blocks.Count && i < _tops.Count; i++)
         {
             var delay = i <= _currentLine ? 0 : GlideStagger * Math.Min(i - _currentLine, GlideStaggerLines);
-            var own = GlideEase((t - delay) / TimedScrollGlide);
+            var own = GlideSpring(t - delay);
             Canvas.SetTop(_blocks[i], _tops[i] + distance * (own - lead));
         }
     }
@@ -500,6 +517,15 @@ public partial class FullscreenWindow
 
     readonly List<double> _lineActive = new();
 
+    // Lines away from the current one are softly out of focus, more the farther they are (Apple Music).
+    const double BlurPerLine = 1.1;
+    const double MaxLineBlur = 4.5;
+    readonly List<double> _lineBlur = new();
+    readonly List<BlurEffect?> _lineBlurEffects = new();
+
+    bool LineBlurOn => TimedScrollOn && RenderOptions.ProcessRenderMode != System.Windows.Interop.RenderMode.SoftwareOnly &&
+                       (RenderCapability.Tier >> 16) >= 2;
+
     /// <summary>Eases every line toward being current (1) or not (0). Returns whether lines are scaled.</summary>
     bool StepLineActivity(double dt, bool intro)
     {
@@ -507,23 +533,51 @@ public partial class FullscreenWindow
         if (_lineActive.Count != _blocks.Count)
         {
             _lineActive.Clear();
+        _lineBlur.Clear();
             for (var i = 0; i < _blocks.Count; i++) _lineActive.Add(!intro && i == _currentLine ? 1 : 0);
         }
+        if (_lineBlur.Count != _blocks.Count)
+        {
+            _lineBlur.Clear();
+            _lineBlurEffects.Clear();
+            for (var i = 0; i < _blocks.Count; i++)
+            {
+                _lineBlur.Add(0);
+                _lineBlurEffects.Add(null);
+            }
+        }
         var k = snap ? 1 : 1 - Math.Exp(-dt / LineActivityTime);
+        var blurOn = LineBlurOn;
+        var focus = Math.Max(_currentLine, 0);
         for (var i = 0; i < _lineActive.Count; i++)
         {
             var target = !intro && i == _currentLine ? 1.0 : 0.0;
             var a = _lineActive[i];
-            if (a == target) continue;
-            a += (target - a) * k;
-            if (Math.Abs(target - a) < 0.002) a = target;
-            _lineActive[i] = a;
+            if (a != target)
+            {
+                a += (target - a) * k;
+                if (Math.Abs(target - a) < 0.002) a = target;
+                _lineActive[i] = a;
+            }
+
+            var blurTarget = blurOn && !(i == _currentLine && !intro) ? Math.Min(MaxLineBlur, BlurPerLine * Math.Abs(i - focus)) : 0;
+            var b = _lineBlur[i];
+            if (b != blurTarget)
+            {
+                b += (blurTarget - b) * k;
+                if (Math.Abs(blurTarget - b) < 0.02) b = blurTarget;
+                _lineBlur[i] = b;
+            }
         }
         var emphasis = TimedScrollOn;
         if (!emphasis && _linesScaled)
         {
             _linesScaled = false;
-            foreach (var block in _blocks) block.RenderTransform = null;
+            for (var i = 0; i < _blocks.Count; i++)
+            {
+                _blocks[i].RenderTransform = null;
+                if (_blocks[i].Effect is BlurEffect) _blocks[i].Effect = null;
+            }
         }
         _linesScaled |= emphasis;
         return emphasis;
@@ -531,8 +585,23 @@ public partial class FullscreenWindow
 
     bool _linesScaled;
 
-    void ApplyLineEmphasis(TextBlock block, double active)
+    void ApplyLineEmphasis(int index, TextBlock block, double active)
     {
+        // The current line keeps its own glow effect; the others get their blur (none when it is too small to see).
+        if (index != _currentLine && index < _lineBlur.Count)
+        {
+            var radius = _lineBlur[index];
+            if (radius >= 0.3)
+            {
+                var blur = _lineBlurEffects[index] ??= new BlurEffect { RenderingBias = RenderingBias.Performance };
+                if (Math.Abs(blur.Radius - radius) > 0.05) blur.Radius = radius;
+                if (!ReferenceEquals(block.Effect, blur)) block.Effect = blur;
+            }
+            else if (block.Effect is BlurEffect)
+            {
+                block.Effect = null;
+            }
+        }
         var scale = InactiveLineScale + (1 - InactiveLineScale) * active;
         if (block.RenderTransform is not ScaleTransform st)
         {

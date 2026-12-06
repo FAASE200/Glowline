@@ -992,7 +992,7 @@ public partial class FullscreenWindow : Window
                     var fade = Math.Clamp(1 - distance / (hostHeight * 0.42), 0, 1);
                     var active = _lineActive[i];
                     var opacity = (inactiveOpacity + (1 - inactiveOpacity) * active) * fade;
-                    if (emphasis) ApplyLineEmphasis(block, active);
+                    if (emphasis) ApplyLineEmphasis(i, block, active);
                     if (!intro && i == _hoverLine && i != _currentLine)
                         opacity = Math.Min(1, opacity + 0.22 * fade);
                     if (Math.Abs(block.Opacity - opacity) > 0.003)
