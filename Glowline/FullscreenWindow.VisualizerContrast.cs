@@ -129,6 +129,20 @@ public partial class FullscreenWindow
         UpdateVisualizerVeil(animate: false);
     }
 
+    /// <summary>Drops and re-creates the effects over the lyrics and the credits, so their offscreen surfaces are drawn afresh.</summary>
+    void RefreshVisualizerTextEffects()
+    {
+        if (!_visualizerActive) return;
+        var slotEffect = VisualizerLyricsSlot.Effect;
+        VisualizerLyricsSlot.Effect = null;
+        VisualizerLyricsSlot.Effect = slotEffect;
+        var creditsEffect = VisualizerCredits.Effect;
+        VisualizerCredits.Effect = null;
+        VisualizerCredits.Effect = creditsEffect;
+        VisualizerLyricsSlot.InvalidateVisual();
+        VisualizerCredits.InvalidateVisual();
+    }
+
     // ------------------------------------------------------------------
     // Measuring the background
 

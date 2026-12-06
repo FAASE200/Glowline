@@ -26,6 +26,9 @@ public partial class FullscreenWindow
     int _dockTab;
     bool _dockOpen;
     bool _dockHiddenByUser;
+    // The dock steps aside (and comes back) when a menu or the quick settings need the space.
+    bool _dockSuspendedByMenu;
+    bool _dockSuspendedBySettings;
     bool _dockBuilding;
     readonly List<Action> _dockLoaders = new();
     SceneReaction? _openReaction;
@@ -36,6 +39,9 @@ public partial class FullscreenWindow
     void ToggleBuilderDock()
     {
         if (!_visualizerEditing) return;
+        // The button was pressed while a menu or the settings had pushed the dock aside: bring the dock back.
+        if (_dockSuspendedBySettings) { CloseSettingsPanel(); return; }
+        if (_dockSuspendedByMenu) { CloseVisualizerMenu(); return; }
         _dockHiddenByUser = _dockOpen;
         ShowBuilderDock(!_dockHiddenByUser);
         VisualizerDockButton.Opacity = _dockHiddenByUser ? 0.55 : 1;
@@ -62,6 +68,27 @@ public partial class FullscreenWindow
             CloseColorPicker();
         }
         LayoutVisualizer();
+        KeepVisualizerMenuClearOfDock();
+    }
+
+    /// <summary>Room the dock takes on the right, including its margin.</summary>
+    double DockFootprint => _dockOpen ? DockWidth + 22 : 0;
+
+    /// <summary>The dock and the edit menus never overlap: the menu slides left of the dock, or the dock waits when there is no room.</summary>
+    void KeepVisualizerMenuClearOfDock()
+    {
+        if (VisualizerMenu.Visibility != Visibility.Visible) return;
+        var w = VisualizerCanvas.ActualWidth;
+        if (_dockOpen && w - DockFootprint - 16 < VisualizerMenu.Width + 16)
+        {
+            // Not both: the menu opened last, so it takes the space and the dock closes behind it.
+            CloseVisualizerMenu();
+            return;
+        }
+        var left = Canvas.GetLeft(VisualizerMenu);
+        var top = Canvas.GetTop(VisualizerMenu);
+        if (double.IsNaN(left) || double.IsNaN(top)) return;
+        PlaceVisualizerMenu(left, top, VisualizerMenu.ActualWidth, VisualizerMenu.ActualHeight, w, VisualizerCanvas.ActualHeight);
     }
 
     void EnsureDock()
@@ -112,7 +139,8 @@ public partial class FullscreenWindow
             Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 40, ShadowDepth = 10, Opacity = 0.35, Color = Colors.Black, RenderingBias = System.Windows.Media.Effects.RenderingBias.Performance },
         };
         _dock.SetResourceReference(Border.CornerRadiusProperty, "UiRadiusMenu");
-        _dock.SetResourceReference(Border.BackgroundProperty, "SettingsGlassSurface");
+        // Opaque: whatever sits behind the dock must not show through it.
+        _dock.SetResourceReference(Border.BackgroundProperty, "SettingsPaper");
         _dock.SetResourceReference(Border.BorderBrushProperty, "SettingsGlassBorder");
         _dock.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "SettingsInk");
         _dock.SetResourceReference(System.Windows.Documents.TextElement.FontFamilyProperty, "UiFontFamily");

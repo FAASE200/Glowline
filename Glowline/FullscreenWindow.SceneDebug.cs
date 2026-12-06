@@ -159,3 +159,53 @@ public partial class FullscreenWindow
         return fail;
     }
 }
+
+// Hooks for the snapshot run: the dock, the edit menus and the quick settings must never overlap.
+public partial class FullscreenWindow
+{
+    Rect DebugBoundsOf(FrameworkElement element) =>
+        element.IsVisible && element.ActualWidth > 0
+            ? element.TransformToVisual(this).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight))
+            : Rect.Empty;
+
+    static bool DebugOverlap(Rect a, Rect b)
+    {
+        if (a.IsEmpty || b.IsEmpty) return false;
+        a.Intersect(b);
+        return !a.IsEmpty && a.Width > 1 && a.Height > 1;
+    }
+
+    /// <summary>Returns what overlapped (empty when the surfaces kept apart). Opens each menu at two window widths.</summary>
+    public async Task<List<string>> DebugOverlapChecksAsync()
+    {
+        var fail = new List<string>();
+        foreach (var width in new[] { 1600d, 1000d, 700d })
+        {
+            DebugResize(width, 900);
+            await Task.Delay(300);
+            foreach (var kind in new[] { VisualizerMenuKind.Lyrics, VisualizerMenuKind.Background, VisualizerMenuKind.Credits })
+            {
+                OpenVisualizerMenu(kind, kind == VisualizerMenuKind.Lyrics ? VisualizerLyricsBox : VisualizerEditBar);
+                await Task.Delay(260);
+                UpdateLayout();
+                if (DebugOverlap(DebugBoundsOf(VisualizerMenu), DebugBoundsOf(_dock!)))
+                    fail.Add($"{kind} menu overlaps the dock at {width}");
+                if (VisualizerMenu.Visibility == Visibility.Visible && DebugOverlap(DebugBoundsOf(VisualizerMenu), DebugBoundsOf(SettingsPanel)))
+                    fail.Add($"{kind} menu overlaps the settings at {width}");
+                CloseVisualizerMenu();
+                await Task.Delay(200);
+                if (!_dockOpen) fail.Add($"the dock did not come back after the {kind} menu at {width}");
+            }
+            OpenSettingsPanel();
+            await Task.Delay(300);
+            if (_dockOpen || (_dock is not null && DebugOverlap(DebugBoundsOf(_dock), DebugBoundsOf(SettingsPanel))))
+                fail.Add($"the dock overlaps the settings at {width}");
+            CloseSettingsPanel();
+            await Task.Delay(350);
+            if (!_dockOpen) fail.Add($"the dock did not come back after the settings at {width}");
+        }
+        DebugResize(1600, 900);
+        await Task.Delay(300);
+        return fail;
+    }
+}

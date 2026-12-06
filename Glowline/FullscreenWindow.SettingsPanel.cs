@@ -34,6 +34,16 @@ public partial class FullscreenWindow
     {
         if (!_isOpen || _settingsPanelOpen) return;
         _settingsPanelOpen = true;
+        // While editing, the settings are the main surface: the menu and the dock step aside.
+        if (_visualizerEditing)
+        {
+            if (_visualizerMenu != VisualizerMenuKind.None) CloseVisualizerMenu();
+            if (_dockOpen)
+            {
+                _dockSuspendedBySettings = true;
+                ShowBuilderDock(false);
+            }
+        }
         _idleTimer.Stop();
         LoadSettingsPanel();
         UpdateSettingsPanelSize();
@@ -53,6 +63,11 @@ public partial class FullscreenWindow
     {
         if (!_settingsPanelOpen) return;
         _settingsPanelOpen = false;
+        if (_dockSuspendedBySettings)
+        {
+            _dockSuspendedBySettings = false;
+            if (_visualizerEditing && !_dockHiddenByUser) ShowBuilderDock(true);
+        }
 
         var fade = new DoubleAnimation(SettingsPanel.Opacity, 0, TimeSpan.FromMilliseconds(150))
         { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };

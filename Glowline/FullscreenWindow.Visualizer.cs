@@ -305,6 +305,11 @@ public partial class FullscreenWindow
         if (VisualizerMenu.Visibility == Visibility.Visible)
             VisualizerMenu.MaxHeight = Math.Max(220, VisualizerMenuBottomLimit(h) - 76);
         UpdateVisualizerVeil(animate: false);
+        if (!_keepingMenuClear)
+        {
+            _keepingMenuClear = true;
+            try { KeepVisualizerMenuClearOfDock(); } finally { _keepingMenuClear = false; }
+        }
     }
 
     /// <summary>Puts the credits at their saved spot (left, center or right anchored) and keeps them on screen.</summary>
@@ -721,6 +726,8 @@ public partial class FullscreenWindow
         SyncVisualizerPlayback();
     }
 
+    bool _keepingMenuClear;
+
     void VisualizerVideo_MediaEnded(object sender, RoutedEventArgs e)
     {
         // Looped: back to the start without reloading the file.
@@ -731,6 +738,10 @@ public partial class FullscreenWindow
             _visualizerVideoPlaying = true;
             Log.Write("visualizer video: playing");
         }
+        // The restart is a moment of its own: no frame is read from the video while it settles,
+        // and the effects over the lyrics are rebuilt so no stale block is left on the letters.
+        InvalidateVisualizerContrast();
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(RefreshVisualizerTextEffects));
     }
 
     void VisualizerVideo_MediaFailed(object sender, ExceptionRoutedEventArgs e)
@@ -831,7 +842,10 @@ public partial class FullscreenWindow
         VisualizerEditBar.Visibility = Visibility.Visible;
         HintText.Visibility = Visibility.Collapsed;
         SetSceneEditing(true);
-        ShowBuilderDock(!_dockHiddenByUser);
+        // Started from the quick settings: the dock waits until they close.
+        _dockSuspendedBySettings = _settingsPanelOpen && !_dockHiddenByUser;
+        _dockSuspendedByMenu = false;
+        ShowBuilderDock(!_dockHiddenByUser && !_settingsPanelOpen);
         ApplyChromeTheme();
         ApplyVisualizerCreditsStyle();
         VisualizerEditBar.Opacity = 0;
@@ -854,6 +868,8 @@ public partial class FullscreenWindow
         HintText.Visibility = Visibility.Visible;
         SetSceneEditing(false);
         SelectLayer(null);
+        _dockSuspendedBySettings = false;
+        _dockSuspendedByMenu = false;
         ShowBuilderDock(false);
         ApplyChromeTheme();
         ApplyVisualizerCreditsStyle();
@@ -866,6 +882,14 @@ public partial class FullscreenWindow
     void OpenVisualizerMenu(VisualizerMenuKind kind, FrameworkElement? anchor, Point? at = null)
     {
         if (!_visualizerEditing) return;
+        // One main surface at a time: the quick settings give way to the menu.
+        if (_settingsPanelOpen) CloseSettingsPanel();
+        // Beside the dock when there is room, instead of it when there is not.
+        if (_dockOpen && VisualizerCanvas.ActualWidth - DockFootprint - 16 < VisualizerMenu.Width + 16)
+        {
+            _dockSuspendedByMenu = true;
+            ShowBuilderDock(false);
+        }
         _visualizerMenu = kind;
         VisualizerMenuTitle.Text = kind switch
         {
@@ -895,6 +919,11 @@ public partial class FullscreenWindow
     {
         _visualizerMenu = VisualizerMenuKind.None;
         VisualizerMenu.Visibility = Visibility.Collapsed;
+        if (_dockSuspendedByMenu)
+        {
+            _dockSuspendedByMenu = false;
+            if (_visualizerEditing && !_dockHiddenByUser) ShowBuilderDock(true);
+        }
     }
 
     void LoadVisualizerMenu()
@@ -958,7 +987,7 @@ public partial class FullscreenWindow
             left = bounds.Left;
             top = bounds.Top - mh - 12;
         }
-        else if (bounds.Right + 18 + mw <= w - 16)
+        else if (bounds.Right + 18 + mw <= VisualizerMenuRightLimit(w))
         {
             left = bounds.Right + 18;
             top = bounds.Top;
@@ -987,6 +1016,9 @@ public partial class FullscreenWindow
         PlaceVisualizerMenu(left, top, mw, mh, w, h);
     }
 
+    /// <summary>Furthest right the menu may reach: the window edge, or the dock's left side.</summary>
+    double VisualizerMenuRightLimit(double w) => w - 16 - DockFootprint;
+
     /// <summary>Lowest point the menu may reach, keeping clear of the edit bar.</summary>
     double VisualizerMenuBottomLimit(double h)
     {
@@ -1006,7 +1038,7 @@ public partial class FullscreenWindow
 
     void PlaceVisualizerMenu(double left, double top, double mw, double mh, double w, double h)
     {
-        left = Math.Clamp(left, 16, Math.Max(16, w - mw - 16));
+        left = Math.Clamp(left, 16, Math.Max(16, VisualizerMenuRightLimit(w) - mw));
         // Leaves room for the window buttons at the top right.
         top = Math.Clamp(top, 76, Math.Max(76, VisualizerMenuBottomLimit(h) - mh));
         Canvas.SetLeft(VisualizerMenu, Math.Round(left));

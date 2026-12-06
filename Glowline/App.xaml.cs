@@ -850,6 +850,8 @@ public partial class App : Application
                 SnapshotWindow(fullscreen, Path.Combine(dir, "scene-edit.png"), Colors.Black);
                 var sceneFailures = await fullscreen.DebugSceneChecksAsync();
                 Log.Write(sceneFailures.Count == 0 ? "SCENE-QA OK" : "SCENE-QA FAIL: " + string.Join(" | ", sceneFailures));
+                var overlaps = await fullscreen.DebugOverlapChecksAsync();
+                Log.Write(overlaps.Count == 0 ? "OVERLAP-QA OK" : "OVERLAP-QA FAIL: " + string.Join(" | ", overlaps));
                 fullscreen.DebugSelectLayer(1);
                 await Task.Delay(400);
                 SnapshotWindow(fullscreen, Path.Combine(dir, "scene-edit-text.png"), Colors.Black);
