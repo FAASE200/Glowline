@@ -422,13 +422,21 @@ public partial class FullscreenWindow
     }
 
     /// <summary>How long the glide to the next verse lasts. Speeding up and slowing down take half each.</summary>
-    const double TimedScrollGlide = 0.95;
+    const double TimedScrollGlide = 0.62;
+
+    /// <summary>Each line below the current one sets off this much later than the one above it (Apple Music's cascade).</summary>
+    const double GlideStagger = 0.042;
+
+    /// <summary>The cascade only runs down this many lines; the rest move together with the last of them.</summary>
+    const int GlideStaggerLines = 5;
 
     bool TimedScrollOn => _settings.Settings.TimedLyricScroll && !App.Designs.Active.ReduceMotion;
 
     // The list holds still on the current verse. When the first word of the next one appears it starts to
-    // move, with the same soft push at the start as the soft stop at the end (like Apple Music).
+    // move, with the same soft push at the start as the soft stop at the end, and the lines below follow
+    // one after another, a few milliseconds apart.
     bool _glideActive;
+    bool _glideSpread;
     double _glideFrom;
     DateTime _glideStart;
 
@@ -447,16 +455,41 @@ public partial class FullscreenWindow
         if (_glideActive && (intro || interlude || !TimedScrollOn)) _glideActive = false;
         if (_glideActive)
         {
-            var t = (now - _glideStart).TotalSeconds / TimedScrollGlide;
-            if (t >= 1)
+            var t = (now - _glideStart).TotalSeconds;
+            if (t >= TimedScrollGlide + GlideStagger * GlideStaggerLines)
             {
                 _glideActive = false;
                 return target;
             }
-            return _glideFrom + (target - _glideFrom) * GlideEase(t);
+            return _glideFrom + (target - _glideFrom) * GlideEase(t / TimedScrollGlide);
         }
         var diff = target - _scrollOffset;
         return _scrollOffset + (Math.Abs(diff) < 0.3 ? diff : diff * (1 - Math.Exp(-_scrollRate * dt)));
+    }
+
+    /// <summary>
+    /// The cascade: the list as a whole follows the current line, and every line below it is shifted back by
+    /// the little it is behind, so it arrives a moment later than the one above it.
+    /// </summary>
+    void ApplyGlideSpread(DateTime now, double target)
+    {
+        if (!_glideActive)
+        {
+            if (!_glideSpread) return;
+            _glideSpread = false;
+            for (var i = 0; i < _blocks.Count && i < _tops.Count; i++) Canvas.SetTop(_blocks[i], _tops[i]);
+            return;
+        }
+        _glideSpread = true;
+        var t = (now - _glideStart).TotalSeconds;
+        var distance = target - _glideFrom;
+        var lead = GlideEase(t / TimedScrollGlide);
+        for (var i = 0; i < _blocks.Count && i < _tops.Count; i++)
+        {
+            var delay = i <= _currentLine ? 0 : GlideStagger * Math.Min(i - _currentLine, GlideStaggerLines);
+            var own = GlideEase((t - delay) / TimedScrollGlide);
+            Canvas.SetTop(_blocks[i], _tops[i] + distance * (own - lead));
+        }
     }
 
     void OnHostResized()

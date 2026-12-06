@@ -972,6 +972,7 @@ public partial class FullscreenWindow : Window
                     _scrollInit = true;
                 }
                 _scrollOffset = StepScroll(now, dt, intro, interlude, target);
+                ApplyGlideSpread(now, target);
                 ScrollTransform.Y = _scrollOffset;
 
                 for (var i = 0; i < _blocks.Count; i++)

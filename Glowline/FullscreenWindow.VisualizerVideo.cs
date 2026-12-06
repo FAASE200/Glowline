@@ -9,20 +9,18 @@ namespace Glowline;
 
 // Looping the background video as a plain restart, without the empty frame. A MediaElement that restarts
 // shows one empty frame, and over the lyrics and credits that frame is a black block. So two players take
-// turns: the second starts, hidden, a moment before the first ends, and at the end it is simply put in front
-// (a straight cut, like a restart). The one that ended waits, paused and hidden, for its next turn.
+// turns: the second waits hidden, paused on its first frame, and when the first ends it is put in front and
+// starts (a straight cut, like a restart). The one that ended is rewound and waits, paused and hidden.
 public partial class FullscreenWindow
 {
-    // How long before the end the second player starts, so it already has frames when it takes over.
-    // (It needs roughly 0.15 s to get going; the video continues from there, so only a few frames are skipped.)
-    const double VideoPrerollSeconds = 0.22;
+    // The cut happens this close to the end (the timer ticks every 30 ms).
+    const double VideoCutLeadSeconds = 0.012;
+    // How long the new player gets to put its first frames on screen before the old one is rewound.
+    const int VideoRewindDelayMs = 450;
     const double VideoMinLoopSeconds = 1.6;
 
     MediaElement? _videoB;
     int _videoCurrent;
-    bool _videoCrossing;
-    bool _videoActiveEnded;
-    long _videoEndedAt;
     TimeSpan _videoLength;
     DispatcherTimer? _videoLoopTimer;
 
@@ -50,7 +48,11 @@ public partial class FullscreenWindow
         b.MediaOpened += (_, __) =>
         {
             // Opened by Play(); it waits on its first frame until its turn.
-            if (!_videoCrossing && _videoCurrent == 0) b.Pause();
+            if (_videoCurrent == 0)
+            {
+                b.Pause();
+                b.Position = TimeSpan.Zero;
+            }
             ApplyVisualizerSpeed();
             LayoutVisualizerBackground();
         };
@@ -63,8 +65,6 @@ public partial class FullscreenWindow
     void StartVisualizerVideo(string path)
     {
         _videoCurrent = 0;
-        _videoCrossing = false;
-        _videoActiveEnded = false;
         _videoLength = TimeSpan.Zero;
         var uri = new Uri(path);
         VisualizerVideo.Source = uri;
@@ -74,6 +74,8 @@ public partial class FullscreenWindow
         var b = EnsureVideoB();
         b.BeginAnimation(OpacityProperty, null);
         b.Opacity = 0;
+        Panel.SetZIndex(VisualizerVideo, 1);
+        Panel.SetZIndex(b, 0);
         b.Source = uri;
         b.Play();
     }
@@ -81,8 +83,6 @@ public partial class FullscreenWindow
     void StopVisualizerVideo()
     {
         _videoLoopTimer?.Stop();
-        _videoCrossing = false;
-        _videoActiveEnded = false;
         _videoCurrent = 0;
         _videoLength = TimeSpan.Zero;
         foreach (var player in new[] { VisualizerVideo, _videoB })
@@ -118,7 +118,6 @@ public partial class FullscreenWindow
     void VideoResumeAll()
     {
         ActiveVideo.Play();
-        if (_videoCrossing) VideoOf(1 - _videoCurrent).Play();
         if (_videoLength.TotalSeconds >= VideoMinLoopSeconds) _videoLoopTimer?.Start();
     }
 
@@ -134,66 +133,54 @@ public partial class FullscreenWindow
     void VideoLoopTick()
     {
         if (!_visualizerVideoPlaying || _videoLength.TotalSeconds < VideoMinLoopSeconds) return;
-        var current = ActiveVideo;
-        var speed = VideoSpeed();
-        var remaining = (_videoLength - current.Position).TotalSeconds / speed;
-        if (!_videoCrossing)
+        // The waiting player is shown too, just behind the other one: a player that is not drawn does not keep
+        // its picture, and it must have one ready. It joins in once the first one has finished fading in.
+        if (_videoB is { Opacity: < 1 } waiting && VisualizerVideo.Opacity >= 0.999)
         {
-            if (remaining <= VideoPrerollSeconds) StartVideoPreroll();
-            return;
+            waiting.BeginAnimation(OpacityProperty, null);
+            waiting.Opacity = 1;
         }
-        // The cut waits until the second player is really running, so what appears is video and not an
-        // empty frame. The first player holds its last frame meanwhile.
-        var next = VideoOf(1 - _videoCurrent);
-        var ready = next.Position.TotalSeconds >= 0.06 * speed;
-        var late = _videoActiveEnded && Environment.TickCount64 - _videoEndedAt > 1500;
-        if ((remaining <= 0.02 || _videoActiveEnded) && (ready || late)) CutToNextVideo();
+        var remaining = (_videoLength - ActiveVideo.Position).TotalSeconds / VideoSpeed();
+        if (remaining <= VideoCutLeadSeconds) CutToNextVideo();
     }
 
-    /// <summary>The second player starts from the top, hidden, a little before the first one ends.</summary>
-    void StartVideoPreroll()
-    {
-        var next = VideoOf(1 - _videoCurrent);
-        next.BeginAnimation(OpacityProperty, null);
-        next.Opacity = 0;
-        next.Position = TimeSpan.Zero;
-        next.SpeedRatio = VideoSpeed();
-        Panel.SetZIndex(next, 2);
-        Panel.SetZIndex(ActiveVideo, 1);
-        next.Play();
-        _videoCrossing = true;
-        _videoActiveEnded = false;
-    }
-
-    /// <summary>The restart itself: the second player is put in front and the first one steps back, hidden.</summary>
+    /// <summary>
+    /// The restart itself. The other player has been waiting, paused on the first frame, so it already shows
+    /// real picture: it is brought to the front and starts, and the one that finished steps back behind it and is rewound.
+    /// </summary>
     void CutToNextVideo()
     {
         var finished = ActiveVideo;
         var next = VideoOf(1 - _videoCurrent);
-        next.BeginAnimation(OpacityProperty, null);
-        next.Opacity = 1;
+        if (next.Source is null) return;
+        next.SpeedRatio = VideoSpeed();
+        Panel.SetZIndex(next, 2);
+        Panel.SetZIndex(finished, 1);
+        next.Play();
         finished.Pause();
-        finished.BeginAnimation(OpacityProperty, null);
-        finished.Opacity = 0;
-        finished.Position = TimeSpan.Zero;
+        // The one that finished keeps its last frame on screen until the new one is really drawing, then it is
+        // rewound (that makes it blank, which is why it must already be hidden behind the other one).
+        var rewind = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(VideoRewindDelayMs) };
+        rewind.Tick += (_, __) =>
+        {
+            rewind.Stop();
+            if (!ReferenceEquals(finished, ActiveVideo)) finished.Position = TimeSpan.Zero;
+        };
+        rewind.Start();
         _videoCurrent = 1 - _videoCurrent;
-        _videoCrossing = false;
-        _videoActiveEnded = false;
     }
 
     void VisualizerVideo_MediaEnded(object sender, RoutedEventArgs e)
     {
         InvalidateVisualizerContrast();
         if (sender is not MediaElement element) return;
-        if (_videoCrossing && ReferenceEquals(element, ActiveVideo))
+        if (!ReferenceEquals(element, ActiveVideo) || !ShouldRunVisualizer()) return;
+        if (_videoLength.TotalSeconds >= VideoMinLoopSeconds)
         {
-            // Ended before the cut: the timer takes over as soon as the second player is running.
-            _videoActiveEnded = true;
-            _videoEndedAt = Environment.TickCount64;
+            CutToNextVideo();
             return;
         }
-        if (!ReferenceEquals(element, ActiveVideo) || !ShouldRunVisualizer()) return;
-        // Too short to cross-fade, or the timer missed it: the plain restart.
+        // Too short for two players: the plain restart.
         element.Position = TimeSpan.Zero;
         element.Play();
     }
