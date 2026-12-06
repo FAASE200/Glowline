@@ -532,5 +532,9 @@
   "VisualizerVeilWidthTip": "배경이 단어 밖으로 얼마나 뻗을지",
   "VisualizerVerseSpacing": "줄 간격",
   "VisualizerWeight": "굵기",
-  "VisualizerZoom": "확대"
+  "VisualizerZoom": "확대",
+  "ImportConsentTitle": "이 디자인을 가져올까요?",
+  "ImportConsentBody": "“{0}” 제작자 {1}\n\n내용: 이미지 {2}개, 동영상 {3}개, 글꼴 {4}개.\n{5}\n\n모든 안전 검사를 통과했습니다. 출처를 신뢰할 때만 계속하세요.",
+  "ImportConsentAvOk": "Windows 바이러스 백신이 검사했습니다: 발견된 항목 없음.",
+  "ImportConsentAvMissing": "Windows 바이러스 백신이 검사하지 못했습니다."
 }

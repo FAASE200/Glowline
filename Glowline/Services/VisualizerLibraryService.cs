@@ -64,6 +64,8 @@ public sealed class VisualizerLibraryService
     public async Task<VisualizerLibraryEntry> ImportAsync(string path, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        // A shared file is checked end to end (and the user is asked about videos and fonts) before it is kept.
+        await GlowPackageService.VerifyAsync(path, ct).ConfigureAwait(false);
         var pkg = await GlowPackageService.ImportAsync(path, ct, includeBackground: false).ConfigureAwait(false);
         Directory.CreateDirectory(LibraryDirectory);
         var id = NewId();

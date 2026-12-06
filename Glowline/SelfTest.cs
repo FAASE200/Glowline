@@ -15,7 +15,7 @@ using Glowline.Services;
 
 namespace Glowline;
 
-internal static class SelfTest
+internal static partial class SelfTest
 {
     static void RunVisualizerOptionChecks(Action<bool, string> check)
     {
@@ -174,7 +174,7 @@ internal static class SelfTest
         {
             Directory.CreateDirectory(root);
             var png = Convert.FromBase64String(
-                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=");
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=");
             var source = Path.Combine(root, "my background.png");
             File.WriteAllBytes(source, png);
             var stored = VisualizerMediaStore.ImportFileAsync(source).GetAwaiter().GetResult();
@@ -206,7 +206,8 @@ internal static class SelfTest
             var back = GlowPackageService.ImportAsync(package).GetAwaiter().GetResult().Profile.Visualizer;
             var resolved = VisualizerMediaStore.Resolve(back.BackgroundFile);
             check(back.Enabled && back.BackgroundKind == VisualizerBackgroundKind.Image && resolved is not null &&
-                  File.ReadAllBytes(resolved).AsSpan().SequenceEqual(png) &&
+                  // The picture is decoded and written again on import, so only its kind is compared, not its bytes.
+                  File.ReadAllBytes(resolved).AsSpan(0, 8).SequenceEqual(png.AsSpan(0, 8)) &&
                   Math.Abs(back.LyricsX - 0.25) < 1e-9 && Math.Abs(back.LyricsY - 0.75) < 1e-9 &&
                   Math.Abs(back.LyricsScale - 1.4) < 1e-9 && !back.ShowCredits &&
                   back.CreditsAnimation == VisualizerCreditsAnimation.LettersLoop &&
@@ -460,7 +461,7 @@ internal static class SelfTest
             {
                 var testProfile = new DesignProfile { Name = "Test glow", Layout = DesignLayout.Karaoke };
                 var testPreview = Convert.FromBase64String(
-                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=");
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=");
                 GlowPackageService.ExportAsync(testProfile, testPreview, glowTestPath).GetAwaiter().GetResult();
                 var imported = GlowPackageService.ImportAsync(glowTestPath).GetAwaiter().GetResult();
                 Check(imported.Profile.Name == "Test glow" && imported.Profile.Layout == DesignLayout.Karaoke,
@@ -527,6 +528,7 @@ internal static class SelfTest
 
             RunVisualizerChecks(Check);
         RunVisualizerOptionChecks(Check);
+            RunSecurityChecks(Check);
 
             var manifestJson = """
                 {

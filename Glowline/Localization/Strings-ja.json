@@ -532,5 +532,9 @@
   "VisualizerVeilWidthTip": "背景が文字からどれだけはみ出すか",
   "VisualizerVerseSpacing": "行間",
   "VisualizerWeight": "太さ",
-  "VisualizerZoom": "ズーム"
+  "VisualizerZoom": "ズーム",
+  "ImportConsentTitle": "このデザインをインポートしますか？",
+  "ImportConsentBody": "「{0}」（作者：{1}）\n\n内容：画像 {2} 点、動画 {3} 点、フォント {4} 点。\n{5}\n\nすべての安全確認に合格しました。入手元を信頼できる場合のみ続行してください。",
+  "ImportConsentAvOk": "Windows のウイルス対策でスキャンしました：問題は見つかりませんでした。",
+  "ImportConsentAvMissing": "Windows のウイルス対策ではスキャンできませんでした。"
 }

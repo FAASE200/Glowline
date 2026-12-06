@@ -532,5 +532,9 @@
   "VisualizerVeilWidthTip": "Wie weit der Hintergrund über die Wörter hinausgeht",
   "VisualizerVerseSpacing": "Zeilenabstand",
   "VisualizerWeight": "Stärke",
-  "VisualizerZoom": "Zoom"
+  "VisualizerZoom": "Zoom",
+  "ImportConsentTitle": "Dieses Design importieren?",
+  "ImportConsentBody": "„{0}“ von {1}\n\nInhalt: {2} Bild(er), {3} Video(s), {4} Schriftart(en).\n{5}\n\nEs hat alle Sicherheitsprüfungen bestanden. Fahren Sie nur fort, wenn Sie der Quelle vertrauen.",
+  "ImportConsentAvOk": "Der Windows-Virenschutz hat es geprüft: nichts gefunden.",
+  "ImportConsentAvMissing": "Der Windows-Virenschutz konnte es nicht prüfen."
 }

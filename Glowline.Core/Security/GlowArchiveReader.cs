@@ -64,11 +64,89 @@ public static class GlowArchiveReader
         {
             return ExtractInto(fullPath, staging, scanner, ct);
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            try { Directory.Delete(staging, recursive: true); } catch { /* best effort */ }
+            throw new GlowSecurityException(GlowThreat.Scan,
+                "A file could not be read while it was being checked. An antivirus may have quarantined it.", ex);
+        }
         catch
         {
             try { Directory.Delete(staging, recursive: true); } catch { /* best effort */ }
             throw;
         }
+    }
+
+    /// <summary>What a library listing needs: the manifest and the preview, validated, without unpacking any media.</summary>
+    public sealed record PackagePeek(string ManifestJson, byte[]? Preview, IReadOnlyList<string> EntryNames);
+
+    public static PackagePeek Peek(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var fullPath = Path.GetFullPath(path);
+        if (!File.Exists(fullPath)) throw new FileNotFoundException("The design package does not exist.", fullPath);
+        using var file = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 0x10000);
+        var entries = ZipGuard.Read(file);
+        foreach (var e in entries)
+        {
+            var (role, kind) = Classify(e.Name);
+            if (e.Size > CapFor(role, kind))
+                throw new GlowSecurityException(GlowThreat.Size, $"'{e.Name}' is larger than allowed.");
+        }
+        if (entries[0].Name != "manifest.json" || entries[0].LocalOffset != 0)
+            throw new GlowSecurityException(GlowThreat.Archive, "The first entry must be 'manifest.json'.");
+
+        ZipArchive zip;
+        try { zip = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: true); }
+        catch (Exception ex) when (ex is InvalidDataException or IOException)
+        {
+            throw new GlowSecurityException(GlowThreat.Archive, "The file is not a valid .glow package.", ex);
+        }
+        using (zip)
+        {
+            var manifest = ReadSmall(zip, entries.First(e => e.Name == "manifest.json"));
+            var manifestJson = ManifestGuard.Check(manifest);
+            byte[]? preview = null;
+            var previewInfo = entries.FirstOrDefault(e => e.Name == "preview.png");
+            if (previewInfo is not null)
+            {
+                preview = ReadSmall(zip, previewInfo);
+                MediaValidator.Validate(GlowMediaKind.Png, new MemoryStream(preview));
+                if (ContentSignatures.Find(new MemoryStream(preview)) is { } hit)
+                    throw new GlowSecurityException(GlowThreat.Content, $"The preview hides {hit}.");
+            }
+            return new PackagePeek(manifestJson, preview, entries.Select(e => e.Name).ToList());
+        }
+    }
+
+    static byte[] ReadSmall(ZipArchive zip, ZipEntryInfo info)
+    {
+        var entry = zip.GetEntry(info.Name)
+            ?? throw new GlowSecurityException(GlowThreat.Archive, $"'{info.Name}' is missing from the package.");
+        var ms = new MemoryStream();
+        long total = 0;
+        uint crc = 0;
+        try
+        {
+            using var input = entry.Open();
+            var buffer = new byte[0x10000];
+            int n;
+            while ((n = input.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                total += n;
+                if (total > info.Size)
+                    throw new GlowSecurityException(GlowThreat.Compression, $"'{info.Name}' expands past its declared size.");
+                crc = Crc32.Update(crc, buffer.AsSpan(0, n));
+                ms.Write(buffer, 0, n);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or NotSupportedException)
+        {
+            throw new GlowSecurityException(GlowThreat.Compression, $"'{info.Name}' could not be unpacked.", ex);
+        }
+        if (total != info.Size || crc != info.Crc)
+            throw new GlowSecurityException(GlowThreat.Compression, $"'{info.Name}' is damaged.");
+        return ms.ToArray();
     }
 
     static GlowExtraction ExtractInto(string fullPath, string staging, IContentScanner? scanner, CancellationToken ct)

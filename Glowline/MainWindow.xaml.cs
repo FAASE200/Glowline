@@ -491,6 +491,10 @@ public partial class MainWindow : Window
                 Log.Write("design library: " + ex.Message);
             }
         }
+        catch (OperationCanceledException)
+        {
+            // The user declined the import: nothing to report.
+        }
         catch (Exception ex)
         {
             MessageBox.Show(this, ex.Message, Loc.T("Designer.Error"), MessageBoxButton.OK, MessageBoxImage.Warning);

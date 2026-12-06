@@ -7,7 +7,9 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Linq;
 using Glowline.Models;
+using Glowline.Security;
 
 namespace Glowline.Services;
 
@@ -28,12 +30,7 @@ public static class GlowPackageService
     public const string FormatId = "glowline.glow";
     public const int SchemaVersion = 1;
 
-    // A visualizer background (a looped video at most) is the only large entry.
-    const long MaxZipBytes = VisualizerMediaStore.MaxVideoBytes + 25L * 1024 * 1024;
-    const long MaxUncompressedBytes = VisualizerMediaStore.MaxVideoBytes + 64L * 1024 * 1024;
-    const long MaxManifestBytes = 1024 * 1024;
     const long MaxPreviewBytes = 8L * 1024 * 1024;
-    const int MaxEntries = 32;
     const string ManifestName = "manifest.json";
     const string PreviewName = "preview.png";
     const string BackgroundPrefix = "background";
@@ -63,21 +60,65 @@ public static class GlowPackageService
         }
 
         // The visualizer's background travels inside the package so a shared
-        // design looks the same on another computer.
+        // design looks the same on another computer. It is cleaned and checked the
+        // same way an import would, so what is exported can always be imported.
         var backgroundPath = VisualizerMediaStore.Resolve(profile.Visualizer?.BackgroundFile);
-        var backgroundEntry = backgroundPath is null
-            ? null
-            : BackgroundPrefix + Path.GetExtension(backgroundPath).ToLowerInvariant();
-        if (backgroundPath is not null &&
-            new FileInfo(backgroundPath).Length > VisualizerMediaStore.MaxBytesFor(
-                VisualizerMediaStore.KindForFile(backgroundPath) ?? VisualizerBackgroundKind.Image))
-            throw new InvalidDataException("The visualizer background exceeds the maximum allowed size.");
+        string? backgroundEntry = null;
+        byte[]? backgroundBytes = null;
+        if (backgroundPath is not null)
+        {
+            var extension = Path.GetExtension(backgroundPath).ToLowerInvariant();
+            var kind = extension == ".bmp" ? GlowMediaKind.Png : MediaValidator.KindForExtension(extension);
+            if (kind is null or GlowMediaKind.Font)
+                throw new InvalidDataException(
+                    "This background format cannot travel inside a .glow. Use PNG, JPG, GIF, WebP, MP4 or WebM.");
+            var bgKind = VisualizerMediaStore.KindForFile(backgroundPath) ?? VisualizerBackgroundKind.Image;
+            if (new FileInfo(backgroundPath).Length > VisualizerMediaStore.MaxBytesFor(bgKind))
+                throw new InvalidDataException("The visualizer background exceeds the maximum allowed size.");
+            try
+            {
+                if (extension == ".bmp")
+                {
+                    backgroundBytes = MediaSanitizer.ToPng(backgroundPath);
+                    backgroundEntry = BackgroundPrefix + ".png";
+                }
+                else if (MediaSanitizer.Clean(backgroundPath, kind.Value) is { } cleaned)
+                {
+                    backgroundBytes = cleaned.Bytes;
+                    backgroundEntry = BackgroundPrefix + cleaned.Extension;
+                }
+                else
+                {
+                    using var check = new FileStream(backgroundPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    MediaValidator.Validate(kind.Value, check);
+                    backgroundEntry = BackgroundPrefix + extension;
+                }
+            }
+            catch (GlowSecurityException ex)
+            {
+                throw new InvalidDataException("This background cannot be shared: " + ex.Message, ex);
+            }
+        }
 
-        // A visualizer font of the user's own travels the same way.
+        // A visualizer font of the user's own travels the same way, when it is a plain, well-formed font.
         var fontPath = VisualizerMediaStore.ResolveFont(profile.Visualizer?.LyricsFontFile);
+        if (fontPath is not null)
+        {
+            try
+            {
+                if (new FileInfo(fontPath).Length > VisualizerMediaStore.MaxFontBytes)
+                    throw new GlowSecurityException(GlowThreat.Size, "The visualizer font exceeds the maximum allowed size.");
+                using var check = new FileStream(fontPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                FontValidator.Validate(check);
+            }
+            catch (GlowSecurityException ex)
+            {
+                // Not shareable (unusual tables or a bad checksum): the design keeps the family name only.
+                Log.Write($"[glow] font not exported ({ex.Message})");
+                fontPath = null;
+            }
+        }
         var fontEntry = fontPath is null ? null : FontPrefix + Path.GetExtension(fontPath).ToLowerInvariant();
-        if (fontPath is not null && new FileInfo(fontPath).Length > VisualizerMediaStore.MaxFontBytes)
-            throw new InvalidDataException("The visualizer font exceeds the maximum allowed size.");
 
         var json = BuildManifestJson(profile, backgroundEntry, fontEntry);
         ParseManifest(json);
@@ -92,14 +133,19 @@ public static class GlowPackageService
                 await WriteEntryAsync(zip, ManifestName, Encoding.UTF8.GetBytes(json), ct).ConfigureAwait(false);
                 if (previewPng is { Length: > 0 })
                     await WriteEntryAsync(zip, PreviewName, previewPng, ct).ConfigureAwait(false);
-                if (backgroundPath is not null && backgroundEntry is not null)
+                if (backgroundEntry is not null)
                 {
                     // Images and videos are already compressed: storing them is faster and no bigger.
                     var entry = zip.CreateEntry(backgroundEntry, CompressionLevel.NoCompression);
                     using var target = entry.Open();
-                    using var source = new FileStream(backgroundPath, FileMode.Open, FileAccess.Read,
-                        FileShare.Read, 0x10000, useAsync: true);
-                    await source.CopyToAsync(target, ct).ConfigureAwait(false);
+                    if (backgroundBytes is not null)
+                        await target.WriteAsync(backgroundBytes, ct).ConfigureAwait(false);
+                    else
+                    {
+                        using var source = new FileStream(backgroundPath!, FileMode.Open, FileAccess.Read,
+                            FileShare.Read, 0x10000, useAsync: true);
+                        await source.CopyToAsync(target, ct).ConfigureAwait(false);
+                    }
                 }
                 if (fontPath is not null && fontEntry is not null)
                     await WriteEntryAsync(zip, fontEntry, await File.ReadAllBytesAsync(fontPath, ct).ConfigureAwait(false), ct)
@@ -119,10 +165,91 @@ public static class GlowPackageService
         }
     }
 
+    /// <summary>What a package carries, shown to the user before it is imported.</summary>
+    public sealed class GlowImportReport
+    {
+        public string Name { get; init; } = "";
+        public string Author { get; init; } = "";
+        public int Images { get; init; }
+        public int Videos { get; init; }
+        public int Fonts { get; init; }
+        public bool AntivirusChecked { get; init; }
+        public string AntivirusNote { get; init; } = "";
+
+        /// <summary>Videos and fonts are decoded by the system, and an unchecked package has no antivirus verdict.</summary>
+        public bool NeedsConfirmation => Videos > 0 || Fonts > 0 || !AntivirusChecked;
+    }
+
+    /// <summary>
+    /// Set by the app to show a package's contents and ask whether to go on (true = import).
+    /// Packages that live in the app's own data folder were confirmed when they were added.
+    /// </summary>
+    public static Func<GlowImportReport, bool>? ConfirmImport { get; set; }
+
+    static string StagingBase => Path.Combine(SettingsService.DataDir, "staging");
+
+    static bool IsInsideDataFolder(string path)
+    {
+        var data = Path.GetFullPath(SettingsService.DataDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        return Path.GetFullPath(path).StartsWith(data, StringComparison.OrdinalIgnoreCase);
+    }
+
+    static bool Confirm(string path, GlowImportReport report)
+    {
+        if (!report.NeedsConfirmation || IsInsideDataFolder(path)) return true;
+        var ask = ConfirmImport;
+        if (ask is null) return true;
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        return dispatcher is null ? ask(report) : dispatcher.Invoke(() => ask(report));
+    }
+
+    static GlowImportReport BuildReport(DesignProfile profile, GlowExtraction extraction)
+    {
+        var videos = extraction.Media.Count(m => m.Kind is GlowMediaKind.Mp4 or GlowMediaKind.WebM);
+        var fonts = extraction.Media.Count(m => m.Role == GlowEntryRole.Font);
+        var images = extraction.Media.Count(m => m.Role is GlowEntryRole.Image or GlowEntryRole.Background
+                                                  && m.Kind is not (GlowMediaKind.Mp4 or GlowMediaKind.WebM));
+        return new GlowImportReport
+        {
+            Name = profile.Name,
+            Author = profile.Author,
+            Images = images,
+            Videos = videos,
+            Fonts = fonts,
+            AntivirusChecked = extraction.AntivirusChecked,
+            AntivirusNote = extraction.AntivirusNote,
+        };
+    }
+
+    /// <summary>
+    /// Opens and fully checks a package without keeping anything. Used before a shared file is
+    /// added to the library: it either returns what the package carries or throws.
+    /// </summary>
+    public static async Task<GlowImportReport> VerifyAsync(string path, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        try
+        {
+            using var scanner = new AmsiContentScanner();
+            using var extraction = await Task.Run(() => GlowArchiveReader.Extract(path, StagingBase, scanner, ct), ct)
+                .ConfigureAwait(false);
+            var profile = ParseManifest(extraction.ManifestJson);
+            var report = BuildReport(profile, extraction);
+            if (!Confirm(path, report)) throw new OperationCanceledException("The import was declined.");
+            return report;
+        }
+        catch (GlowSecurityException ex)
+        {
+            Log.Write($"[glow] refused '{Path.GetFileName(path)}' ({ex.Threat}): {ex.Message}");
+            throw new InvalidDataException(ex.Message, ex);
+        }
+    }
+
     /// <param name="includeBackground">
-    /// When true the visualizer background is copied into the visualizer media
-    /// folder and the profile points at it. Listing the library passes false
-    /// so it never touches large media files.
+    /// When true the package is unpacked into a private staging folder, checked end to end
+    /// (structure, content, antivirus), and its media is cleaned and copied into the visualizer
+    /// media folder. Listing the library passes false: only the manifest and the preview are
+    /// read, and no large media file is touched.
     /// </param>
     public static async Task<GlowPackage> ImportAsync(string path, CancellationToken ct = default,
         bool includeBackground = true)
@@ -130,57 +257,75 @@ public static class GlowPackageService
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var fullPath = Path.GetFullPath(path);
         if (!File.Exists(fullPath)) throw new FileNotFoundException("The design package does not exist.", fullPath);
-
-        var info = new FileInfo(fullPath);
-        if (info.Length > MaxZipBytes)
-            throw new InvalidDataException($"The file exceeds the {MaxZipBytes / (1024 * 1024)} MB limit.");
-
-        // The archive is read straight from disk (a background video can be large).
-        // Nothing is extracted unless every entry passed validation.
-        using var file = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read,
-            0x10000, useAsync: true);
-        using var zip = OpenValidatedArchive(file, ct);
-
-        var manifestEntry = zip.Entries[0]; // OpenValidatedArchive guarantees that entry 0 is manifest.json
-        string manifestJson;
-        using (var reader = new StreamReader(ReadEntryCapped(manifestEntry, MaxManifestBytes, ManifestName), Encoding.UTF8))
-            manifestJson = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
-
-        var profile = ParseManifest(manifestJson);
-
-        byte[]? preview = null;
-        var previewEntry = zip.GetEntry(PreviewName);
-        if (previewEntry is not null)
+        try
         {
-            using (var stream = ReadEntryCapped(previewEntry, MaxPreviewBytes, PreviewName))
-                preview = stream.ToArray();
-            if (!IsPng(preview))
-                throw new InvalidDataException("preview.png is not a valid PNG.");
+            return includeBackground
+                ? await ImportFullAsync(fullPath, ct).ConfigureAwait(false)
+                : await Task.Run(() => ImportListing(fullPath), ct).ConfigureAwait(false);
         }
+        catch (GlowSecurityException ex)
+        {
+            Log.Write($"[glow] refused '{Path.GetFileName(fullPath)}' ({ex.Threat}): {ex.Message}");
+            throw new InvalidDataException(ex.Message, ex);
+        }
+    }
+
+    static GlowPackage ImportListing(string fullPath)
+    {
+        var peek = GlowArchiveReader.Peek(fullPath);
+        var profile = ParseManifest(peek.ManifestJson);
+        var v = profile.Visualizer;
+        if (v.BackgroundFile.Length > 0 && !peek.EntryNames.Contains(v.BackgroundFile))
+        {
+            v.BackgroundFile = "";
+            v.BackgroundKind = VisualizerBackgroundKind.Color;
+        }
+        if (v.LyricsFontFile.Length > 0 && !peek.EntryNames.Contains(v.LyricsFontFile))
+        {
+            v.LyricsFontFile = "";
+            v.LyricsFont = "";
+        }
+        var preview = peek.Preview is null ? null : MediaSanitizer.CleanPng(peek.Preview);
+        return new GlowPackage { Profile = profile, PreviewPng = preview };
+    }
+
+    static async Task<GlowPackage> ImportFullAsync(string fullPath, CancellationToken ct)
+    {
+        using var scanner = new AmsiContentScanner();
+        using var extraction = await Task.Run(() => GlowArchiveReader.Extract(fullPath, StagingBase, scanner, ct), ct)
+            .ConfigureAwait(false);
+        var profile = ParseManifest(extraction.ManifestJson);
+        if (!Confirm(fullPath, BuildReport(profile, extraction)))
+            throw new OperationCanceledException("The import was declined.");
 
         var visualizer = profile.Visualizer;
-        var backgroundEntry = visualizer.BackgroundFile.Length > 0 ? zip.GetEntry(visualizer.BackgroundFile) : null;
-        if (backgroundEntry is null || !includeBackground)
+        var background = visualizer.BackgroundFile.Length > 0
+            ? extraction.Media.FirstOrDefault(m => m.Name == visualizer.BackgroundFile)
+            : null;
+        if (background is null)
         {
             // Without its file the visualizer falls back to its solid color.
-            if (backgroundEntry is null)
-            {
-                visualizer.BackgroundFile = "";
-                visualizer.BackgroundKind = VisualizerBackgroundKind.Color;
-            }
+            visualizer.BackgroundFile = "";
+            visualizer.BackgroundKind = VisualizerBackgroundKind.Color;
         }
         else
         {
-            var extension = Path.GetExtension(backgroundEntry.FullName);
+            var cleaned = await Task.Run(() => MediaSanitizer.Clean(background.Path, background.Kind), ct).ConfigureAwait(false);
+            var extension = cleaned?.Extension ?? Path.GetExtension(background.Name);
             var kind = VisualizerMediaStore.KindForFile(extension) ?? VisualizerBackgroundKind.Image;
-            using var entryStream = backgroundEntry.Open();
-            visualizer.BackgroundFile = await VisualizerMediaStore.StoreAsync(entryStream, extension,
-                VisualizerMediaStore.MaxBytesFor(kind), ct).ConfigureAwait(false);
+            Stream source = cleaned is { } c
+                ? new MemoryStream(c.Bytes)
+                : new FileStream(background.Path, FileMode.Open, FileAccess.Read, FileShare.Read, 0x10000, useAsync: true);
+            await using (source.ConfigureAwait(false))
+                visualizer.BackgroundFile = await VisualizerMediaStore.StoreAsync(source, extension,
+                    VisualizerMediaStore.MaxBytesFor(kind), ct).ConfigureAwait(false);
             visualizer.BackgroundKind = kind;
         }
 
-        var fontEntry = visualizer.LyricsFontFile.Length > 0 ? zip.GetEntry(visualizer.LyricsFontFile) : null;
-        if (fontEntry is null)
+        var font = visualizer.LyricsFontFile.Length > 0
+            ? extraction.Media.FirstOrDefault(m => m.Name == visualizer.LyricsFontFile)
+            : null;
+        if (font is null)
         {
             if (visualizer.LyricsFontFile.Length > 0)
             {
@@ -189,13 +334,14 @@ public static class GlowPackageService
                 visualizer.LyricsFont = "";
             }
         }
-        else if (includeBackground)
+        else
         {
-            using var fontStream = fontEntry.Open();
+            await using var fontStream = new FileStream(font.Path, FileMode.Open, FileAccess.Read, FileShare.Read, 0x10000, useAsync: true);
             visualizer.LyricsFontFile = await VisualizerMediaStore.StoreFontAsync(fontStream,
-                Path.GetExtension(fontEntry.FullName), ct).ConfigureAwait(false);
+                Path.GetExtension(font.Name), ct).ConfigureAwait(false);
         }
 
+        var preview = extraction.Preview is null ? null : MediaSanitizer.CleanPng(extraction.Preview);
         return new GlowPackage { Profile = profile, PreviewPng = preview };
     }
 
@@ -214,92 +360,6 @@ public static class GlowPackageService
         using var stream = entry.Open();
         await stream.WriteAsync(data, ct).ConfigureAwait(false);
         await stream.FlushAsync(ct).ConfigureAwait(false);
-    }
-
-    static ZipArchive OpenValidatedArchive(Stream ms, CancellationToken ct)
-    {
-        ZipArchive zip;
-        try { zip = new ZipArchive(ms, ZipArchiveMode.Read, leaveOpen: true); }
-        catch (InvalidDataException ex)
-        {
-            throw new InvalidDataException("The file is not a valid .glow package.", ex);
-        }
-
-        using (zip)
-        {
-            if (zip.Entries.Count == 0 || zip.Entries.Count > MaxEntries)
-                throw new InvalidDataException($"The package must have between 1 and {MaxEntries} entries (it has {zip.Entries.Count}).");
-
-            if (!string.Equals(zip.Entries[0].FullName, ManifestName, StringComparison.Ordinal))
-                throw new InvalidDataException($"The first entry must be '{ManifestName}'.");
-
-            long total = 0;
-            var backgrounds = 0;
-            var fonts = 0;
-            var names = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var entry in zip.Entries)
-            {
-                var name = entry.FullName;
-                if (name.Contains("..") || name.Contains('\\') || name.Contains('/')
-                    || (name.IndexOf(':') >= 0) || !names.Add(name))
-                    throw new InvalidDataException($"Path not allowed inside the package: '{name}'.");
-                var isBackground = IsBackgroundEntryName(name);
-                var isFont = IsFontEntryName(name);
-                if (!string.Equals(name, ManifestName, StringComparison.Ordinal)
-                    && !string.Equals(name, PreviewName, StringComparison.Ordinal)
-                    && !isBackground && !isFont)
-                    throw new InvalidDataException($"Unknown entry in the package: '{name}'.");
-                if (isFont)
-                {
-                    if (++fonts > 1)
-                        throw new InvalidDataException("The package carries more than one visualizer font.");
-                    if (entry.Length > VisualizerMediaStore.MaxFontBytes)
-                        throw new InvalidDataException("The visualizer font exceeds the maximum allowed size.");
-                }
-                else if (isBackground)
-                {
-                    if (++backgrounds > 1)
-                        throw new InvalidDataException("The package carries more than one visualizer background.");
-                    var kind = VisualizerMediaStore.KindForFile(name) ?? VisualizerBackgroundKind.Image;
-                    if (entry.Length > VisualizerMediaStore.MaxBytesFor(kind))
-                        throw new InvalidDataException("The visualizer background exceeds the maximum allowed size.");
-                }
-                else if (entry.Length > MaxPreviewBytes + MaxManifestBytes)
-                {
-                    throw new InvalidDataException("An entry exceeds the allowed uncompressed size.");
-                }
-                if (entry.Length > MaxUncompressedBytes)
-                    throw new InvalidDataException("An entry exceeds the allowed uncompressed size.");
-                total += entry.Length;
-                ct.ThrowIfCancellationRequested();
-            }
-            if (total > MaxUncompressedBytes)
-                throw new InvalidDataException($"The uncompressed content exceeds the {MaxUncompressedBytes / (1024 * 1024)} MB limit.");
-        }
-
-        // The using block above only validated; it is reopened for the actual read.
-        ms.Position = 0;
-        return new ZipArchive(ms, ZipArchiveMode.Read, leaveOpen: true);
-    }
-
-    static MemoryStream ReadEntryCapped(ZipArchiveEntry entry, long cap, string label)
-    {
-        var buffer = new MemoryStream();
-        using (var stream = entry.Open())
-        {
-            var chunk = new byte[0x10000];
-            long read = 0;
-            int n;
-            while ((n = stream.Read(chunk, 0, chunk.Length)) > 0)
-            {
-                read += n;
-                if (read > cap)
-                    throw new InvalidDataException($"'{label}' exceeds the maximum allowed size.");
-                buffer.Write(chunk, 0, n);
-            }
-        }
-        buffer.Position = 0;
-        return buffer;
     }
 
     static string BuildManifestJson(DesignProfile p, string? backgroundEntry, string? fontEntry = null)

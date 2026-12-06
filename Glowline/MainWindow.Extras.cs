@@ -192,6 +192,10 @@ public partial class MainWindow
             await new DesignLibraryService().SaveAsync(package.Profile, package.PreviewPng);
             RefreshDesignLibrary();
         }
+        catch (OperationCanceledException)
+        {
+            // The user declined the import: nothing to report.
+        }
         catch (Exception ex)
         {
             MessageBox.Show(this, ex.Message, Loc.T("Designer.Error"), MessageBoxButton.OK, MessageBoxImage.Warning);

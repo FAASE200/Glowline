@@ -532,5 +532,9 @@
   "VisualizerVeilWidthTip": "背景超出文字的范围",
   "VisualizerVerseSpacing": "行间距",
   "VisualizerWeight": "粗细",
-  "VisualizerZoom": "缩放"
+  "VisualizerZoom": "缩放",
+  "ImportConsentTitle": "导入此设计？",
+  "ImportConsentBody": "“{0}”，作者 {1}\n\n内容：{2} 张图片、{3} 个视频、{4} 个字体。\n{5}\n\n已通过所有安全检查。仅在信任其来源时继续。",
+  "ImportConsentAvOk": "Windows 杀毒软件已扫描：未发现问题。",
+  "ImportConsentAvMissing": "Windows 杀毒软件无法扫描。"
 }

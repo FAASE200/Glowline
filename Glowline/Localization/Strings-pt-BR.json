@@ -532,5 +532,9 @@
   "VisualizerVeilWidthTip": "Quanto o fundo passa além das palavras",
   "VisualizerVerseSpacing": "Espaço entre linhas",
   "VisualizerWeight": "Peso",
-  "VisualizerZoom": "Zoom"
+  "VisualizerZoom": "Zoom",
+  "ImportConsentTitle": "Importar este design?",
+  "ImportConsentBody": "“{0}” de {1}\n\nConteúdo: {2} imagem(ns), {3} vídeo(s), {4} fonte(s).\n{5}\n\nPassou em todas as verificações de segurança. Continue só se confiar na origem.",
+  "ImportConsentAvOk": "O antivírus do Windows verificou: nada encontrado.",
+  "ImportConsentAvMissing": "O antivírus do Windows não conseguiu verificar."
 }

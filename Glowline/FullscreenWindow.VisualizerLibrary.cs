@@ -371,6 +371,10 @@ public partial class FullscreenWindow
                 imported.Add(await _visualizerLibrary.ImportAsync(path));
                 Log.Write($"visualizer library: imported '{Path.GetFileName(path)}'");
             }
+            catch (OperationCanceledException)
+            {
+                Log.Write($"visualizer library import '{Path.GetFileName(path)}': declined");
+            }
             catch (Exception ex)
             {
                 Log.Write($"visualizer library import '{Path.GetFileName(path)}': {ex.Message}");

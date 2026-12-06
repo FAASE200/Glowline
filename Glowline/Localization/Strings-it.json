@@ -532,5 +532,9 @@
   "VisualizerVeilWidthTip": "Quanto lo sfondo si estende oltre le parole",
   "VisualizerVerseSpacing": "Spazio tra le righe",
   "VisualizerWeight": "Spessore",
-  "VisualizerZoom": "Zoom"
+  "VisualizerZoom": "Zoom",
+  "ImportConsentTitle": "Importare questo design?",
+  "ImportConsentBody": "«{0}» di {1}\n\nContenuto: {2} immagine/i, {3} video, {4} font.\n{5}\n\nHa superato tutti i controlli di sicurezza. Continua solo se ti fidi della fonte.",
+  "ImportConsentAvOk": "L’antivirus di Windows l’ha analizzato: nulla trovato.",
+  "ImportConsentAvMissing": "L’antivirus di Windows non ha potuto analizzarlo."
 }

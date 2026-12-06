@@ -157,6 +157,7 @@ public partial class App : Application
             if (option is not null) Loc.SetLanguage(option.Language);
         }
         Designs = new DesignService(Settings.Settings.ActiveDesign);
+        GlowPackageService.ConfirmImport = ImportConsent.Ask;
         _restoreDesignOnExit = SnapshotMode;
         _originalDesign = Settings.Settings.ActiveDesign is null
             ? null

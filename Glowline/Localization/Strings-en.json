@@ -532,5 +532,9 @@
   "VisualizerVeilWidthTip": "How far the backdrop reaches past the words",
   "VisualizerVerseSpacing": "Space between lines",
   "VisualizerWeight": "Weight",
-  "VisualizerZoom": "Zoom"
+  "VisualizerZoom": "Zoom",
+  "ImportConsentTitle": "Import this design?",
+  "ImportConsentBody": "“{0}” by {1}\n\nContents: {2} picture(s), {3} video(s), {4} font(s).\n{5}\n\nIt passed every safety check. Only continue if you trust where it came from.",
+  "ImportConsentAvOk": "Windows antivirus scanned it: nothing found.",
+  "ImportConsentAvMissing": "Windows antivirus could not scan it."
 }
