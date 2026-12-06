@@ -2,103 +2,135 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Glowline.Services;
 
 namespace Glowline;
 
-// Looping the background video.
+// Looping the background video as a straight cut: no transition, no frozen frame, nothing skipped.
 //
-// Root cause of the "black box" at the loop point (measured with a local frame detector, 2026-12-06):
-// a MediaElement that is rewound, or resumed from pause, presents no picture for 2-4 render frames
-// (~130 ms) while Media Foundation restarts its decoder and swaps its video surface. Every restart
-// technique we tried (one player rewound, two players taking turns, MediaTimeline repeat) goes through
-// one of those two steps, so the empty video surface always reached the screen: as a black frame
-// behind the text, seen through the lyrics veil and around the shadows of the lyrics and credits.
-//
-// The fix keeps the picture on screen instead of trying to avoid the gap: one frame of the video
-// (captured once, early in the first play) is held in an Image above the player while it is rewound,
-// and taken away as soon as the player is past that frame again. The restart reads as a straight cut.
-// The cover goes up two frames before the rewind: in the same frame it still let a dark frame through.
-// Verified with docs/handoff-opus/tools/boxcap.py: 0 dark frames over 30+ restarts, 5 videos, 1x/2x,
-// hardware and --soft rendering.
+// Why it is done this way (measured with docs/handoff-opus/tools, 2026-12-06): a MediaElement that is
+// rewound, or started from pause, shows no picture for ~130 ms while Media Foundation restarts its
+// decoder. Rewinding one player always lets that gap reach the screen (black), and holding a still frame
+// over it reads as a stutter. What does not interrupt the picture is changing the playback *rate* of a
+// player that is already running. So the second player is started early, behind the first one, at a
+// crawl (so it is still on its first frames when the first one ends) and set to full speed shortly before the cut, still hidden
+// (a rate change blanks the picture for a frame). The cut only shows or hides the upper player: changing
+// the layer order also blanks the picture for a frame. The finished one is rewound while nobody sees it.
 public partial class FullscreenWindow
 {
-    // How long before the end the cut happens (the check runs every rendered frame).
-    const double VideoCutLeadSeconds = 0.075;
-    // Rendered frames the cover is on screen before the player rewinds under it.
-    const int VideoCoverRaiseFrames = 2;
-    // Where the cover frame is taken from: early in the video, in its first play.
-    const double VideoCoverFrom = 0.10;
-    // The cover goes away once the player is past the covered frame (no step back) and has had this long
-    // (real time) to present again: the empty surface lasts ~130 ms after a rewind.
-    const double VideoCoverRevealAfter = 0.04;
-    const double VideoCoverMinHold = 0.18;
-    const double VideoCoverMaxSeconds = 1.2;
-    // Shorter than this, a frozen cover would be a large part of the clip: the plain restart is used.
-    const double VideoMinLoopSeconds = 1.0;
+    // When the waiting player starts crawling, before the end of the playing one (real seconds).
+    const double VideoArmLeadSeconds = 0.45;
+    // Its speed while it waits: it is still on its first frame when it is primed.
+    const double VideoCrawlRate = 0.02;
+    // When it is switched to full speed, still hidden: a rate change blanks its picture for one frame
+    // 65-90 ms later, which must pass before the cut. So the next loop starts ~0.12 s into the video.
+    const double VideoPrimeLeadSeconds = 0.12;
+    // The cut itself happens this close to the end (checked every rendered frame).
+    const double VideoCutLeadSeconds = 0.012;
+    // How long the old player stays as it is before it is rewound (it is behind the new one by then).
+    const int VideoRewindDelayMs = 500;
+    // Shorter than this there is no room for two players to take turns: the plain restart is used.
+    const double VideoMinLoopSeconds = 1.6;
 
-    Image? _videoCover;
-    BitmapSource? _videoCoverBitmap;
-    TimeSpan _videoCoverAt;
+    MediaElement? _videoB;
+    int _videoCurrent;
+    bool _videoArmed;
+    bool _videoPrimed;
     TimeSpan _videoLength;
-    bool _videoCoverShown;
-    int _videoCoverRaisedFrames;
     bool _videoLoopHooked;
-    DateTime _videoCoverSince;
+    DispatcherTimer? _videoRewindTimer;
+    MediaElement? _videoToRewind;
 
     bool VideoLoaded => VisualizerVideo.Source is not null;
 
-    /// <summary>The element showing the video right now (what the contrast sampler looks at).</summary>
-    FrameworkElement ActiveVideo => _videoCoverShown && _videoCover is not null ? _videoCover : VisualizerVideo;
+    MediaElement VideoOf(int index) => index == 0 ? VisualizerVideo : EnsureVideoB();
 
-    Image EnsureVideoCover()
+    /// <summary>The player showing the video right now (what the contrast sampler looks at).</summary>
+    MediaElement ActiveVideo => VideoOf(_videoCurrent);
+
+    MediaElement StandbyVideo => VideoOf(1 - _videoCurrent);
+
+    MediaElement EnsureVideoB()
     {
-        if (_videoCover is not null) return _videoCover;
-        _videoCover = new Image
+        if (_videoB is not null) return _videoB;
+        var b = new MediaElement
         {
             Stretch = Stretch.Fill,
-            Visibility = Visibility.Collapsed,
+            Opacity = 0,
+            LoadedBehavior = MediaState.Manual,
+            UnloadedBehavior = MediaState.Manual,
+            IsMuted = true,
+            Volume = 0,
+            ScrubbingEnabled = true,
             IsHitTestVisible = false,
         };
-        RenderOptions.SetBitmapScalingMode(_videoCover, BitmapScalingMode.Linear);
-        Panel.SetZIndex(_videoCover, 3);
-        VisualizerMediaCanvas.Children.Add(_videoCover);
-        return _videoCover;
+        b.MediaOpened += (_, __) =>
+        {
+            // Opened by Play(); it waits on its first frame until its turn.
+            if (!ReferenceEquals(b, ActiveVideo))
+            {
+                b.Pause();
+                b.Position = TimeSpan.Zero;
+            }
+            LayoutVisualizerBackground();
+        };
+        b.MediaEnded += VisualizerVideo_MediaEnded;
+        Panel.SetZIndex(b, 0);
+        VisualizerMediaCanvas.Children.Add(b);
+        _videoB = b;
+        return b;
     }
 
     void StartVisualizerVideo(string path)
     {
+        _videoCurrent = 0;
+        _videoArmed = false;
+        _videoPrimed = false;
         _videoLength = TimeSpan.Zero;
-        DropVideoCover();
-        VisualizerVideo.Source = new Uri(path);
+        CancelVideoRewind();
+        var uri = new Uri(path);
+        VisualizerVideo.Source = uri;
+        Panel.SetZIndex(VisualizerVideo, 1);
         // Play() opens the media; MediaOpened pauses it again if the window is minimized.
         VisualizerVideo.Play();
         _visualizerVideoPlaying = true;
+        var b = EnsureVideoB();
+        b.Opacity = 0;
+        Panel.SetZIndex(b, 0);
+        b.Source = uri;
+        b.Play();
     }
 
     void StopVisualizerVideo()
     {
         UnhookVideoLoop();
+        CancelVideoRewind();
+        _videoCurrent = 0;
+        _videoArmed = false;
+        _videoPrimed = false;
         _videoLength = TimeSpan.Zero;
-        DropVideoCover();
-        VisualizerVideo.Opacity = 0;
-        VisualizerVideo.Stop();
-        VisualizerVideo.Source = null;
+        foreach (var player in new[] { VisualizerVideo, _videoB })
+        {
+            if (player is null) continue;
+            player.BeginAnimation(OpacityProperty, null);
+            player.Opacity = 0;
+            player.Stop();
+            player.Source = null;
+        }
     }
 
-    void DropVideoCover()
+    /// <summary>Lays the second player exactly over the first one.</summary>
+    void LayoutVideoStandby()
     {
-        _videoCoverShown = false;
-        _videoCoverRaisedFrames = 0;
-        _videoCoverBitmap = null;
-        _videoCoverAt = TimeSpan.Zero;
-        if (_videoCover is null) return;
-        _videoCover.Visibility = Visibility.Collapsed;
-        _videoCover.Source = null;
+        if (_videoB is null) return;
+        _videoB.Width = VisualizerVideo.Width;
+        _videoB.Height = VisualizerVideo.Height;
+        Canvas.SetLeft(_videoB, Canvas.GetLeft(VisualizerVideo));
+        Canvas.SetTop(_videoB, Canvas.GetTop(VisualizerVideo));
     }
 
-    /// <summary>Called when the player knows how long the video is.</summary>
+    /// <summary>Called when the first player knows how long the video is.</summary>
     void VideoOpenedFirst()
     {
         _videoLength = VisualizerVideo.NaturalDuration.HasTimeSpan ? VisualizerVideo.NaturalDuration.TimeSpan : TimeSpan.Zero;
@@ -106,7 +138,6 @@ public partial class FullscreenWindow
         if (ShouldRunVisualizer()) HookVideoLoop();
     }
 
-    // The loop check runs with the render loop: a 30 ms timer could miss the end by a frame or two.
     void HookVideoLoop()
     {
         if (_videoLoopHooked || _videoLength.TotalSeconds < VideoMinLoopSeconds) return;
@@ -125,175 +156,144 @@ public partial class FullscreenWindow
     {
         UnhookVideoLoop();
         VisualizerVideo.Pause();
+        _videoB?.Pause();
+        Disarm();
     }
 
     void VideoResumeAll()
     {
-        VisualizerVideo.Play();
+        ActiveVideo.SpeedRatio = VideoSpeed();
+        ActiveVideo.Play();
         HookVideoLoop();
+    }
+
+    /// <summary>Puts the waiting player back on its first frame, paused (after a pause or a speed change).</summary>
+    void Disarm()
+    {
+        if (!_videoArmed) return;
+        _videoArmed = false;
+        _videoPrimed = false;
+        var standby = StandbyVideo;
+        standby.Pause();
+        standby.Position = TimeSpan.Zero;
     }
 
     internal void VideoSetSpeed(double speed)
     {
         if (!VideoLoaded) return;
-        VisualizerVideo.SpeedRatio = speed;
+        ActiveVideo.SpeedRatio = speed;
+        Disarm();
     }
 
     double VideoSpeed() => Math.Clamp(Visualizer.BackgroundSpeed, 0.25, 2);
 
     void VideoLoopFrame(object? sender, EventArgs e)
     {
-        if (!_visualizerVideoPlaying || !VideoLoaded) return;
-        var position = VisualizerVideo.Position;
+        if (!_visualizerVideoPlaying || !VideoLoaded || _videoLength.TotalSeconds < VideoMinLoopSeconds) return;
+        var active = ActiveVideo;
+        var remaining = (_videoLength - active.Position).TotalSeconds / VideoSpeed();
 
-        if (_videoCoverRaisedFrames > 0)
+        if (!_videoArmed && remaining <= VideoArmLeadSeconds && remaining > VideoCutLeadSeconds)
         {
-            // The cover is up; once it has been on screen for a couple of frames the player rewinds under it.
-            if (++_videoCoverRaisedFrames > VideoCoverRaiseFrames) RewindUnderCover();
+            // The waiting player starts moving (behind the playing one), so its picture is live at the cut.
+            var standby = StandbyVideo;
+            if (standby.Source is null) return;
+            CancelVideoRewind();
+            // The lower player can be fully visible: the upper one still covers it. The upper one stays
+            // hidden until the cut.
+            if (ReferenceEquals(standby, _videoB)) SetVideoOpacity(standby, 1);
+            standby.SpeedRatio = VideoCrawlRate;
+            standby.Play();
+            _videoArmed = true;
             return;
         }
 
-        if (_videoCoverShown)
+        if (_videoArmed && !_videoPrimed && remaining <= VideoPrimeLeadSeconds)
         {
-            // Past the covered frame again (and never stuck if the clock does not move): show the player.
-            var held = (DateTime.UtcNow - _videoCoverSince).TotalSeconds;
-            if (held >= VideoCoverMinHold && position >= _videoCoverAt + TimeSpan.FromSeconds(VideoCoverRevealAfter)
-                    && position < _videoLength - TimeSpan.FromSeconds(0.2)
-                || held > VideoCoverMaxSeconds)
-            {
-                _videoCoverShown = false;
-                _videoCover!.Visibility = Visibility.Collapsed;
-            }
-            return;
+            StandbyVideo.SpeedRatio = VideoSpeed();
+            _videoPrimed = true;
         }
 
-        if (_videoCoverBitmap is null && position.TotalSeconds >= VideoCoverFrom && position.TotalSeconds <= VideoCoverMaxSeconds * 0.5)
-            CaptureVideoCover(position);
-
-        var remaining = (_videoLength - position).TotalSeconds / VideoSpeed();
-        if (remaining <= VideoCutLeadSeconds) RestartVideo();
+        if (remaining <= VideoCutLeadSeconds) CutToNextVideo();
     }
 
-    /// <summary>Keeps one real frame of the video (from its start) to hold on screen while the player rewinds.</summary>
-    void CaptureVideoCover(TimeSpan position)
+    /// <summary>The restart: the crawling player comes to the front at full speed; the finished one steps back.</summary>
+    void CutToNextVideo()
     {
-        var w = VisualizerVideo.NaturalVideoWidth;
-        var h = VisualizerVideo.NaturalVideoHeight;
-        if (w < 2 || h < 2) return;
-        // Natural size, capped: it is stretched like the player, so it lines up at any zoom or fit.
-        var scale = Math.Min(1, 1920.0 / Math.Max(w, h));
-        var pw = Math.Max(2, (int)Math.Round(w * scale));
-        var ph = Math.Max(2, (int)Math.Round(h * scale));
-        try
+        var finished = ActiveVideo;
+        var next = StandbyVideo;
+        if (next.Source is null) return;
+        if (!_videoArmed)
         {
-            var visual = new DrawingVisual();
-            using (var dc = visual.RenderOpen())
-                dc.DrawRectangle(new VisualBrush(VisualizerVideo) { Stretch = Stretch.Fill }, null, new Rect(0, 0, pw, ph));
-            var bitmap = new RenderTargetBitmap(pw, ph, 96, 96, PixelFormats.Pbgra32);
-            bitmap.Render(visual);
-            // A frame that is still empty (the player has not drawn yet) is no use: try again next frame.
-            var probe = new byte[4 * 16];
-            var empty = true;
-            for (var i = 1; i <= 4 && empty; i++)
-            {
-                bitmap.CopyPixels(new Int32Rect(pw * i / 5, ph / 2, 16, 1), probe, 4 * 16, 0);
-                for (var k = 0; k < probe.Length; k += 4)
-                    if (probe[k + 3] > 0 && (probe[k] > 3 || probe[k + 1] > 3 || probe[k + 2] > 3)) { empty = false; break; }
-            }
-            if (empty) return;
-            _videoCoverBitmap = Opaque(bitmap);
-            _videoCoverAt = position;
-            var cover = EnsureVideoCover();
-            cover.Source = bitmap;
-            LayoutVideoCover();
+            // Never armed (the end came too soon): start it now; this one may show the decoder gap.
+            next.Position = TimeSpan.Zero;
+            next.Play();
         }
-        catch (Exception ex)
+        if (!_videoPrimed) next.SpeedRatio = VideoSpeed();
+        // The layers never change order (re-ordering them blanks the picture for a frame): the first player
+        // is always on top, and the cut shows it or hides it.
+        if (ReferenceEquals(next, VisualizerVideo)) SetVideoOpacity(next, 1);
+        else
         {
-            Log.Write("visualizer video cover: " + ex.Message);
-            _videoCoverAt = TimeSpan.FromSeconds(VideoCoverMaxSeconds); // stop trying
-            _videoCoverBitmap = null;
+            SetVideoOpacity(next, 1);
+            SetVideoOpacity(finished, 0);
         }
+        finished.Pause();
+        _videoArmed = false;
+        _videoPrimed = false;
+        _videoCurrent = 1 - _videoCurrent;
+        InvalidateVisualizerContrast();
+
+        // Rewound later, once the new one has been on screen for a while (rewinding empties its picture,
+        // which is fine only once it is hidden behind the other).
+        _videoToRewind = finished;
+        _videoRewindTimer ??= CreateRewindTimer();
+        _videoRewindTimer.Stop();
+        _videoRewindTimer.Start();
     }
 
-    /// <summary>
-    /// The copy of a video frame can come back partly transparent (software rendering hands the frame over
-    /// with alpha below 1). Over the empty player that reads as a dark frame, so the pixels are made opaque.
-    /// </summary>
-    static BitmapSource Opaque(BitmapSource source)
+    static void SetVideoOpacity(MediaElement player, double value)
     {
-        var w = source.PixelWidth;
-        var h = source.PixelHeight;
-        var pixels = new byte[w * h * 4];
-        source.CopyPixels(pixels, w * 4, 0);
-        for (var i = 0; i < pixels.Length; i += 4)
+        // The first player fades in when the video opens; that animation would hold its value.
+        player.BeginAnimation(OpacityProperty, null);
+        player.Opacity = value;
+    }
+
+    DispatcherTimer CreateRewindTimer()
+    {
+        var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(VideoRewindDelayMs) };
+        timer.Tick += (_, __) =>
         {
-            int a = pixels[i + 3];
-            if (a == 255) continue;
-            if (a == 0)
-            {
-                pixels[i] = pixels[i + 1] = pixels[i + 2] = 0;
-            }
-            else
-            {
-                pixels[i] = (byte)Math.Min(255, pixels[i] * 255 / a);
-                pixels[i + 1] = (byte)Math.Min(255, pixels[i + 1] * 255 / a);
-                pixels[i + 2] = (byte)Math.Min(255, pixels[i + 2] * 255 / a);
-            }
-            pixels[i + 3] = 255;
-        }
-        var opaque = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, pixels, w * 4);
-        opaque.Freeze();
-        return opaque;
+            timer.Stop();
+            var player = _videoToRewind;
+            _videoToRewind = null;
+            if (player is null || ReferenceEquals(player, ActiveVideo) || player.Source is null) return;
+            player.SpeedRatio = VideoSpeed();
+            player.Position = TimeSpan.Zero;
+        };
+        return timer;
     }
 
-    /// <summary>The cover sits exactly where the player is.</summary>
-    void LayoutVideoCover()
+    void CancelVideoRewind()
     {
-        if (_videoCover is null) return;
-        _videoCover.Width = VisualizerVideo.Width;
-        _videoCover.Height = VisualizerVideo.Height;
-        Canvas.SetLeft(_videoCover, Canvas.GetLeft(VisualizerVideo));
-        Canvas.SetTop(_videoCover, Canvas.GetTop(VisualizerVideo));
-    }
-
-    /// <summary>
-    /// The restart itself, in two steps: the held frame goes on top first, and the player rewinds a couple of
-    /// frames later. Rewinding in the same frame as the cover appears lets one dark frame through (the new
-    /// image is not on screen yet when the player empties its surface; measured with software rendering).
-    /// </summary>
-    void RestartVideo()
-    {
-        if (_videoCoverBitmap is null || _videoCover is null)
-        {
-            RewindVideo();
-            return;
-        }
-        if (_videoCoverRaisedFrames > 0 || _videoCoverShown) return;
-        LayoutVideoCover();
-        _videoCover.Visibility = Visibility.Visible;
-        _videoCoverRaisedFrames = 1;
-    }
-
-    void RewindUnderCover()
-    {
-        _videoCoverRaisedFrames = 0;
-        _videoCoverShown = true;
-        _videoCoverSince = DateTime.UtcNow;
-        RewindVideo();
-    }
-
-    void RewindVideo()
-    {
-        VisualizerVideo.Position = TimeSpan.Zero;
-        VisualizerVideo.Play();
+        _videoRewindTimer?.Stop();
+        var player = _videoToRewind;
+        _videoToRewind = null;
+        if (player is not null && !ReferenceEquals(player, ActiveVideo) && player.Source is not null)
+            player.Position = TimeSpan.Zero;
     }
 
     void VisualizerVideo_MediaEnded(object sender, RoutedEventArgs e)
     {
+        if (sender is not MediaElement element || !ReferenceEquals(element, ActiveVideo) || !ShouldRunVisualizer()) return;
+        if (_videoLength.TotalSeconds >= VideoMinLoopSeconds)
+        {
+            CutToNextVideo();
+            return;
+        }
+        // Too short for two players: the plain restart.
         InvalidateVisualizerContrast();
-        if (!ShouldRunVisualizer()) return;
-        // Normally the render-loop check has already restarted it; this is the fallback (and short clips).
-        if (_videoCoverRaisedFrames > 0) RewindUnderCover();
-        else if (!_videoCoverShown) RewindVideo();
+        element.Position = TimeSpan.Zero;
+        element.Play();
     }
 }

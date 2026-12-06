@@ -1,5 +1,6 @@
 param([string]$Exe,[int]$Seconds=20,[string]$Extra="")
-taskkill /F /IM Glowline.exe 2>$null | Out-Null
+# Only test builds: the user's installed Glowline stays open.
+Get-Process Glowline -ErrorAction SilentlyContinue | Where-Object { $_.Path -notlike '*Programs*' } | Stop-Process -Force
 Start-Sleep -Milliseconds 800
 $env:GLOWLINE_DATA_DIR='C:\Users\faaS\glowline-test'
 $sw=[Diagnostics.Stopwatch]::StartNew()

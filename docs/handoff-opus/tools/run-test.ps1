@@ -1,5 +1,6 @@
 param([string]$Video="bg-f949737a78a3f6a93e70ff79.mp4",[double]$Speed=1,[string]$Extra="")
-taskkill /F /IM Glowline.exe 2>$null | Out-Null
+# Only test builds: the user's installed Glowline stays open.
+Get-Process Glowline -ErrorAction SilentlyContinue | Where-Object { $_.Path -notlike '*Programs*' } | Stop-Process -Force
 Start-Sleep -Milliseconds 600
 $env:GLOWLINE_DATA_DIR='C:\Users\faaS\glowline-test'
 python -I "$PSScriptRoot\variant.py" "BackgroundFile=`"$Video`"" "BackgroundSpeed=$Speed" BackgroundKind=3 | Out-Null
