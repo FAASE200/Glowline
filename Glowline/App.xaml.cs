@@ -821,6 +821,11 @@ public partial class App : Application
                 await Task.Delay(1500);
                 Log.Write("visualizer: " + fullscreen.DebugVisualizer());
                 SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer.png"), Colors.Black);
+                // A frame from the middle of the letter-by-letter credits animation.
+                Log.Write("visualizer credits letters: " + fullscreen.DebugCreditLetters(0.45));
+                await Task.Delay(200);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-credits-letters.png"), Colors.Black);
+                fullscreen.DebugCreditLetters(1);
                 fullscreen.DebugSetVisualizer(true, null, editing: true);
                 await Task.Delay(400);
                 SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-edit.png"), Colors.Black);

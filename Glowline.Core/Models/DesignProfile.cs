@@ -15,6 +15,8 @@ public enum EasingKind { EaseOut, EaseInOut, Linear, Spring, Bounce }
 public enum ChromeStyle { Rounded, Minimal, Hidden }
 public enum VisualizerBackgroundKind { Color, Image, Gif, Video }
 
+public enum VisualizerCreditsAnimation { Fade, Letters, LettersLoop }
+
 public abstract class DesignModel : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -242,6 +244,7 @@ public sealed class DesignVisualizer : DesignModel
     private double _backgroundDim = 0.3;
     private bool _showCredits = true;
     private double _creditsSize = 22;
+    private VisualizerCreditsAnimation _creditsAnimation = VisualizerCreditsAnimation.Letters;
     private double _lyricsX = 0.5;
     private double _lyricsY = 0.55;
     private double _lyricsWidthPercent = 64;
@@ -257,6 +260,9 @@ public sealed class DesignVisualizer : DesignModel
     public double BackgroundDim { get => _backgroundDim; set => Set(ref _backgroundDim, value); }
     public bool ShowCredits { get => _showCredits; set => Set(ref _showCredits, value); }
     public double CreditsSize { get => _creditsSize; set => Set(ref _creditsSize, value); }
+
+    /// <summary>How the credits come and go: a plain fade, letter by letter in random order, or letter by letter on a loop.</summary>
+    public VisualizerCreditsAnimation CreditsAnimation { get => _creditsAnimation; set => Set(ref _creditsAnimation, value); }
 
     /// <summary>Center of the lyrics block as a fraction of the window width (0..1).</summary>
     public double LyricsX { get => _lyricsX; set => Set(ref _lyricsX, value); }

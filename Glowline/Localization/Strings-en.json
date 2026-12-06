@@ -434,5 +434,8 @@
   "VisualizerKindVideo": "Looping video",
   "VisualizerKindGif": "Animated GIF",
   "VisualizerKindImage": "Image",
-  "VisualizerVideoFailed": "This video can't be played. Try an MP4 (H.264) file."
+  "VisualizerVideoFailed": "This video can't be played. Try an MP4 (H.264) file.",
+  "VisualizerCreditsAnim": "Animation",
+  "VisualizerAnimLetters": "Letters",
+  "VisualizerAnimLoop": "Loop"
 }

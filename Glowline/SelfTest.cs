@@ -44,6 +44,7 @@ internal static class SelfTest
             design.Visualizer.LyricsY = 0.75;
             design.Visualizer.LyricsScale = 1.4;
             design.Visualizer.ShowCredits = false;
+            design.Visualizer.CreditsAnimation = VisualizerCreditsAnimation.LettersLoop;
             var package = Path.Combine(root, "visualizer.glow");
             GlowPackageService.ExportAsync(design, null, package).GetAwaiter().GetResult();
 
@@ -54,7 +55,8 @@ internal static class SelfTest
             check(back.Enabled && back.BackgroundKind == VisualizerBackgroundKind.Image && resolved is not null &&
                   File.ReadAllBytes(resolved).AsSpan().SequenceEqual(png) &&
                   Math.Abs(back.LyricsX - 0.25) < 1e-9 && Math.Abs(back.LyricsY - 0.75) < 1e-9 &&
-                  Math.Abs(back.LyricsScale - 1.4) < 1e-9 && !back.ShowCredits,
+                  Math.Abs(back.LyricsScale - 1.4) < 1e-9 && !back.ShowCredits &&
+                  back.CreditsAnimation == VisualizerCreditsAnimation.LettersLoop,
                 "glow package carries the visualizer and its background file");
 
             var listed = GlowPackageService.ImportAsync(package, includeBackground: false).GetAwaiter().GetResult();

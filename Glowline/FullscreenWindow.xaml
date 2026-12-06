@@ -707,6 +707,18 @@
                                        Foreground="{DynamicResource SettingsMuted}"/>
                             <Slider x:Name="VisualizerCreditsSizeSlider" Minimum="12" Maximum="48" SmallChange="1"
                                     Margin="0,4,0,0" Style="{StaticResource SettingsSlider}"/>
+                            <TextBlock Text="{loc:T VisualizerCreditsAnim}" FontSize="12" Margin="0,12,0,0"
+                                       Foreground="{DynamicResource SettingsMuted}"/>
+                            <Border Style="{StaticResource SettingsSegmentBar}" Margin="0,6,0,0">
+                                <UniformGrid Columns="3">
+                                    <RadioButton x:Name="VisualizerCreditsAnimFade" Content="{loc:T Fade}"
+                                                 Style="{StaticResource SettingsSegment}" GroupName="VisualizerCreditsAnim"/>
+                                    <RadioButton x:Name="VisualizerCreditsAnimLetters" Content="{loc:T VisualizerAnimLetters}"
+                                                 Style="{StaticResource SettingsSegment}" GroupName="VisualizerCreditsAnim"/>
+                                    <RadioButton x:Name="VisualizerCreditsAnimLoop" Content="{loc:T VisualizerAnimLoop}"
+                                                 Style="{StaticResource SettingsSegment}" GroupName="VisualizerCreditsAnim"/>
+                                </UniformGrid>
+                            </Border>
                         </StackPanel>
                     </StackPanel>
                 </Border>

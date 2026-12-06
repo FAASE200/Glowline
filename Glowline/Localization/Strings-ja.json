@@ -434,5 +434,8 @@
   "VisualizerKindVideo": "ループ動画",
   "VisualizerKindGif": "アニメーションGIF",
   "VisualizerKindImage": "画像",
-  "VisualizerVideoFailed": "この動画は再生できません。MP4（H.264）ファイルをお試しください。"
+  "VisualizerVideoFailed": "この動画は再生できません。MP4（H.264）ファイルをお試しください。",
+  "VisualizerCreditsAnim": "アニメーション",
+  "VisualizerAnimLetters": "1文字ずつ",
+  "VisualizerAnimLoop": "ループ"
 }

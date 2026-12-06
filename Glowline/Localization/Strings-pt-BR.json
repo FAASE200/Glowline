@@ -434,5 +434,8 @@
   "VisualizerKindVideo": "Vídeo em loop",
   "VisualizerKindGif": "GIF animado",
   "VisualizerKindImage": "Imagem",
-  "VisualizerVideoFailed": "Este vídeo não pode ser reproduzido. Tente um arquivo MP4 (H.264)."
+  "VisualizerVideoFailed": "Este vídeo não pode ser reproduzido. Tente um arquivo MP4 (H.264).",
+  "VisualizerCreditsAnim": "Animação",
+  "VisualizerAnimLetters": "Letras",
+  "VisualizerAnimLoop": "Em loop"
 }

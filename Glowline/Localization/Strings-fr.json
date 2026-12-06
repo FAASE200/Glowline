@@ -434,5 +434,8 @@
   "VisualizerKindVideo": "Vidéo en boucle",
   "VisualizerKindGif": "GIF animé",
   "VisualizerKindImage": "Image",
-  "VisualizerVideoFailed": "Impossible de lire cette vidéo. Essayez un fichier MP4 (H.264)."
+  "VisualizerVideoFailed": "Impossible de lire cette vidéo. Essayez un fichier MP4 (H.264).",
+  "VisualizerCreditsAnim": "Animation",
+  "VisualizerAnimLetters": "Lettres",
+  "VisualizerAnimLoop": "En boucle"
 }

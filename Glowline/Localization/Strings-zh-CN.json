@@ -434,5 +434,8 @@
   "VisualizerKindVideo": "循环视频",
   "VisualizerKindGif": "动态 GIF",
   "VisualizerKindImage": "图片",
-  "VisualizerVideoFailed": "无法播放此视频。请尝试 MP4（H.264）文件。"
+  "VisualizerVideoFailed": "无法播放此视频。请尝试 MP4（H.264）文件。",
+  "VisualizerCreditsAnim": "动画",
+  "VisualizerAnimLetters": "逐字",
+  "VisualizerAnimLoop": "循环"
 }

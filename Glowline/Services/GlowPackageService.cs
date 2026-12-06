@@ -354,6 +354,7 @@ public static class GlowPackageService
         Num(sb, "backgroundDim", v.BackgroundDim); sb.Append(',');
         Bool(sb, "showCredits", v.ShowCredits); sb.Append(',');
         Num(sb, "creditsSize", v.CreditsSize); sb.Append(',');
+        Str(sb, "creditsAnimation", v.CreditsAnimation.ToString()); sb.Append(',');
         Num(sb, "lyricsX", v.LyricsX); sb.Append(',');
         Num(sb, "lyricsY", v.LyricsY); sb.Append(',');
         Num(sb, "lyricsWidthPercent", v.LyricsWidthPercent); sb.Append(',');
@@ -534,6 +535,7 @@ public static class GlowPackageService
                 v.BackgroundDim = GetDouble(vis, "backgroundDim", 0, 0.85, v.BackgroundDim);
                 v.ShowCredits = GetBool(vis, "showCredits", v.ShowCredits);
                 v.CreditsSize = GetDouble(vis, "creditsSize", 12, 48, v.CreditsSize);
+                v.CreditsAnimation = GetEnum<VisualizerCreditsAnimation>(vis, "creditsAnimation", v.CreditsAnimation);
                 v.LyricsX = GetDouble(vis, "lyricsX", 0, 1, v.LyricsX);
                 v.LyricsY = GetDouble(vis, "lyricsY", 0, 1, v.LyricsY);
                 v.LyricsWidthPercent = GetDouble(vis, "lyricsWidthPercent", 25, 95, v.LyricsWidthPercent);

@@ -434,5 +434,8 @@
   "VisualizerKindVideo": "반복 동영상",
   "VisualizerKindGif": "움직이는 GIF",
   "VisualizerKindImage": "이미지",
-  "VisualizerVideoFailed": "이 동영상은 재생할 수 없어요. MP4(H.264) 파일을 사용해 보세요."
+  "VisualizerVideoFailed": "이 동영상은 재생할 수 없어요. MP4(H.264) 파일을 사용해 보세요.",
+  "VisualizerCreditsAnim": "애니메이션",
+  "VisualizerAnimLetters": "글자별",
+  "VisualizerAnimLoop": "반복"
 }

@@ -38,6 +38,11 @@ public partial class FullscreenWindow
     bool _loadingVisualizerMenu;
     string _visualizerLoadedKey = "";
     string _visualizerCreditsText = "";
+    readonly List<SolidColorBrush> _creditLetters = new();
+    int _creditsPlainLength;
+    int _creditsGeneration;
+    DispatcherTimer? _creditsLoopTimer;
+    readonly Random _creditsRandom = new();
     VisualizerMenuKind _visualizerMenu = VisualizerMenuKind.None;
     CancellationTokenSource? _visualizerLoadCts;
     bool _visualizerVideoReady;
@@ -131,6 +136,10 @@ public partial class FullscreenWindow
             PersistVisualizer();
         };
 
+        VisualizerCreditsAnimFade.Checked += (_, __) => SetCreditsAnimation(VisualizerCreditsAnimation.Fade);
+        VisualizerCreditsAnimLetters.Checked += (_, __) => SetCreditsAnimation(VisualizerCreditsAnimation.Letters);
+        VisualizerCreditsAnimLoop.Checked += (_, __) => SetCreditsAnimation(VisualizerCreditsAnimation.LettersLoop);
+
         foreach (var hex in VisualizerSwatchColors)
         {
             var color = ParseColor(hex);
@@ -192,6 +201,9 @@ public partial class FullscreenWindow
         {
             if (_visualizerEditing) EndVisualizerEditing(persist: false);
             VisualizerLayer.Visibility = Visibility.Collapsed;
+            StopCreditsLoop();
+            _creditsGeneration++;
+            _visualizerCreditsText = "";
             UnloadVisualizerBackground();
             if (changed)
             {
@@ -314,20 +326,9 @@ public partial class FullscreenWindow
         if (!string.IsNullOrWhiteSpace(track?.Artist)) parts.Add(track!.Artist.Trim());
         if (!string.IsNullOrWhiteSpace(track?.Album)) parts.Add(track!.Album.Trim());
         var text = parts.Count == 0 ? Loc.T("NoPlayback") : string.Join(" - ", parts);
-        if (text == _visualizerCreditsText && VisualizerCredits.Text == text) return;
+        if (text == _visualizerCreditsText && _creditLetters.Count + _creditsPlainLength > 0) return;
         _visualizerCreditsText = text;
-        VisualizerCredits.Text = text;
-        if (!animate || App.Designs.Active.ReduceMotion)
-        {
-            VisualizerCredits.BeginAnimation(OpacityProperty, null);
-            VisualizerCredits.Opacity = 1;
-            return;
-        }
-        VisualizerCredits.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(520))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-            });
+        ShowVisualizerCredits(text, animate);
     }
 
     void ApplyVisualizerCreditsStyle()
@@ -336,6 +337,7 @@ public partial class FullscreenWindow
         VisualizerCredits.FontSize = Math.Clamp(v.CreditsSize, 12, 48);
         var light = VisualizerIsLight();
         VisualizerCredits.Foreground = new SolidColorBrush(VisualizerInk());
+        ApplyCreditLetterInk(VisualizerInk());
         if (VisualizerCredits.Effect is System.Windows.Media.Effects.DropShadowEffect shadow)
             shadow.Opacity = light ? 0 : 0.55;
         // Hidden credits stay reachable while editing, faded, so they can be turned back on.
@@ -787,6 +789,8 @@ public partial class FullscreenWindow
         ApplyChromeTheme();
         ApplyVisualizerCreditsStyle();
         if (persist) PersistVisualizer();
+        // The loop waits while editing; start a fresh round from here.
+        StartCreditsLoopIfNeeded();
         WakeChrome();
     }
 
@@ -826,6 +830,9 @@ public partial class FullscreenWindow
         VisualizerLyricsWidthSlider.Value = Math.Clamp(v.LyricsWidthPercent, 25, 95);
         VisualizerShowCreditsCheck.IsChecked = v.ShowCredits;
         VisualizerCreditsSizeSlider.Value = Math.Clamp(v.CreditsSize, 12, 48);
+        VisualizerCreditsAnimFade.IsChecked = v.CreditsAnimation == VisualizerCreditsAnimation.Fade;
+        VisualizerCreditsAnimLetters.IsChecked = v.CreditsAnimation == VisualizerCreditsAnimation.Letters;
+        VisualizerCreditsAnimLoop.IsChecked = v.CreditsAnimation == VisualizerCreditsAnimation.LettersLoop;
         var hasFile = v.BackgroundKind != VisualizerBackgroundKind.Color &&
                       VisualizerMediaStore.Resolve(v.BackgroundFile) is not null;
         VisualizerFileRow.Visibility = hasFile ? Visibility.Visible : Visibility.Collapsed;
@@ -1018,5 +1025,5 @@ public partial class FullscreenWindow
         $"video={_visualizerVideoReady}/{_visualizerVideoPlaying} " +
         $"box={Canvas.GetLeft(VisualizerLyricsBox):F0},{Canvas.GetTop(VisualizerLyricsBox):F0} " +
         $"{VisualizerLyricsBox.ActualWidth:F0}x{VisualizerLyricsBox.ActualHeight:F0} " +
-        $"host={(LyricsHost.Parent as FrameworkElement)?.Name} credits='{VisualizerCredits.Text}'";
+        $"host={(LyricsHost.Parent as FrameworkElement)?.Name} credits='{_visualizerCreditsText}'";
 }

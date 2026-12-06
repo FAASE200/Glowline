@@ -142,6 +142,7 @@ public sealed class DesignService
         else if (VisualizerMediaStore.KindForFile(file) is { } kind) v.BackgroundKind = kind;
         v.BackgroundDim = Clamp(v.BackgroundDim, 0, 0.85, 0.3);
         v.CreditsSize = Clamp(v.CreditsSize, 12, 48, 22);
+        if (!Enum.IsDefined(v.CreditsAnimation)) v.CreditsAnimation = VisualizerCreditsAnimation.Letters;
         v.LyricsX = Clamp(v.LyricsX, 0, 1, 0.5);
         v.LyricsY = Clamp(v.LyricsY, 0, 1, 0.55);
         v.LyricsWidthPercent = Clamp(v.LyricsWidthPercent, 25, 95, 64);

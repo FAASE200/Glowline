@@ -434,5 +434,8 @@
   "VisualizerKindVideo": "Video in Schleife",
   "VisualizerKindGif": "Animiertes GIF",
   "VisualizerKindImage": "Bild",
-  "VisualizerVideoFailed": "Dieses Video kann nicht abgespielt werden. Versuch eine MP4-Datei (H.264)."
+  "VisualizerVideoFailed": "Dieses Video kann nicht abgespielt werden. Versuch eine MP4-Datei (H.264).",
+  "VisualizerCreditsAnim": "Animation",
+  "VisualizerAnimLetters": "Buchstaben",
+  "VisualizerAnimLoop": "Schleife"
 }

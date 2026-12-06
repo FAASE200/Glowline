@@ -434,5 +434,8 @@
   "VisualizerKindVideo": "Видео по кругу",
   "VisualizerKindGif": "Анимированный GIF",
   "VisualizerKindImage": "Изображение",
-  "VisualizerVideoFailed": "Не удалось воспроизвести видео. Попробуйте файл MP4 (H.264)."
+  "VisualizerVideoFailed": "Не удалось воспроизвести видео. Попробуйте файл MP4 (H.264).",
+  "VisualizerCreditsAnim": "Анимация",
+  "VisualizerAnimLetters": "По буквам",
+  "VisualizerAnimLoop": "По кругу"
 }
