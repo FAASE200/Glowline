@@ -352,6 +352,7 @@ public partial class FullscreenWindow
         var hadArt = CoverA.Source is not null || CoverB.Source is not null;
         var previousCentered = _centeredTheme;
         ApplyArtBitmaps(bmp);
+        SetSceneArt(bmp);
         ThemePaletteService.UpdateFromBitmap(bmp);
         var fusion = TrySampleBorderColor(bmp, out var fusionColor, out var fixedBackground);
         _detectedFusionColor = fusion ? fusionColor : (Color?)null;

@@ -110,6 +110,7 @@ public partial class FullscreenWindow
 
     void WireVisualizerLibrary()
     {
+        VisualizerDockButton.Click += (_, __) => ToggleBuilderDock();
         VisualizerLibraryButton.Click += (_, __) =>
         {
             if (_visualizerMenu == VisualizerMenuKind.Library) CloseVisualizerMenu();

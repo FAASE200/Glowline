@@ -169,6 +169,7 @@ public partial class FullscreenWindow
     void BackgroundHit_MouseDown(object sender, MouseButtonEventArgs e)
     {
         if (!_visualizerEditing) return;
+        SelectLayer(null);
         _backgroundDragging = true;
         _backgroundDragMoved = false;
         _backgroundDragStart = e.GetPosition(VisualizerLayer);
@@ -436,6 +437,9 @@ public partial class FullscreenWindow
             var media = files.FirstOrDefault(f => VisualizerMediaStore.KindForFile(f) is not null);
             if (media is not null)
             {
+                // While building, a dropped picture becomes a layer; the Background menu replaces the background.
+                if (_visualizerEditing && VisualizerMediaStore.KindForFile(media) is VisualizerBackgroundKind.Image or VisualizerBackgroundKind.Gif
+                    && await AddSceneImageAsync(media)) return;
                 await SetVisualizerBackgroundFileAsync(media);
                 return;
             }

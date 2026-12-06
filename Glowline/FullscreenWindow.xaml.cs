@@ -590,6 +590,11 @@ public partial class FullscreenWindow : Window
     {
         // Typing a name in the visualizer library: keys belong to the text box.
         if (Keyboard.FocusedElement is System.Windows.Controls.TextBox && e.Key != Key.Escape) return;
+        if (HandleSceneKey(e))
+        {
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Space &&
             Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase) return;
         if ((_settingsPanelOpen || _visualizerMenu != VisualizerMenuKind.None) &&
@@ -902,6 +907,7 @@ public partial class FullscreenWindow : Window
         ApplyCoverMotion(dt);
         DesignParticles.Update(dt, App.SoundSense?.Beat ?? 0);
         ApplyTextStyle(false);
+        UpdateScene(dt);
 
         if (_lyrics.State == LyricsState.Synced && _lines.Count > 0 && _blocks.Count > 0)
         {

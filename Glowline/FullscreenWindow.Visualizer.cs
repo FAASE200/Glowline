@@ -205,6 +205,7 @@ public partial class FullscreenWindow
             StopCreditsLoop();
             StopVisualizerContrast();
             VisualizerLyricsSlot.Effect = null;
+            SyncScene();
             _creditsGeneration++;
             _visualizerCreditsText = "";
             UnloadVisualizerBackground();
@@ -227,6 +228,7 @@ public partial class FullscreenWindow
         LoadVisualizerBackground();
         ApplyVisualizerCreditsStyle();
         UpdateVisualizerCredits(animate: false);
+        SyncScene();
         LayoutVisualizer();
         ApplyVisualizerBackdrop();
         StartVisualizerContrast();
@@ -297,8 +299,9 @@ public partial class FullscreenWindow
 
         PlaceVisualizerCredits();
         LayoutVisualizerBackground();
+        LayoutScene();
         // A narrow window has no room for the hint in the edit bar.
-        VisualizerEditHint.Visibility = w < 1180 ? Visibility.Collapsed : Visibility.Visible;
+        VisualizerEditHint.Visibility = w < 1180 + (BuilderDockOpen ? DockWidth + 44 : 0) ? Visibility.Collapsed : Visibility.Visible;
         if (VisualizerMenu.Visibility == Visibility.Visible)
             VisualizerMenu.MaxHeight = Math.Max(220, VisualizerMenuBottomLimit(h) - 76);
         UpdateVisualizerVeil(animate: false);
@@ -827,6 +830,8 @@ public partial class FullscreenWindow
         VisualizerBackgroundHit.IsHitTestVisible = true;
         VisualizerEditBar.Visibility = Visibility.Visible;
         HintText.Visibility = Visibility.Collapsed;
+        SetSceneEditing(true);
+        ShowBuilderDock(!_dockHiddenByUser);
         ApplyChromeTheme();
         ApplyVisualizerCreditsStyle();
         VisualizerEditBar.Opacity = 0;
@@ -847,6 +852,9 @@ public partial class FullscreenWindow
         VisualizerBackgroundHit.IsHitTestVisible = false;
         VisualizerEditBar.Visibility = Visibility.Collapsed;
         HintText.Visibility = Visibility.Visible;
+        SetSceneEditing(false);
+        SelectLayer(null);
+        ShowBuilderDock(false);
         ApplyChromeTheme();
         ApplyVisualizerCreditsStyle();
         if (persist) PersistVisualizer();

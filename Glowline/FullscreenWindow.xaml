@@ -660,7 +660,7 @@
                     </Grid>
                 </Grid>
 
-                <Border x:Name="VisualizerMenu" Width="324" Visibility="Collapsed" Panel.ZIndex="30"
+                <Border x:Name="VisualizerMenu" Width="324" Visibility="Collapsed" Panel.ZIndex="1000"
                         Background="{DynamicResource SettingsGlassSurface}" BorderBrush="{DynamicResource SettingsGlassBorder}"
                         BorderThickness="1" CornerRadius="16" Padding="18,14,6,16"
                         TextElement.Foreground="{DynamicResource SettingsInk}">
@@ -886,6 +886,9 @@
                             Style="{StaticResource SettingsAction}" Padding="14,8"/>
                     <Button x:Name="VisualizerLibraryButton" Content="{loc:T VisualizerLibrary}"
                             Style="{StaticResource SettingsAction}" Padding="14,8" Margin="8,0,0,0"/>
+                    <Button x:Name="VisualizerDockButton" Content="▤" FontSize="15" FontFamily="Segoe UI Symbol"
+                            Style="{StaticResource SettingsAction}" Padding="12,4" Margin="8,0,0,0"
+                            ToolTip="{loc:T SceneTogglePanel}"/>
                     <TextBlock x:Name="VisualizerEditHint" Text="{loc:T VisualizerEditHint}" FontSize="12" VerticalAlignment="Center"
                                Foreground="{DynamicResource SettingsMuted}" Margin="16,0" MaxWidth="520"
                                TextWrapping="Wrap"/>

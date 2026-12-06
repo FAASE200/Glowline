@@ -40,7 +40,7 @@ public partial class FullscreenWindow
         "{title}",
     };
 
-    readonly List<Action> _visualizerLoaders = new();
+    List<Action> _visualizerLoaders = new();
     readonly List<Button> _vizMoreToggles = new();
     readonly List<DesignVisualizer> _visualizerUndo = new();
     DesignVisualizer? _visualizerLastState;
@@ -631,6 +631,7 @@ public partial class FullscreenWindow
         var was = _loadingVisualizerMenu;
         _loadingVisualizerMenu = true;
         foreach (var load in _visualizerLoaders) load();
+        foreach (var load in _dockLoaders) load();
         _loadingVisualizerMenu = was;
     }
 
@@ -1132,6 +1133,7 @@ public partial class FullscreenWindow
         ApplyVisualizerSpeed();
         LayoutVisualizer();
         LoadVisualizerMenu();
+        BuilderRefresh(structure: true);
         if (_visualizerMenu == VisualizerMenuKind.Lyrics) PositionVisualizerMenu(VisualizerLyricsBox);
     }
 

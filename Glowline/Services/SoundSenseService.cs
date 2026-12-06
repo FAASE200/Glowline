@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using Glowline.Localization;
+using Glowline.Models;
 using NAudio.Wave;
 
 namespace Glowline.Services;
@@ -57,6 +58,10 @@ public sealed class SoundSenseService : IDisposable
     long _diagAt;
     int _diagBeats;
     float _diagMaxRatio;
+    readonly SpectrumAnalyzer _spectrum = new();
+    readonly float[] _rawBands = new float[SpectrumAnalyzer.Bands];
+    readonly float[] _bands = new float[SpectrumAnalyzer.Bands];
+    long _lastFftAt;
 
     public double Bpm
     {
@@ -262,6 +267,7 @@ public sealed class SoundSenseService : IDisposable
                 for (var ch = 0; ch < _channels; ch++)
                     sample += ReadSample(buffer, (frame * _channels + ch) * _bytesPerSample);
                 sample /= _channels;
+                _spectrum.Push((float)sample);
                 sum += sample * sample;
                 _lp1 += (sample - _lp1) * _bassAlpha;
                 _lp2 += (_lp1 - _lp2) * _bassAlpha;
@@ -280,7 +286,51 @@ public sealed class SoundSenseService : IDisposable
             var trebleRms = (float)Math.Sqrt(trebleSum / safeCount);
             ProcessChunk(rms, bassRms, midRms, trebleRms);
         }
+        UpdateSpectrum();
     }
+
+    void UpdateSpectrum()
+    {
+        var now = Stopwatch.GetTimestamp();
+        if (now - _lastFftAt < Stopwatch.Frequency / 70) return;
+        _lastFftAt = now;
+        _spectrum.Compute(_sampleRate, _rawBands);
+        lock (_gate)
+        {
+            if (!_enabled) return;
+            for (var i = 0; i < _bands.Length; i++)
+            {
+                var target = _rawBands[i];
+                var current = _bands[i];
+                _bands[i] = current + (target - current) * (target > current ? 0.6f : 0.16f);
+            }
+        }
+    }
+
+    /// <summary>Copies the current frequency bands (0..1, low to high). Returns how many were written; 0 when nothing is playing.</summary>
+    public int CopyBands(Span<float> destination)
+    {
+        if (_disposedFlag)
+        {
+            destination.Clear();
+            return 0;
+        }
+        lock (_gate)
+        {
+            if (!_enabled || !HasSignalLocked())
+            {
+                destination.Clear();
+                return 0;
+            }
+            var count = Math.Min(destination.Length, _bands.Length);
+            _bands.AsSpan(0, count).CopyTo(destination);
+            destination[count..].Clear();
+            return count;
+        }
+    }
+
+    /// <summary>The music right now, in the form the scene's reactions read it.</summary>
+    public AudioFrame Frame(double time) => new(BassLevel, MidLevel, TrebleLevel, EnergyLevel, Beat, Bpm, time);
 
     double ReadSample(byte[] buffer, int index)
     {
@@ -471,6 +521,8 @@ public sealed class SoundSenseService : IDisposable
         Interlocked.Exchange(ref _lastSignalAt, 0);
         Interlocked.Exchange(ref _lastBeatAt, 0);
         Array.Clear(_history);
+        Array.Clear(_bands);
+        _spectrum.Clear();
     }
 
     public void Dispose()

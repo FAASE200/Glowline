@@ -811,6 +811,40 @@ public partial class App : Application
             await Task.Delay(350);
             Log.Write("cover size reverted: " + fullscreen.DebugCoverSides());
 
+            // GLOWLINE_QA_SCENE=1 captures the builder: layers, the dock, the inspector and the sound reactions.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_SCENE") == "1")
+            {
+                fullscreen.DebugSetVisualizer(true, "", editing: true);
+                await Task.Delay(500);
+                fullscreen.DebugBuildScene();
+                await Task.Delay(700);
+                Log.Write("scene: " + fullscreen.DebugScene());
+                SnapshotWindow(fullscreen, Path.Combine(dir, "scene-edit.png"), Colors.Black);
+                fullscreen.DebugSelectLayer(1);
+                await Task.Delay(400);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "scene-edit-text.png"), Colors.Black);
+                fullscreen.DebugScrollDock(fullscreen.DebugDockExtent());
+                await Task.Delay(300);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "scene-edit-text-bottom.png"), Colors.Black);
+                fullscreen.DebugSelectLayer(2);
+                await Task.Delay(300);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "scene-edit-shape.png"), Colors.Black);
+                fullscreen.DebugDockTab(1);
+                await Task.Delay(300);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "scene-tab.png"), Colors.Black);
+                fullscreen.DebugDockTab(0);
+                fullscreen.DebugNudgeSelected(-0.05, 0.02);
+                fullscreen.DebugUndo();
+                await Task.Delay(300);
+                fullscreen.DebugSetVisualizer(true, null, editing: false);
+                await Task.Delay(700);
+                Log.Write("scene (play): " + fullscreen.DebugScene());
+                SnapshotWindow(fullscreen, Path.Combine(dir, "scene-play.png"), Colors.Black);
+                fullscreen.DebugSetVisualizer(false, null, editing: false);
+                await Task.Delay(500);
+                Log.Write("scene (off): " + fullscreen.DebugScene());
+            }
+
             // GLOWLINE_QA_VISUALIZER=<image, GIF or video> also captures the visualizer mode.
             var qaVisualizer = Environment.GetEnvironmentVariable("GLOWLINE_QA_VISUALIZER");
             if (!string.IsNullOrWhiteSpace(qaVisualizer))
