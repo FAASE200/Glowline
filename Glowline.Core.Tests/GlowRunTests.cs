@@ -142,4 +142,48 @@ static class GlowRunTests
         Assert.False(game.FollowingMusic);
         Assert.True(game.Hazards.Count > 0);
     }
+
+    /// <summary>Sound with no beat: the voices sit at 0.1 for a second, then come in at 0.8 at t = 1.</summary>
+    static GlowRun VoiceComesIn(double quietUntil = double.NegativeInfinity)
+    {
+        var game = new GlowRun(seed: 4);
+        game.Start(0);
+        game.QuietUntil = quietUntil;
+        for (var t = 0.0; t <= 1.5; t += 1.0 / 60)
+        {
+            var mid = t < 1.0 ? 0.1 : 0.8;
+            game.Update(t, new RunMusic(0, double.PositiveInfinity, 0.1, mid, 0.1, 0.3));
+        }
+        return game;
+    }
+
+    [Test]
+    static void AVoiceComingInMakesASpin()
+    {
+        var game = VoiceComesIn();
+        var spin = game.Hazards.SingleOrDefault(h => h.Kind == RunObstacle.Spin);
+        Assert.NotNull(spin);
+        Assert.Near(1.0 + GlowRun.LeadSeconds, spin!.Time, 0.05);
+        Assert.True(game.FollowingMusic);
+    }
+
+    [Test]
+    static void TheGamesOwnSoundsMakeNoObstacles()
+    {
+        var game = VoiceComesIn(quietUntil: 1.2);
+        Assert.Equal(0, game.Hazards.Count);
+    }
+
+    [Test]
+    static void ClearsAndMissesAreHeard()
+    {
+        var game = Started();
+        game.AddForTest(1.0, RunObstacle.Step);
+        game.AddForTest(2.0, RunObstacle.Gap);
+        game.Press(RunObstacle.Step, 1.0);
+        game.Press(RunObstacle.Spin, 2.0);
+        var cues = game.TakeCues();
+        Assert.Equal("Start,Perfect,Miss", string.Join(",", cues));
+        Assert.Equal(0, game.TakeCues().Length);
+    }
 }

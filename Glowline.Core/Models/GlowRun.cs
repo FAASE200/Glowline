@@ -14,7 +14,7 @@ public enum RunObstacle
     Gap = 2,
     /// <summary>A ring the line turns around: Left.</summary>
     Spin = 4,
-    /// <summary>A stretch of waves: Right.</summary>
+    /// <summary>A stretch of zigzag: Right.</summary>
     Ripple = 8,
 }
 
@@ -22,30 +22,38 @@ public enum RunJudgement { None, Perfect, Good, Miss }
 
 public enum RunPhase { Ready, Playing, Over }
 
+/// <summary>Something the game wants heard: the window plays a sound for each.</summary>
+public enum RunCue { Start, Perfect, Good, Miss, LifeBack, Over }
+
 /// <summary>One obstacle, due at <see cref="Time"/> (seconds on the game clock).</summary>
 public sealed class RunHazard
 {
     public double Time { get; init; }
-    public RunObstacle Kind { get; init; }
+    public RunObstacle Kind { get; set; }
     public RunObstacle Pressed { get; set; }
     public RunJudgement Result { get; set; }
     public double ResultAt { get; set; }
-    /// <summary>The loudness when it was placed (0..1), so the road can draw louder parts bigger.</summary>
+    /// <summary>How loud the sound that made it was (0..1): louder sounds make bigger obstacles.</summary>
     public double Strength { get; init; }
+    /// <summary>When the sound that made it was heard.</summary>
+    public double HeardAt { get; init; }
 }
 
-/// <summary>What the music is doing right now, as SoundSense hears it.</summary>
+/// <summary>What the desktop's sound is doing right now, as SoundSense hears it.</summary>
 public readonly record struct RunMusic(double Bpm, double SecondsSinceBeat, double Bass, double Mid, double Treble, double Energy)
 {
     public static RunMusic Silent => new(0, double.PositiveInfinity, 0, 0, 0, 0);
     public bool HasBeat => Bpm >= 40 && Bpm <= 240;
+    public bool HasBeatTime => HasBeat && SecondsSinceBeat >= 0 && SecondsSinceBeat < 2;
 }
 
 /// <summary>
-/// The Glow Run easter egg: a line runs to the left; obstacles are placed on the coming beats of
-/// the music that is playing, chosen by what sounds loudest (bass, voices, highs), and are cleared
-/// by pressing their key as they reach the runner. A miss costs one of the five bars of the
-/// runner; clearing eight in a row gives one back. With no music it keeps a steady practice beat.
+/// Glow Run, the easter egg behind the quick menu's logo. The road is made live from the sound
+/// on the desktop: every hit that is heard (a beat in the bass, a voice coming in, a sharp high)
+/// becomes an obstacle at the right edge, which reaches the runner <see cref="LeadSeconds"/> later,
+/// on the beat. Bass makes steps and gaps, voices make spins, highs make zigzags; quiet passages
+/// leave the road empty. Each kind has its key; double obstacles take two keys at once. A miss
+/// costs a life, eight clears in a row give one back. With nothing playing, a practice beat runs.
 /// </summary>
 public sealed class GlowRun
 {
@@ -56,13 +64,22 @@ public sealed class GlowRun
     public const int MaxHealth = 5;
     public const int StreakForHealth = 8;
     public const double PracticeBpm = 96;
+    /// <summary>Obstacles are never closer than this, so each one can be read and answered.</summary>
+    public const double MinSpacing = 0.34;
+    const double RunUp = 1.6;
 
     readonly List<RunHazard> _hazards = new();
+    readonly List<RunCue> _cues = new();
     readonly Random _random;
-    double _nextBeat = double.NaN;
-    double _lastPlaced = double.NegativeInfinity;
+    // Mid and treble: a slow average to compare each reading with, the previous reading, the last hit.
+    readonly double[] _slow = new double[3];
+    readonly double[] _previous = new double[3];
+    readonly double[] _lastHit = { double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity };
+    double _lastUpdate = double.NaN;
+    double _lastSinceBeat = double.PositiveInfinity;
+    double _lastHeard = double.NegativeInfinity;
+    double _practiceNext = double.NaN;
     double _period = 60 / PracticeBpm;
-    int _placedSinceDouble;
 
     public GlowRun(int seed = 0) => _random = seed == 0 ? new Random() : new Random(seed);
 
@@ -74,14 +91,15 @@ public sealed class GlowRun
     public int BestCombo { get; private set; }
     public int Cleared { get; private set; }
     public int Missed { get; private set; }
-    /// <summary>True while the beat comes from the music; false on the practice beat.</summary>
+    /// <summary>True while sound is coming from the desktop; false on the practice beat.</summary>
     public bool FollowingMusic { get; private set; }
     public double Bpm => 60 / _period;
-    /// <summary>The last judgement and when it happened, for the feedback under the runner.</summary>
     public RunJudgement LastJudgement { get; private set; }
     public double LastJudgementAt { get; private set; } = double.NegativeInfinity;
     public double StartedAt { get; private set; }
     public double EndedAt { get; private set; }
+    /// <summary>Hits heard before this time are ignored: the game's own sounds come back through the desktop.</summary>
+    public double QuietUntil { get; set; } = double.NegativeInfinity;
 
     public void Start(double now)
     {
@@ -90,26 +108,46 @@ public sealed class GlowRun
         Score = Combo = BestCombo = Cleared = Missed = 0;
         LastJudgement = RunJudgement.None;
         LastJudgementAt = double.NegativeInfinity;
-        _nextBeat = double.NaN;
-        _lastPlaced = double.NegativeInfinity;
-        _placedSinceDouble = 0;
+        _practiceNext = double.NaN;
+        _lastUpdate = double.NaN;
         StartedAt = now;
         Phase = RunPhase.Playing;
+        _cues.Add(RunCue.Start);
     }
 
-    /// <summary>Moves the game to <paramref name="now"/>: places the coming obstacles and misses the ones gone by.</summary>
+    /// <summary>The sounds to play since the last call.</summary>
+    public RunCue[] TakeCues()
+    {
+        var cues = _cues.ToArray();
+        _cues.Clear();
+        return cues;
+    }
+
+    /// <summary>Moves the game to <paramref name="now"/>: turns the hits heard into obstacles and misses the ones gone by.</summary>
     public void Update(double now, RunMusic music)
     {
         if (Phase != RunPhase.Playing) return;
-        FollowBeat(now, music);
+        var dt = double.IsNaN(_lastUpdate) ? 0 : Math.Clamp(now - _lastUpdate, 0, 0.1);
+        _lastUpdate = now;
 
-        // The first obstacles come after a short run-up, never at once.
-        var earliest = StartedAt + 1.6;
-        while (_nextBeat <= now + LeadSeconds)
+        var period = music.HasBeat ? 60 / music.Bpm : 60 / PracticeBpm;
+        // Fast songs get obstacles on every other beat at most, so there is time to read them.
+        while (period < MinSpacing) period *= 2;
+        _period = period;
+
+        if (music.HasBeat || music.Energy > 0.04) _lastHeard = now;
+        FollowingMusic = now - _lastHeard < 3;
+
+        if (FollowingMusic)
         {
-            if (_nextBeat >= earliest) Place(_nextBeat, music);
-            _nextBeat += _period;
+            _practiceNext = double.NaN;
+            Listen(now, dt, music);
         }
+        else
+        {
+            Practice(now);
+        }
+        _lastSinceBeat = music.HasBeatTime ? music.SecondsSinceBeat : double.PositiveInfinity;
 
         foreach (var hazard in _hazards)
         {
@@ -119,6 +157,78 @@ public sealed class GlowRun
         }
 
         _hazards.RemoveAll(h => h.Result != RunJudgement.None && now - h.ResultAt > 1.5);
+    }
+
+    /// <summary>Finds the hits in the sound heard right now.</summary>
+    void Listen(double now, double dt, RunMusic music)
+    {
+        Span<double> levels = stackalloc double[] { music.Bass, music.Mid, music.Treble };
+        var listening = now >= QuietUntil && now >= StartedAt + 0.3;
+
+        // The bass hit is SoundSense's own beat: a new beat restarts the count since the last one.
+        var newBeat = music.HasBeatTime && music.SecondsSinceBeat + 0.05 < _lastSinceBeat;
+        if (listening && newBeat) Heard(0, now, music, music.Bass);
+
+        for (var band = 0; band < 3; band++)
+        {
+            var level = levels[band];
+            var rise = level - _previous[band];
+            // Without a beat to follow, the bass is read like the other two.
+            var watch = band > 0 || !music.HasBeat;
+            if (listening && watch && level > _slow[band] + 0.12 && rise > 0.05 && now - _lastHit[band] > 0.2)
+                Heard(band, now, music, level);
+            _slow[band] += (level - _slow[band]) * Math.Min(1, dt * 3);
+            _previous[band] = level;
+        }
+    }
+
+    /// <summary>A hit in <paramref name="band"/> (0 bass, 1 voices, 2 highs) becomes an obstacle on the coming beat.</summary>
+    void Heard(int band, double now, RunMusic music, double strength)
+    {
+        _lastHit[band] = now;
+        var time = now + LeadSeconds;
+        if (music.HasBeatTime)
+        {
+            // It reaches the runner on the beat nearest to when it would arrive.
+            var lastBeat = now - music.SecondsSinceBeat;
+            time = lastBeat + Math.Round((time - lastBeat) / _period) * _period;
+        }
+        if (time < StartedAt + RunUp) return;
+
+        var kind = band switch
+        {
+            0 => _random.NextDouble() < 0.55 ? RunObstacle.Step : RunObstacle.Gap,
+            1 => RunObstacle.Spin,
+            _ => RunObstacle.Ripple,
+        };
+
+        foreach (var other in _hazards)
+        {
+            if (other.Result != RunJudgement.None || Math.Abs(other.Time - time) >= MinSpacing) continue;
+            // Two sounds together on the same beat make a double obstacle once the run is going.
+            var together = Math.Abs(other.Time - time) < 0.02 && (other.Kind & kind) == 0 &&
+                           (other.Kind & (other.Kind - 1)) == 0 && now - StartedAt > 15 &&
+                           strength > 0.5 && _random.NextDouble() < 0.45;
+            if (together) other.Kind |= kind;
+            return;
+        }
+
+        _hazards.Add(new RunHazard { Time = time, Kind = kind, Strength = Math.Clamp(strength, 0, 1), HeardAt = now });
+    }
+
+    /// <summary>With nothing playing, a steady beat keeps the road going.</summary>
+    void Practice(double now)
+    {
+        if (double.IsNaN(_practiceNext)) _practiceNext = Math.Max(now + LeadSeconds, StartedAt + RunUp);
+        while (_practiceNext <= now + LeadSeconds)
+        {
+            if (_random.NextDouble() < 0.7)
+            {
+                var kind = (RunObstacle)(1 << _random.Next(4));
+                _hazards.Add(new RunHazard { Time = _practiceNext, Kind = kind, Strength = 0.5, HeardAt = _practiceNext - LeadSeconds });
+            }
+            _practiceNext += _period;
+        }
     }
 
     /// <summary>A key went down. Returns the obstacle it was for, if any.</summary>
@@ -165,6 +275,11 @@ public sealed class GlowRun
                 Health = 0;
                 Phase = RunPhase.Over;
                 EndedAt = now;
+                _cues.Add(RunCue.Over);
+            }
+            else
+            {
+                _cues.Add(RunCue.Miss);
             }
             return;
         }
@@ -175,93 +290,15 @@ public sealed class GlowRun
         var points = result == RunJudgement.Perfect ? 100 : 50;
         if ((hazard.Kind & (hazard.Kind - 1)) != 0) points *= 2;
         Score += points * (10 + Math.Min(Combo, 40)) / 10;
-        if (Combo % StreakForHealth == 0 && Health < MaxHealth) Health++;
-    }
-
-    /// <summary>Keeps the coming beats on the music's beat, or on the practice beat when there is none.</summary>
-    void FollowBeat(double now, RunMusic music)
-    {
-        FollowingMusic = music.HasBeat;
-        var period = music.HasBeat ? 60 / music.Bpm : 60 / PracticeBpm;
-        // Fast songs get an obstacle every other beat, so there is time to read them.
-        while (period < 0.36) period *= 2;
-        _period = period;
-
-        if (double.IsNaN(_nextBeat))
+        _cues.Add(result == RunJudgement.Perfect ? RunCue.Perfect : RunCue.Good);
+        if (Combo % StreakForHealth == 0 && Health < MaxHealth)
         {
-            _nextBeat = now + LeadSeconds;
+            Health++;
+            _cues.Add(RunCue.LifeBack);
         }
-        if (!music.HasBeat || double.IsInfinity(music.SecondsSinceBeat) || music.SecondsSinceBeat > 2) return;
-
-        // Where the beat grid says the next unplaced beat should be, from the last beat heard.
-        var lastBeat = now - music.SecondsSinceBeat;
-        var steps = Math.Ceiling((_nextBeat - lastBeat) / period);
-        var onGrid = lastBeat + steps * period;
-        var shift = onGrid - _nextBeat;
-        if (shift > period / 2) shift -= period;
-        if (shift < -period / 2) shift += period;
-        // Small corrections only, so a stray hit can't throw the road off.
-        _nextBeat += Math.Clamp(shift * 0.5, -0.06, 0.06);
-        if (_nextBeat < _lastPlaced + 0.3) _nextBeat = _lastPlaced + 0.3;
-    }
-
-    void Place(double time, RunMusic music)
-    {
-        var energy = music.HasBeat ? Math.Clamp(music.Energy, 0, 1) : 0.45;
-        var elapsed = time - StartedAt;
-        // Quiet parts leave room to breathe; loud parts fill the road. It gets busier over the first minute.
-        var ramp = Math.Clamp(elapsed / 60, 0, 1);
-        var chance = 0.35 + 0.45 * energy + 0.15 * ramp;
-        var gap = time - _lastPlaced;
-        if (gap < _period * 0.99) return;
-        if (gap < _period * 1.99 && _random.NextDouble() > chance * 0.6) return;
-        if (_random.NextDouble() > chance && gap < _period * 3.99) return;
-
-        var kind = KindFor(music);
-        _placedSinceDouble++;
-        if (energy > 0.55 && elapsed > 20 && _placedSinceDouble > 5 && _random.NextDouble() < 0.12 + 0.2 * ramp)
-        {
-            var second = KindFor(music, kind);
-            if (second != kind)
-            {
-                kind |= second;
-                _placedSinceDouble = 0;
-            }
-        }
-
-        _hazards.Add(new RunHazard { Time = time, Kind = kind, Strength = energy });
-        _lastPlaced = time;
-    }
-
-    /// <summary>Bass puts steps and gaps on the road, voices put spins, the highs put ripples.</summary>
-    RunObstacle KindFor(RunMusic music, RunObstacle not = RunObstacle.None)
-    {
-        Span<double> weight = stackalloc double[4];
-        var total = music.Bass + music.Mid + music.Treble;
-        if (!music.HasBeat || total < 1e-3)
-        {
-            weight[0] = weight[1] = weight[2] = weight[3] = 1;
-        }
-        else
-        {
-            weight[0] = 0.15 + music.Bass / total;
-            weight[1] = 0.15 + music.Bass / total * 0.8;
-            weight[2] = 0.15 + music.Mid / total;
-            weight[3] = 0.15 + music.Treble / total;
-        }
-        for (var i = 0; i < 4; i++)
-            if (((RunObstacle)(1 << i) & not) != 0) weight[i] = 0;
-        var sum = weight[0] + weight[1] + weight[2] + weight[3];
-        var pick = _random.NextDouble() * sum;
-        for (var i = 0; i < 4; i++)
-        {
-            pick -= weight[i];
-            if (pick <= 0) return (RunObstacle)(1 << i);
-        }
-        return not == RunObstacle.Ripple ? RunObstacle.Step : RunObstacle.Ripple;
     }
 
     /// <summary>For tests and the snapshot: puts an obstacle on the road at a given time.</summary>
     public void AddForTest(double time, RunObstacle kind) =>
-        _hazards.Add(new RunHazard { Time = time, Kind = kind, Strength = 0.5 });
+        _hazards.Add(new RunHazard { Time = time, Kind = kind, Strength = 0.5, HeardAt = time - LeadSeconds });
 }

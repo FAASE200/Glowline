@@ -176,6 +176,8 @@ public sealed class AppSettings
     public int ShareFormat { get; set; } = 1;
     /// <summary>The best score in Glow Run, the easter egg behind the quick menu's logo.</summary>
     public int GlowRunBest { get; set; }
+    /// <summary>Glow Run's own sound volume (0..1), apart from the desktop's.</summary>
+    public double GlowRunVolume { get; set; } = 0.6;
 
     // ---- 1.0.0 ----
     /// <summary>Turns off the heavy effects (blur, glow, particles, SoundSense, animated covers) and caps the frame rate.</summary>
