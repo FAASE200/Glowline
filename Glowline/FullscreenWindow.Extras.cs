@@ -58,9 +58,9 @@ public partial class FullscreenWindow
         (ms > 0 ? "+" : "−") + (Math.Abs(ms) / 1000.0).ToString("0.0#", System.Globalization.CultureInfo.CurrentCulture) + " s";
 
     /// <summary>
-    /// Shares the given line, or the one playing if -1. Uses the lyrics and
-    /// cover from the services, so it also works with the full-screen view
-    /// closed (for example, from the global shortcut).
+    /// Opens the share sheet with the given line picked, or the one playing if -1.
+    /// Uses the lyrics and cover from the services, so it also works with the
+    /// full-screen view closed (for example, from the global shortcut).
     /// </summary>
     public async void ShareLine(int index = -1)
     {
@@ -70,13 +70,12 @@ public partial class FullscreenWindow
             var lines = _lyrics.Lines;
             if (index < 0 && _lyrics.State == LyricsState.Synced)
                 index = _lyrics.GetLineIndex(_lyrics.GetAdjustedPosition());
-            if (track is null || index < 0 || index >= lines.Count)
+            if (track is null || lines.Count == 0)
             {
                 App.MainWindowRef?.ShowNotice(Loc.T("ShareNothing"));
                 return;
             }
 
-            var line = lines[index];
             byte[]? art = null;
             try
             {
@@ -89,12 +88,10 @@ public partial class FullscreenWindow
                 Log.Write("share cover: " + ex.Message);
             }
 
-            var accent = _fusionBackground == Colors.White ? Color.FromRgb(0xFF, 0x3B, 0x30) : _fusionBackground;
-            var settings = App.Settings.Settings;
-            var style = (ShareCardService.CardStyle)Math.Clamp(settings.ShareStyle, 0, 2);
-            var format = (ShareCardService.CardFormat)Math.Clamp(settings.ShareFormat, 0, 2);
-            var path = ShareCardService.CreateAndSave(line, track, art, accent, style, format);
-            App.MainWindowRef?.ShowNotice(Loc.F("ShareSavedFormat", path));
+            var accent = _fusionBackground == Colors.White ? Color.FromRgb(0x3A, 0x3A, 0x3C) : _fusionBackground;
+            Window? owner = IsVisible && WindowState != WindowState.Minimized ? this
+                : App.MainWindowRef is { IsVisible: true } main ? main : null;
+            ShareSheetWindow.Open(owner, lines, Math.Min(index, lines.Count - 1), track, art, accent);
         }
         catch (Exception ex)
         {

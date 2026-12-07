@@ -983,6 +983,28 @@ public partial class App : Application
                 fullscreen.ApplyInterfaceTheme();
             }
 
+            // GLOWLINE_QA_SHARE=1 captures the share sheet (three lines picked) in both themes, and the image it makes.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_SHARE") == "1")
+            {
+                var previousTheme = Settings.Settings.InterfaceTheme;
+                foreach (var theme in new[] { InterfaceTheme.Light, InterfaceTheme.Dark })
+                {
+                    ThemePaletteService.SetInterfaceTheme(theme);
+                    fullscreen.ShareLine(6);
+                    await Task.Delay(1500);
+                    if (ShareSheetWindow.Current is { } sheet)
+                    {
+                        sheet.DebugPick(7);
+                        sheet.DebugPick(8);
+                        await Task.Delay(700);
+                        SnapshotWindow(sheet, Path.Combine(dir, $"share-sheet-{theme.ToString().ToLowerInvariant()}.png"), Colors.Gray);
+                        if (theme == InterfaceTheme.Dark) sheet.DebugSaveImage(Path.Combine(dir, "share-image.png"));
+                        sheet.Close();
+                    }
+                }
+                ThemePaletteService.SetInterfaceTheme(previousTheme);
+            }
+
             // GLOWLINE_QA_TOUR=1 captures every step of both tours, the What's new card and a new design.
             if (Environment.GetEnvironmentVariable("GLOWLINE_QA_TOUR") == "1")
             {

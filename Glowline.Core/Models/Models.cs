@@ -173,7 +173,7 @@ public sealed class AppSettings
     /// <summary>Look of the share image: 0 cover, 1 gradient, 2 light.</summary>
     public int ShareStyle { get; set; }
     /// <summary>Shape of the share image: 0 portrait 4:5, 1 story 9:16, 2 square 1:1.</summary>
-    public int ShareFormat { get; set; }
+    public int ShareFormat { get; set; } = 1;
 
     // ---- 1.0.0 ----
     /// <summary>Turns off the heavy effects (blur, glow, particles, SoundSense, animated covers) and caps the frame rate.</summary>

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -11,14 +12,14 @@ using Glowline.Models;
 namespace Glowline.Services;
 
 /// <summary>
-/// Creates a card to share a line of the song (cover, cover colors, the
-/// line and the title) in a vertical 4:5 format, which looks best on
-/// Instagram and TikTok.
+/// Creates the image to share a few lines of a song, in the Apple Music style: the
+/// lines on a rounded card, with the cover, the title and the artist under them, over
+/// the blurred cover (or its colors). A story (9:16) by default, also 4:5 and square.
 /// </summary>
 public static class ShareCardService
 {
-    public const int Width = 1080;
-    public const int Height = 1350;
+    /// <summary>The most characters of lyrics one image takes, like Apple Music.</summary>
+    public const int MaxCharacters = 150;
 
     public static string OutputDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Glowline");
@@ -33,17 +34,15 @@ public static class ShareCardService
     {
         CardFormat.Story => (1080, 1920),
         CardFormat.Square => (1080, 1080),
-        _ => (Width, Height),
+        _ => (1080, 1350),
     };
 
-    /// <summary>
-    /// Draws the card, saves it as a PNG in Pictures\Glowline and copies it
-    /// to the clipboard. Returns the file path.
-    /// </summary>
-    public static string CreateAndSave(LrcLine line, TrackInfo track, byte[]? artBytes, Color accent,
-        CardStyle style = CardStyle.Cover, CardFormat format = CardFormat.Portrait)
+    /// <summary>The text of a line as it is shared: the main vocals, or the backing ones when that is all there is.</summary>
+    public static string TextOf(LrcLine line) => (string.IsNullOrWhiteSpace(line.Text) ? line.Background : line.Text).Trim();
+
+    /// <summary>Saves the image as a PNG in Pictures\Glowline and returns its path.</summary>
+    public static string Save(BitmapSource bitmap, TrackInfo track)
     {
-        var bitmap = Render(line, track, artBytes, accent, style, format);
         Directory.CreateDirectory(OutputDirectory);
         var path = UniquePath(OutputDirectory, SafeFileName($"{track.Artist} - {track.Title}"));
         using (var stream = File.Create(path))
@@ -52,156 +51,123 @@ public static class ShareCardService
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
             encoder.Save(stream);
         }
-
-        try
-        {
-            Clipboard.SetImage(bitmap);
-        }
-        catch (Exception ex)
-        {
-            // Another app may have the clipboard open: the PNG is already saved.
-            Log.Write("share clipboard: " + ex.Message);
-        }
-
         Log.Write("share: " + path);
         return path;
     }
 
-    public static BitmapSource Render(LrcLine line, TrackInfo track, byte[]? artBytes, Color accent,
-        CardStyle style = CardStyle.Cover, CardFormat format = CardFormat.Portrait)
+    /// <summary>Copies the image to the clipboard; false when another app holds the clipboard.</summary>
+    public static bool Copy(BitmapSource bitmap)
+    {
+        try
+        {
+            Clipboard.SetImage(bitmap);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("share clipboard: " + ex.Message);
+            return false;
+        }
+    }
+
+    public static BitmapSource Render(IReadOnlyList<LrcLine> lines, TrackInfo track, BitmapSource? cover, Color accent,
+        CardStyle style = CardStyle.Cover, CardFormat format = CardFormat.Story)
     {
         var (width, height) = SizeOf(format);
-        var square = format == CardFormat.Square;
-        var story = format == CardFormat.Story;
         var light = style == CardStyle.Light;
-        var cover = Decode(artBytes);
-
-        var ink = light ? Color.FromRgb(0x14, 0x14, 0x18) : Colors.White;
-        var inkSoft = light ? Color.FromArgb(0xB8, 0x14, 0x14, 0x18) : Color.FromArgb(0xC8, 0xFF, 0xFF, 0xFF);
-        var inkFaint = light ? Color.FromArgb(0x90, 0x14, 0x14, 0x18) : Color.FromArgb(0xB0, 0xFF, 0xFF, 0xFF);
+        var ink = light ? Color.FromRgb(0x1D, 0x1D, 0x1F) : Colors.White;
+        var inkSoft = light ? Color.FromArgb(0xB0, 0x1D, 0x1D, 0x1F) : Color.FromArgb(0xC0, 0xFF, 0xFF, 0xFF);
+        var inkFaint = light ? Color.FromArgb(0x80, 0x1D, 0x1D, 0x1F) : Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF);
 
         var root = new Grid { Width = width, Height = height, ClipToBounds = true };
-
-        // Background by style.
         if (style == CardStyle.Cover && cover is not null)
         {
-            // The enlarged, blurred cover.
             root.Children.Add(new Image
             {
                 Source = cover,
                 Stretch = Stretch.UniformToFill,
-                Margin = new Thickness(-160),
-                Effect = new BlurEffect { Radius = 90, RenderingBias = RenderingBias.Quality },
+                Margin = new Thickness(-200),
+                Effect = new BlurEffect { Radius = 120, RenderingBias = RenderingBias.Quality },
             });
             root.Children.Add(new Border
             {
                 Background = new LinearGradientBrush(
-                    Color.FromArgb(0x66, 0, 0, 0), Color.FromArgb(0xD0, 0, 0, 0), 90),
+                    Color.FromArgb(0x55, 0, 0, 0), Color.FromArgb(0x99, 0, 0, 0), 90),
             });
         }
         else if (light)
         {
-            root.Background = new LinearGradientBrush(
-                Lighten(accent, 0.93), Lighten(accent, 0.8), 60);
+            root.Background = new LinearGradientBrush(Lighten(accent, 0.9), Lighten(accent, 0.72), 60);
         }
         else
         {
-            root.Background = new LinearGradientBrush(Darken(accent, 0.25), Darken(accent, 0.8), 60);
-            root.Children.Add(new Border
-            {
-                Background = new RadialGradientBrush(
-                    Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF), Colors.Transparent)
-                {
-                    Center = new Point(0.15, 0.1),
-                    GradientOrigin = new Point(0.15, 0.1),
-                    RadiusX = 0.9,
-                    RadiusY = 0.9,
-                },
-            });
+            root.Background = new LinearGradientBrush(Darken(accent, 0.2), Darken(accent, 0.78), 60);
         }
 
-        var content = new Grid
+        // The card: the lines on top, a hairline, then the song.
+        var sideMargin = format == CardFormat.Square ? 110 : 96;
+        var card = new Border
         {
-            Margin = square ? new Thickness(88, 84, 88, 80) : new Thickness(96, story ? 190 : 110, 96, story ? 170 : 96),
+            Margin = new Thickness(sideMargin, 0, sideMargin, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            CornerRadius = new CornerRadius(44),
+            Background = new SolidColorBrush(light ? Color.FromArgb(0xD9, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x5C, 0, 0, 0)),
         };
-        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.Children.Add(content);
+        var stack = new StackPanel();
+        card.Child = stack;
+        root.Children.Add(card);
 
-        // Header: cover + title and artist.
-        var header = new DockPanel { LastChildFill = true };
+        var shown = lines.Where(l => TextOf(l).Length > 0).ToList();
+        var chars = shown.Sum(l => TextOf(l).Length);
+        var extras = shown.Any(l => l.Romanized.Length > 0 || l.Translation.Length > 0);
+        double fontSize = chars switch
+        {
+            <= 40 => 76,
+            <= 80 => 66,
+            <= 120 => 58,
+            _ => 52,
+        };
+        if (format == CardFormat.Square) fontSize *= 0.86;
+        if (extras) fontSize *= 0.86;
+
+        var quote = new StackPanel { Margin = new Thickness(64, 60, 64, 56) };
+        for (var i = 0; i < shown.Count; i++)
+        {
+            var line = shown[i];
+            quote.Children.Add(Text(TextOf(line), fontSize, FontWeights.Bold, ink, i == 0 ? 0 : fontSize * 0.28,
+                lineHeight: fontSize * 1.16));
+            if (line.Romanized.Length > 0)
+                quote.Children.Add(Text(line.Romanized, fontSize * 0.46, FontWeights.Normal, inkFaint, 6, italic: true));
+            if (line.Translation.Length > 0)
+                quote.Children.Add(Text(line.Translation, fontSize * 0.5, FontWeights.Normal, inkSoft, 6));
+        }
+        stack.Children.Add(quote);
+        stack.Children.Add(new Border
+        {
+            Height = 2,
+            Background = new SolidColorBrush(light ? Color.FromArgb(0x1A, 0, 0, 0) : Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF)),
+        });
+
+        var song = new DockPanel { Margin = new Thickness(64, 44, 64, 48), LastChildFill = true };
         if (cover is not null)
         {
-            var size = square ? 140 : 168;
             var art = new Border
             {
-                Width = size,
-                Height = size,
+                Width = 150,
+                Height = 150,
                 CornerRadius = new CornerRadius(14),
                 Background = new ImageBrush(cover) { Stretch = Stretch.UniformToFill },
-                Margin = new Thickness(0, 0, 32, 0),
-                Effect = new DropShadowEffect { BlurRadius = 40, ShadowDepth = 8, Opacity = light ? 0.25 : 0.45 },
+                Margin = new Thickness(0, 0, 36, 0),
             };
             DockPanel.SetDock(art, Dock.Left);
-            header.Children.Add(art);
+            song.Children.Add(art);
         }
         var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        titles.Children.Add(Text(track.Title, square ? 38 : 44, FontWeights.Bold, ink));
-        titles.Children.Add(Text(track.Artist, square ? 28 : 32, FontWeights.Normal, inkSoft, 8));
-        header.Children.Add(titles);
-        content.Children.Add(header);
-
-        // The line (with its pronunciation and translation, when there are).
-        var quote = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var lineText = string.IsNullOrWhiteSpace(line.Text) ? line.Background : line.Text;
-        var extra = (line.Romanized.Length > 0 ? line.Romanized.Length : 0) +
-                    (line.Translation.Length > 0 ? line.Translation.Length : 0);
-        var fontSize = lineText.Length switch
-        {
-            <= 28 => 92,
-            <= 60 => 76,
-            <= 110 => 62,
-            _ => 50,
-        };
-        if (square) fontSize = (int)(fontSize * 0.82);
-        if (extra > 0) fontSize = (int)(fontSize * 0.88);
-        quote.Children.Add(new Border
-        {
-            Width = 72,
-            Height = 8,
-            CornerRadius = new CornerRadius(4),
-            Background = new SolidColorBrush(light ? Darken(accent, 0.1) : Lighten(accent, 0.25)),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(0, 0, 0, 36),
-        });
-        quote.Children.Add(Text(lineText, fontSize, FontWeights.Bold, ink, lineHeight: fontSize * 1.18));
-        if (line.Romanized.Length > 0)
-            quote.Children.Add(Text(line.Romanized, fontSize * 0.42, FontWeights.Normal, inkFaint, 22, italic: true));
-        if (line.Translation.Length > 0)
-            quote.Children.Add(Text(line.Translation, fontSize * 0.46, FontWeights.Normal, inkSoft, 24));
-        Grid.SetRow(quote, 1);
-        content.Children.Add(quote);
-
-        // Signature.
-        var footer = new StackPanel { Orientation = Orientation.Horizontal };
-        for (var i = 0; i < 5; i++)
-        {
-            var bar = new Border
-            {
-                Width = 6,
-                Height = i == 2 ? 30 : i % 2 == 1 ? 22 : 12,
-                CornerRadius = new CornerRadius(3),
-                Background = new SolidColorBrush(i == 2 ? Color.FromRgb(0xFF, 0x3B, 0x30) : ink),
-                Margin = new Thickness(0, 0, 5, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            footer.Children.Add(bar);
-        }
-        footer.Children.Add(Text("Glowline", 28, FontWeights.SemiBold,
-            light ? Color.FromArgb(0xE0, 0x14, 0x14, 0x18) : Color.FromArgb(0xE0, 0xFF, 0xFF, 0xFF), 0, left: 12));
-        Grid.SetRow(footer, 2);
-        content.Children.Add(footer);
+        titles.Children.Add(OneLine(track.Title, 44, FontWeights.Bold, ink));
+        titles.Children.Add(OneLine(track.Artist, 40, FontWeights.Normal, inkSoft));
+        titles.Children.Add(Signature(inkFaint));
+        song.Children.Add(titles);
+        stack.Children.Add(song);
 
         root.Measure(new Size(width, height));
         root.Arrange(new Rect(0, 0, width, height));
@@ -212,6 +178,36 @@ public static class ShareCardService
         target.Freeze();
         return target;
     }
+
+    /// <summary>The Glowline mark: the five bars of the icon and the name, quiet, under the artist.</summary>
+    static StackPanel Signature(Color color)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
+        foreach (var height in new[] { 10.0, 18, 26, 18, 10 })
+        {
+            row.Children.Add(new Border
+            {
+                Width = 5,
+                Height = height,
+                CornerRadius = new CornerRadius(2.5),
+                Background = new SolidColorBrush(height == 26 ? Color.FromRgb(0xFF, 0x3B, 0x30) : color),
+                Margin = new Thickness(0, 0, 4, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+        }
+        row.Children.Add(Text("Glowline", 30, FontWeights.SemiBold, color, left: 8));
+        return row;
+    }
+
+    static TextBlock OneLine(string text, double size, FontWeight weight, Color color)
+    {
+        var block = Text(text, size, weight, color);
+        block.TextWrapping = TextWrapping.NoWrap;
+        return block;
+    }
+
+    /// <summary>Decodes the cover once, so a preview that redraws often doesn't decode it again each time.</summary>
+    public static BitmapSource? DecodeCover(byte[]? bytes) => Decode(bytes);
 
     static TextBlock Text(string text, double size, FontWeight weight, Color color,
         double top = 0, double lineHeight = double.NaN, bool italic = false, double left = 0) => new()
