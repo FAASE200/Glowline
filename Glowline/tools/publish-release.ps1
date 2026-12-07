@@ -103,11 +103,18 @@ if ($repoInfo.permissions) {
     Write-Host "Permisos visibles: push=$($repoInfo.permissions.push) admin=$($repoInfo.permissions.admin)"
 }
 
+$setupPath = Join-Path $publishDir "GlowlineSetup-$Version.exe"
 $assetsToUpload = @(
-    [pscustomobject]@{ Name = "GlowlineSetup-$Version.exe"; Path = (Join-Path $publishDir "GlowlineSetup-$Version.exe"); Platform = 'windows-x64' }
+    [pscustomobject]@{ Name = "GlowlineSetup-$Version.exe"; Path = $setupPath; Platform = 'windows-x64' }
+    # The same installer under the old name: versions up to 0.9.30 (LyricGlow) only look for this one.
+    [pscustomobject]@{ Name = "LyricGlowSetup-$Version.exe"; Path = $setupPath; Platform = 'windows-x64-legacy' }
     [pscustomobject]@{ Name = $portableName; Path = $PortableExe; Platform = 'windows-x64-portable' }
-    [pscustomobject]@{ Name = $androidName; Path = $AndroidApk; Platform = 'android-unstable' }
 )
+if ($AndroidApk -and (Test-Path -LiteralPath $AndroidApk)) {
+    $assetsToUpload += [pscustomobject]@{ Name = $androidName; Path = $AndroidApk; Platform = 'android-unstable' }
+} else {
+    Write-Host "Sin APK de Android para ${Version}: la release lleva solo Windows."
+}
 foreach ($asset in $assetsToUpload) {
     if (-not $asset.Path -or -not (Test-Path -LiteralPath $asset.Path)) {
         throw "Falta $($asset.Path). Ejecuta dotnet publish y tools\build-installers.ps1."

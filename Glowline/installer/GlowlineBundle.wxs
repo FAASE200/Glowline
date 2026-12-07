@@ -6,11 +6,15 @@
           UpgradeCode="C67B9EFA-A31E-40D9-B80E-AFA820A93819"
           IconSourceFile="$(var.ProjectDir)\app.ico">
     <BootstrapperApplication>
-      <Payload SourceFile="$(var.ProjectDir)\installer\cobalt-background.png" />
-      <Payload SourceFile="$(var.ProjectDir)\installer\cobalt-logo.png" />
-      <Payload SourceFile="$(var.ProjectDir)\installer\cobalt-progress.png" />
+      <Payload SourceFile="$(var.ProjectDir)\installer\setup-background.png" />
+      <Payload SourceFile="$(var.ProjectDir)\installer\setup-mark.png" />
+      <Payload SourceFile="$(var.ProjectDir)\installer\setup-button.png" />
+      <Payload SourceFile="$(var.ProjectDir)\installer\setup-button-hover.png" />
+      <Payload SourceFile="$(var.ProjectDir)\installer\setup-button-primary.png" />
+      <Payload SourceFile="$(var.ProjectDir)\installer\setup-button-primary-hover.png" />
+      <Payload SourceFile="$(var.ProjectDir)\installer\setup-progress.png" />
       <bal:WixStandardBootstrapperApplication Theme="hyperlinkLicense"
-                                               ThemeFile="$(var.ProjectDir)\installer\CobaltTheme.xml"
+                                               ThemeFile="$(var.ProjectDir)\installer\SetupTheme.xml"
                                                LicenseUrl=""
                                                LaunchTarget="[DesktopFolder]Glowline.lnk"
                                                LaunchWorkingFolder="[DesktopFolder]"
@@ -19,10 +23,10 @@
 
     <Variable Name="InstallForAllUsers" Type="numeric" Value="0" />
     <Variable Name="InstallFolderUser" Type="string" Value="[LocalAppDataFolder]Programs\Glowline" />
-    <Variable Name="InstallFolderMachine" Type="string" Value="[ProgramFilesFolder]Glowline" />
+    <Variable Name="InstallFolderMachine" Type="string" Value="[ProgramFiles64Folder]Glowline" />
 
     <SetVariable Variable="InstallFolderUser" Type="string" Value="[LocalAppDataFolder]Programs\Glowline" />
-    <SetVariable Variable="InstallFolderMachine" Type="string" Value="[ProgramFilesFolder]Glowline" />
+    <SetVariable Variable="InstallFolderMachine" Type="string" Value="[ProgramFiles64Folder]Glowline" />
 
     <Chain>
       <MsiPackage Id="GlowlinePerUser"
