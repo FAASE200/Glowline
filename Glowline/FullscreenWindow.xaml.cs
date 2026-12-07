@@ -232,7 +232,6 @@ public partial class FullscreenWindow : Window
             App.Designs.ActiveChanged -= OnDesignChanged;
             App.LowResourcesChanged -= OnLowResourcesChanged;
             ThemePaletteService.Changed -= OnThemePaletteChanged;
-            InterfaceStyleService.Changed -= OnInterfaceStyleChanged;
             _idleTimer.Stop();
             StopAnimated();
             UnloadVisualizerBackground();
@@ -246,6 +245,7 @@ public partial class FullscreenWindow : Window
         LightNextButton.Click += async (_, __) => await _media.SkipNextAsync();
         CloseButton.Click += (_, __) => App.MainWindowRef?.ExitApp();
         SettingsButton.Click += (_, __) => ToggleSettingsPanel();
+        ShareButton.Click += (_, __) => ShareLine();
         SettingsCloseButton.Click += (_, __) => CloseSettingsPanel();
         SettingsAdvancedButton.Click += (_, __) =>
         {
@@ -263,10 +263,6 @@ public partial class FullscreenWindow : Window
         SettingsSourceLrclib.Checked += (_, __) => ApplyQuickLyricsSource(LyricSource.Lrclib);
         SettingsThemeLightRadio.Checked += (_, __) => QuickInterfaceTheme_Changed(_, __);
         SettingsThemeDarkRadio.Checked += (_, __) => QuickInterfaceTheme_Changed(_, __);
-        SettingsStyleClassicRadio.Checked += (_, __) => ApplyQuickInterfaceStyle();
-        SettingsStyleStudioRadio.Checked += (_, __) => ApplyQuickInterfaceStyle();
-        SettingsStyleTerminalRadio.Checked += (_, __) => ApplyQuickInterfaceStyle();
-        InterfaceStyleService.Changed += OnInterfaceStyleChanged;
         SettingsInterfaceGlassCheck.Checked += (_, __) => ApplyQuickInterfaceGlass();
         SettingsInterfaceGlassCheck.Unchecked += (_, __) => ApplyQuickInterfaceGlass();
         SettingsWordFade.Checked += (_, __) => ApplyQuickWordAnimation(WordAnimationStyle.Fade);

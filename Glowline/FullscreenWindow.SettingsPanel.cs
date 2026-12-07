@@ -102,10 +102,6 @@ public partial class FullscreenWindow
         SettingsThemeLightRadio.IsChecked = s.InterfaceTheme == InterfaceTheme.Light;
         SettingsThemeDarkRadio.IsChecked = s.InterfaceTheme == InterfaceTheme.Dark;
         SettingsInterfaceGlassCheck.IsChecked = s.InterfaceGlassEnabled;
-        SettingsStyleAppleRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Apple;
-        SettingsStyleClassicRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Classic;
-        SettingsStyleStudioRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Studio;
-        SettingsStyleTerminalRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Terminal;
         SettingsWordFade.IsChecked = s.WordAnimation == WordAnimationStyle.Fade;
         SettingsWordSlide.IsChecked = s.WordAnimation == WordAnimationStyle.Slide;
         SettingsWordZoom.IsChecked = s.WordAnimation == WordAnimationStyle.Zoom;
@@ -193,19 +189,6 @@ public partial class FullscreenWindow
         App.MainWindowRef?.RefreshSettingsUi();
     }
 
-    void ApplyQuickInterfaceStyle()
-    {
-        if (_loadingSettingsPanel) return;
-        var style = SettingsStyleTerminalRadio.IsChecked == true ? InterfaceStyle.Terminal
-            : SettingsStyleStudioRadio.IsChecked == true ? InterfaceStyle.Studio
-            : SettingsStyleAppleRadio.IsChecked == true ? InterfaceStyle.Apple : InterfaceStyle.Classic;
-        if (_settings.Settings.InterfaceStyle == style) return;
-        _settings.Settings.InterfaceStyle = style;
-        _settings.ScheduleSave();
-        InterfaceStyleService.Apply(style);
-        App.MainWindowRef?.RefreshSettingsUi();
-    }
-
     void ApplyQuickInterfaceGlass()
     {
         if (_loadingSettingsPanel) return;
@@ -225,10 +208,6 @@ public partial class FullscreenWindow
             SettingsThemeLightRadio.IsChecked = _settings.Settings.InterfaceTheme == InterfaceTheme.Light;
             SettingsThemeDarkRadio.IsChecked = _settings.Settings.InterfaceTheme == InterfaceTheme.Dark;
             SettingsInterfaceGlassCheck.IsChecked = _settings.Settings.InterfaceGlassEnabled;
-            SettingsStyleAppleRadio.IsChecked = _settings.Settings.InterfaceStyle == InterfaceStyle.Apple;
-            SettingsStyleClassicRadio.IsChecked = _settings.Settings.InterfaceStyle == InterfaceStyle.Classic;
-            SettingsStyleStudioRadio.IsChecked = _settings.Settings.InterfaceStyle == InterfaceStyle.Studio;
-            SettingsStyleTerminalRadio.IsChecked = _settings.Settings.InterfaceStyle == InterfaceStyle.Terminal;
             _loadingSettingsPanel = wasLoading;
         }
         ApplyQuickPalette(ThemePaletteService.Current);
@@ -292,23 +271,14 @@ public partial class FullscreenWindow
         ApplyQuickPalette(palette);
     }
 
-    void OnInterfaceStyleChanged()
-    {
-        ApplyQuickPalette(ThemePaletteService.Current);
-        // The builder dock and menus read the same resources; rebuild what was made in code.
-        if (_dockOpen) Dispatcher.BeginInvoke(DispatcherPriority.Background, RebuildDock);
-    }
-
     void ApplyQuickPalette(ThemePalette palette)
     {
-        var terminal = InterfaceStyleService.IsTerminal;
-        var apple = InterfaceStyleService.IsApple;
-        palette = ThemePalette.For(InterfaceStyleService.Current, palette);
+        palette = ThemePalette.Standard(palette);
         var glass = _settings?.Settings.InterfaceGlassEnabled == true;
         SetQuickPaletteBrush("SettingsPaper", palette.Paper);
         SetQuickPaletteBrush("SettingsInk", palette.Ink);
         SetQuickPaletteBrush("SettingsMuted", palette.Muted);
-        SetQuickPaletteBrush("SettingsLine", glass ? palette.GlassBorder : palette.Line);
+        SetQuickPaletteBrush("SettingsLine", palette.Line);
         SetQuickPaletteBrush("SettingsAccent", palette.Accent);
         SetQuickPaletteBrush("SettingsTrack", palette.Track);
         SetQuickPaletteBrush("SettingsThumb", palette.Thumb);
@@ -316,40 +286,26 @@ public partial class FullscreenWindow
         SetQuickPaletteBrush("SettingsHover", palette.Hover);
         SetQuickPaletteBrush("SettingsScrollThumb", palette.ScrollThumb);
         SetQuickPaletteBrush("SettingsScrollThumbHover", palette.ScrollThumbHover);
-        SetQuickPaletteBrush("SettingsBorder", glass ? palette.GlassBorder : palette.Border);
-        SetQuickPaletteBrush("SettingsGlassSurface", glass ? palette.GlassSurface : palette.Paper);
-        SetQuickPaletteBrush("SettingsGlassBorder", glass ? palette.GlassBorder : palette.Border);
+        SetQuickPaletteBrush("SettingsBorder", palette.Line);
+        // Opaque surfaces with a visible hairline; glass only lets a little of the lyrics through.
+        SetQuickPaletteBrush("SettingsGlassSurface", glass ? Color.FromArgb(0xEE, palette.Paper.R, palette.Paper.G, palette.Paper.B) : palette.Paper);
+        SetQuickPaletteBrush("SettingsGlassBorder", palette.Line);
         SetQuickPaletteBrush("SettingsGlassFill", palette.GlassFill);
         SetQuickPaletteBrush("SettingsGlassFillHover", palette.GlassFillHover);
         SetQuickPaletteBrush("SettingsGlassFillActive", palette.GlassFillActive);
         SetQuickPaletteBrush("SettingsOverlayHover", palette.OverlayHover);
         SetQuickPaletteBrush("SettingsOnAccent", palette.OnAccent);
-
-        // Studio: flat, opaque surfaces with a visible hairline, and filled selections.
-        var studio = InterfaceStyleService.IsStudio;
-        if (terminal)
-        {
-            Resources["SettingsGlassSurface"] = ThemePalette.Scanlines(palette.Paper);
-            Resources["SettingsPaper"] = Resources["SettingsGlassSurface"];
-        }
-        if (studio)
-        {
-            if (!terminal) SetQuickPaletteBrush("SettingsGlassSurface", glass ? Color.FromArgb(0xEE, palette.Paper.R, palette.Paper.G, palette.Paper.B) : palette.Paper);
-            SetQuickPaletteBrush("SettingsGlassBorder", palette.Line);
-            SetQuickPaletteBrush("SettingsBorder", palette.Line);
-            SetQuickPaletteBrush("SettingsLine", palette.Line);
-        }
-        SetQuickPaletteBrush("SettingsSegActive", apple ? palette.SegmentActive ?? palette.Thumb : studio ? palette.Accent : palette.GlassFillActive);
-        SetQuickPaletteBrush("SettingsSegActiveBorder", apple ? Colors.Transparent : studio ? palette.Accent : palette.GlassBorder);
-        SetQuickPaletteBrush("SettingsSegActiveInk", apple ? palette.Ink : studio ? palette.OnAccent : palette.Ink);
+        SetQuickPaletteBrush("SettingsSegActive", palette.SegmentActive ?? palette.Thumb);
+        SetQuickPaletteBrush("SettingsSegActiveBorder", Colors.Transparent);
+        SetQuickPaletteBrush("SettingsSegActiveInk", palette.Ink);
         SetQuickPaletteBrush("SettingsSwitchOn", palette.SwitchOn ?? palette.Accent);
         SetQuickPaletteBrush("SettingsSliderThumb", palette.SliderThumb ?? palette.Accent);
         // Cards of rows, as in the settings window.
         var ink = palette.Ink;
-        SetQuickPaletteBrush("SettingsGroupFill", Color.FromArgb(apple ? (byte)0x0C : (byte)0x07, ink.R, ink.G, ink.B));
-        SetQuickPaletteBrush("SettingsGroupBorder", apple ? Colors.Transparent : palette.Line);
+        SetQuickPaletteBrush("SettingsGroupFill", Color.FromArgb(0x0C, ink.R, ink.G, ink.B));
+        SetQuickPaletteBrush("SettingsGroupBorder", Colors.Transparent);
         var accent = palette.Accent;
-        SetQuickPaletteBrush("SettingsIconTile", Color.FromArgb(terminal ? (byte)0x1C : (byte)0x24, accent.R, accent.G, accent.B));
+        SetQuickPaletteBrush("SettingsIconTile", Color.FromArgb(0x24, accent.R, accent.G, accent.B));
         SetQuickPaletteBrush("SettingsIconInk", accent);
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => Controls.SettingRow.UpdateAll(SettingsPanel));
     }

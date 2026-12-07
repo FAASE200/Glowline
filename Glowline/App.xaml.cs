@@ -192,13 +192,6 @@ public partial class App : Application
             Log.Write($"language: {Settings.Settings.Language} from Windows ({System.Globalization.CultureInfo.CurrentUICulture.Name})");
         }
         Loc.SetLanguage(Settings.Settings.Language);
-        // The interface renewal: everyone moves to the Apple look once; the old styles stay in the selector.
-        if (Settings.Settings.InterfaceRevision < 1)
-        {
-            Settings.Settings.InterfaceRevision = 1;
-            Settings.Settings.InterfaceStyle = InterfaceStyle.Apple;
-            Settings.ScheduleSave();
-        }
         if (!Settings.Settings.LowResourceModeDecided && !SnapshotMode)
         {
             // First launch: pick the mode that suits this computer. The user can change it in the settings.
@@ -207,7 +200,6 @@ public partial class App : Application
             Settings.ScheduleSave();
             Log.Write($"low resources mode {(Settings.Settings.LowResourceMode ? "on" : "off")} for this device ({device})");
         }
-        InterfaceStyleService.Apply(Settings.Settings.InterfaceStyle);
         UiMotion.Register();
         var qaLanguage = Environment.GetEnvironmentVariable("GLOWLINE_QA_LANG");
         if (!string.IsNullOrWhiteSpace(qaLanguage))
@@ -342,7 +334,7 @@ public partial class App : Application
         timer.Start();
     }
 
-    // 0.9.40 extras: global shortcuts, mini lyrics, OBS and Discord.
+    // 0.9.40 extras: global shortcuts, OBS and Discord.
     // Each one fails on its own without affecting the rest of the app.
     void StartExtras()
     {
@@ -366,14 +358,6 @@ public partial class App : Application
             Log.Write("integrations: " + ex.Message);
         }
 
-        try
-        {
-            MiniLyricsWindow.Sync();
-        }
-        catch (Exception ex)
-        {
-            Log.Write("mini lyrics: " + ex.Message);
-        }
         MainWindowRef?.RefreshExtrasUi();
     }
 
@@ -714,10 +698,6 @@ public partial class App : Application
             SnapshotWindow(MainWindowRef, Path.Combine(dir, "main-updates.png"), Color.FromRgb(0x0A, 0x0A, 0x0C));
             MainWindowRef.DebugHideUpdateNotes();
 
-            MainWindowRef.DebugScrollToDesigner();
-            await Task.Delay(350);
-            SnapshotWindow(MainWindowRef, Path.Combine(dir, "main-designer.png"), Color.FromRgb(0x0A, 0x0A, 0x0C));
-
             Lyrics.OnSnapshot(Fake(59));
             await Task.Delay(700);
             SnapshotWindow(fullscreen, Path.Combine(dir, "fullscreen-background.png"), Colors.Black);
@@ -944,25 +924,18 @@ public partial class App : Application
                 Log.Write("scene (off): " + fullscreen.DebugScene());
             }
 
-            // GLOWLINE_QA_STYLES=1 captures the quick menu, the advanced menu and the builder in each interface style and theme.
+            // GLOWLINE_QA_STYLES=1 captures the quick menu, the advanced menu and the builder in each theme.
             if (Environment.GetEnvironmentVariable("GLOWLINE_QA_STYLES") == "1")
             {
-                var previousStyle = Settings.Settings.InterfaceStyle;
                 var previousTheme = Settings.Settings.InterfaceTheme;
-                foreach (var (style, theme) in new[]
-                {
-                    (InterfaceStyle.Apple, InterfaceTheme.Light), (InterfaceStyle.Apple, InterfaceTheme.Dark),
-                    (InterfaceStyle.Classic, InterfaceTheme.Dark), (InterfaceStyle.Studio, InterfaceTheme.Light), (InterfaceStyle.Terminal, InterfaceTheme.Dark),
-                })
+                foreach (var theme in new[] { InterfaceTheme.Light, InterfaceTheme.Dark })
                 {
                     Settings.Settings.InterfaceTheme = theme;
-                    Settings.Settings.InterfaceStyle = style;
                     ThemePaletteService.SetInterfaceTheme(theme);
-                    InterfaceStyleService.Apply(style);
                     MainWindowRef!.ApplyInterfaceThemeSettings();
                     fullscreen.ApplyInterfaceTheme();
                     await Task.Delay(500);
-                    var tag = $"{style}-{theme}".ToLowerInvariant();
+                    var tag = theme.ToString().ToLowerInvariant();
                     var ground = theme == InterfaceTheme.Light ? Colors.White : Colors.Black;
                     MainWindowRef.Height = 1400;
                     MainWindowRef.UpdateLayout();
@@ -1005,9 +978,7 @@ public partial class App : Application
                     await Task.Delay(400);
                 }
                 Settings.Settings.InterfaceTheme = previousTheme;
-                Settings.Settings.InterfaceStyle = previousStyle;
                 ThemePaletteService.SetInterfaceTheme(previousTheme);
-                InterfaceStyleService.Apply(previousStyle);
                 MainWindowRef!.ApplyInterfaceThemeSettings();
                 fullscreen.ApplyInterfaceTheme();
             }

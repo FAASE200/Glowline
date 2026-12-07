@@ -123,35 +123,21 @@
                     <ControlTemplate TargetType="CheckBox">
                         <StackPanel Orientation="Horizontal" Background="Transparent">
                             <Grid x:Name="Sw" Width="{DynamicResource UiSwitchWidth}" Height="{DynamicResource UiSwitchHeight}"
-                                  Visibility="{DynamicResource UiSwitchVisibility}" VerticalAlignment="Center">
+                                  VerticalAlignment="Center">
                                 <Border x:Name="SwTrack" CornerRadius="{DynamicResource UiRadiusSwitch}" Background="{DynamicResource Line}"/>
                                 <Border x:Name="SwThumb" Width="{DynamicResource UiSwitchThumb}" Height="{DynamicResource UiSwitchThumb}"
                                         Background="White" CornerRadius="{DynamicResource UiRadiusSwitchThumb}"
                                         Effect="{DynamicResource UiGlow}" HorizontalAlignment="Left"
                                         Margin="{DynamicResource UiSwitchInsetLeft}"/>
                             </Grid>
-                            <Border x:Name="Box" Width="16" Height="16" CornerRadius="{DynamicResource UiRadiusCheck}"
-                                    Visibility="{DynamicResource UiCheckVisibility}"
-                                    Background="Transparent" BorderBrush="{DynamicResource Line}" BorderThickness="1"
-                                    VerticalAlignment="Center">
-                                <Path x:Name="Check" Data="M 3 7.5 L 6.5 11 L 13 4" Stroke="{DynamicResource OnAccent}"
-                                      StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                      Visibility="Collapsed"/>
-                            </Border>
                             <ContentPresenter Margin="9,0,0,0" VerticalAlignment="Center"
                                               TextElement.Foreground="{TemplateBinding Foreground}"/>
                         </StackPanel>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Accent}"/>
-                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                                <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
                                 <Setter TargetName="SwTrack" Property="Background" Value="{DynamicResource SwitchOn}"/>
                                 <Setter TargetName="SwThumb" Property="HorizontalAlignment" Value="Right"/>
                                 <Setter TargetName="SwThumb" Property="Margin" Value="{DynamicResource UiSwitchInsetRight}"/>
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.4"/>
@@ -176,13 +162,10 @@
                                     Effect="{DynamicResource UiGlow}"/>
                             <ContentPresenter Margin="10,5,10,8" HorizontalAlignment="Center" VerticalAlignment="Center"
                                               TextElement.Foreground="{TemplateBinding Foreground}"/>
-                            <Border x:Name="Rule" Height="2" Background="{DynamicResource Accent}"
-                                    VerticalAlignment="Bottom" Opacity="0"/>
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Rule" Property="Opacity" Value="{DynamicResource UiSegRuleOpacity}"/>
-                                <Setter TargetName="Fill" Property="Opacity" Value="{DynamicResource UiSegFillOpacity}"/>
+                                <Setter TargetName="Fill" Property="Opacity" Value="1"/>
                                 <Setter Property="Foreground" Value="{DynamicResource SegCheckedInk}"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -534,33 +517,19 @@
                     <ControlTemplate TargetType="CheckBox">
                         <Grid Background="Transparent">
                             <Grid x:Name="Sw" Width="{DynamicResource UiSwitchWidth}" Height="{DynamicResource UiSwitchHeight}"
-                                  Visibility="{DynamicResource UiSwitchVisibility}" VerticalAlignment="Center">
+                                  VerticalAlignment="Center">
                                 <Border x:Name="SwTrack" CornerRadius="{DynamicResource UiRadiusSwitch}" Background="{DynamicResource Line}"/>
                                 <Border x:Name="SwThumb" Width="{DynamicResource UiSwitchThumb}" Height="{DynamicResource UiSwitchThumb}"
                                         Background="White" CornerRadius="{DynamicResource UiRadiusSwitchThumb}"
                                         Effect="{DynamicResource UiGlow}" HorizontalAlignment="Left"
                                         Margin="{DynamicResource UiSwitchInsetLeft}"/>
                             </Grid>
-                            <Border x:Name="Box" Width="18" Height="18" CornerRadius="{DynamicResource UiRadiusCheck}"
-                                    Visibility="{DynamicResource UiCheckVisibility}"
-                                    Background="Transparent" BorderBrush="{DynamicResource Muted}" BorderThickness="1.2"
-                                    VerticalAlignment="Center">
-                                <Path x:Name="Check" Data="M 3.5 8.5 L 7 12 L 14 4.5" Stroke="{DynamicResource OnAccent}"
-                                      StrokeThickness="1.9" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                      Visibility="Collapsed"/>
-                            </Border>
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Accent}"/>
-                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                                <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
                                 <Setter TargetName="SwTrack" Property="Background" Value="{DynamicResource SwitchOn}"/>
                                 <Setter TargetName="SwThumb" Property="HorizontalAlignment" Value="Right"/>
                                 <Setter TargetName="SwThumb" Property="Margin" Value="{DynamicResource UiSwitchInsetRight}"/>
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.4"/>
@@ -729,7 +698,6 @@
             <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
-            <Setter Property="Typography.Capitals" Value="{DynamicResource UiCapitals}"/>
             <Setter Property="Margin" Value="4,0,0,8"/>
         </Style>
 
@@ -935,9 +903,6 @@
                                 <RadioButton x:Name="NavCover" Style="{StaticResource NavItem}" Tag="&#xE8B9;"
                                              Content="{loc:T CoverTitle}" Checked="Nav_Checked"
                                              CommandParameter="PageCover"/>
-                                <RadioButton x:Name="NavDesigns" Style="{StaticResource NavItem}" Tag="&#xE8F1;"
-                                             Content="{loc:T PageDesigns}" Checked="Nav_Checked"
-                                             CommandParameter="PageDesigns"/>
                                 <RadioButton x:Name="NavInterface" Style="{StaticResource NavItem}" Tag="&#xE771;"
                                              Content="{loc:T PageInterface}" Checked="Nav_Checked"
                                              CommandParameter="PageInterface"/>
@@ -1202,15 +1167,26 @@
                             <Border Style="{StaticResource Group}">
                                 <StackPanel Style="{StaticResource GroupRows}">
                                     <controls:SettingRow Icon="&#xE8D2;" Title="{loc:T Romanization}" Description="{loc:T DescRomanization}">
-                                        <StackPanel Orientation="Horizontal">
-                                            <ContentControl Style="{StaticResource HelpTip}" Margin="0,0,12,0" VerticalAlignment="Center">
-                                                <ContentControl.ToolTip>
-                                                    <TextBlock Text="{loc:T RomanizationHint}"/>
-                                                </ContentControl.ToolTip>
-                                            </ContentControl>
-                                            <CheckBox x:Name="RomanizationCheck" Style="{StaticResource RowSwitch}"
-                                                      Checked="Romanization_Changed" Unchecked="Romanization_Changed"/>
-                                        </StackPanel>
+                                        <ContentControl Style="{StaticResource HelpTip}" VerticalAlignment="Center">
+                                            <ContentControl.ToolTip>
+                                                <TextBlock Text="{loc:T RomanizationHint}"/>
+                                            </ContentControl.ToolTip>
+                                        </ContentControl>
+                                        <controls:SettingRow.Below>
+                                            <Border Style="{StaticResource SegmentBar}" HorizontalAlignment="Left">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <RadioButton x:Name="RomanizationAutoRadio" Content="{loc:T RomanizationAuto}"
+                                                                 GroupName="Romanization" Style="{StaticResource SegmentRadio}"
+                                                                 Checked="Romanization_Changed"/>
+                                                    <RadioButton x:Name="RomanizationOnRadio" Content="{loc:T RomanizationOn}"
+                                                                 GroupName="Romanization" Style="{StaticResource SegmentRadio}"
+                                                                 Checked="Romanization_Changed"/>
+                                                    <RadioButton x:Name="RomanizationOffRadio" Content="{loc:T RomanizationOff}"
+                                                                 GroupName="Romanization" Style="{StaticResource SegmentRadio}"
+                                                                 Checked="Romanization_Changed"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </controls:SettingRow.Below>
                                     </controls:SettingRow>
                                     <controls:SettingRow Icon="&#xE8C1;" Title="{loc:T TranslationToggle}" Description="{loc:T DescTranslation}">
                                         <StackPanel Orientation="Horizontal">
@@ -1424,64 +1400,6 @@
                             <TextBlock x:Name="AnimatedCoverStatusText" Text="{loc:T CoverDisabled}" Style="{StaticResource GroupNote}"/>
                         </StackPanel>
 
-                        <!-- ============================== Designs ============================== -->
-                        <StackPanel x:Name="PageDesigns" Style="{StaticResource Page}">
-                            <TextBlock Text="{loc:T PageDesigns}" Style="{StaticResource PageTitle}"/>
-                            <TextBlock Text="{loc:T PageDesignsSub}" Style="{StaticResource PageSubtitle}"/>
-
-                            <Border x:Name="DesignerCard" Style="{StaticResource Group}">
-                                <StackPanel Style="{StaticResource GroupRows}">
-                                    <controls:SettingRow Icon="&#xE790;">
-                                        <controls:SettingRow.Title>
-                                            <TextBlock x:Name="ActiveDesignText" Text="" FontWeight="SemiBold"/>
-                                        </controls:SettingRow.Title>
-                                        <controls:SettingRow.Below>
-                                            <WrapPanel>
-                                                <Button Style="{StaticResource RowButton}" Click="SaveDesignToLibrary_Click" Margin="0,0,6,6">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="&#xE74E;" FontFamily="{StaticResource IconFont}" FontSize="12" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="{loc:T DesignSaveToLibrary}" Margin="7,0,0,0"/>
-                                                    </StackPanel>
-                                                </Button>
-                                                <Button Style="{StaticResource RowButton}" Click="ImportDesign_Click" Margin="0,0,6,6">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="&#xE8B5;" FontFamily="{StaticResource IconFont}" FontSize="12" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="{loc:T ImportDesign}" Margin="7,0,0,0"/>
-                                                    </StackPanel>
-                                                </Button>
-                                                <Button Style="{StaticResource RowButton}" Click="ExportDesign_Click" Margin="0,0,6,6">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="&#xEDE1;" FontFamily="{StaticResource IconFont}" FontSize="12" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="{loc:T ExportDesign}" Margin="7,0,0,0"/>
-                                                    </StackPanel>
-                                                </Button>
-                                            </WrapPanel>
-                                        </controls:SettingRow.Below>
-                                    </controls:SettingRow>
-                                </StackPanel>
-                            </Border>
-
-                            <TextBlock Text="{loc:T DesignLibraryTitle}" Style="{StaticResource GroupHeader}"/>
-                            <Border x:Name="DesignLibraryGroup" Style="{StaticResource Group}">
-                                <StackPanel Style="{StaticResource GroupRows}">
-                                    <controls:SettingRow Icon="&#xE8F1;">
-                                        <controls:SettingRow.Title>
-                                            <ComboBox x:Name="DesignLibraryCombo"/>
-                                        </controls:SettingRow.Title>
-                                        <StackPanel Orientation="Horizontal">
-                                            <Button Content="{loc:T DesignApply}" Style="{StaticResource AccentButton}"
-                                                    Click="ApplyLibraryDesign_Click"/>
-                                            <Button Style="{StaticResource RowButton}" Margin="6,0,0,0" Click="DeleteLibraryDesign_Click"
-                                                    ToolTip="{loc:T DesignDelete}" AutomationProperties.Name="{loc:T DesignDelete}">
-                                                <TextBlock Text="&#xE74D;" FontFamily="{StaticResource IconFont}" FontSize="12"/>
-                                            </Button>
-                                        </StackPanel>
-                                    </controls:SettingRow>
-                                </StackPanel>
-                            </Border>
-                            <TextBlock x:Name="DesignLibraryEmpty" Text="{loc:T DesignLibraryEmpty}" Style="{StaticResource GroupNote}"/>
-                        </StackPanel>
-
                         <!-- ============================== Interface ============================== -->
                         <StackPanel x:Name="PageInterface" Style="{StaticResource Page}">
                             <TextBlock Text="{loc:T PageInterface}" Style="{StaticResource PageTitle}"/>
@@ -1512,31 +1430,6 @@
                                             </StackPanel>
                                         </Border>
                                     </controls:SettingRow>
-                                    <controls:SettingRow Icon="&#xE771;" Title="{loc:T InterfaceStyle}" Description="{loc:T DescInterfaceStyle}">
-                                        <ContentControl Style="{StaticResource HelpTip}" VerticalAlignment="Center">
-                                            <ContentControl.ToolTip>
-                                                <TextBlock Text="{loc:T InterfaceStyleHint}"/>
-                                            </ContentControl.ToolTip>
-                                        </ContentControl>
-                                        <controls:SettingRow.Below>
-                                            <Border Style="{StaticResource SegmentBar}" HorizontalAlignment="Left">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <RadioButton x:Name="StyleAppleRadio" Content="{loc:T InterfaceStyleApple}"
-                                                                 GroupName="InterfaceStyle" Style="{StaticResource SegmentRadio}"
-                                                                 Checked="InterfaceStyle_Changed"/>
-                                                    <RadioButton x:Name="StyleClassicRadio" Content="{loc:T InterfaceStyleClassic}"
-                                                                 GroupName="InterfaceStyle" Style="{StaticResource SegmentRadio}"
-                                                                 Checked="InterfaceStyle_Changed"/>
-                                                    <RadioButton x:Name="StyleStudioRadio" Content="{loc:T InterfaceStyleStudio}"
-                                                                 GroupName="InterfaceStyle" Style="{StaticResource SegmentRadio}"
-                                                                 Checked="InterfaceStyle_Changed"/>
-                                                    <RadioButton x:Name="StyleTerminalRadio" Content="{loc:T InterfaceStyleTerminal}"
-                                                                 GroupName="InterfaceStyle" Style="{StaticResource SegmentRadio}"
-                                                                 Checked="InterfaceStyle_Changed"/>
-                                                </StackPanel>
-                                            </Border>
-                                        </controls:SettingRow.Below>
-                                    </controls:SettingRow>
                                     <controls:SettingRow Icon="&#xE727;" Title="{loc:T InterfaceTranslucent}" Description="{loc:T InterfaceTranslucentHint}">
                                         <CheckBox x:Name="InterfaceGlassCheck" Style="{StaticResource RowSwitch}"
                                                   Checked="InterfaceGlass_Changed" Unchecked="InterfaceGlass_Changed"/>
@@ -1556,10 +1449,6 @@
 
                             <Border x:Name="SectionExtras" Style="{StaticResource Group}">
                                 <StackPanel Style="{StaticResource GroupRows}">
-                                    <controls:SettingRow Icon="&#xE8A7;" Title="{loc:T MiniLyrics}" Description="{loc:T MiniLyricsHint}">
-                                        <CheckBox x:Name="MiniLyricsCheck" Style="{StaticResource RowSwitch}"
-                                                  Checked="MiniLyrics_Changed" Unchecked="MiniLyrics_Changed"/>
-                                    </controls:SettingRow>
                                     <controls:SettingRow Icon="&#xE92E;" Title="{loc:T GlobalHotkeys}">
                                         <controls:SettingRow.Description>
                                             <TextBlock x:Name="HotkeysList" LineHeight="18"/>
@@ -1574,12 +1463,22 @@
                             <Border Style="{StaticResource Group}">
                                 <StackPanel Style="{StaticResource GroupRows}">
                                     <controls:SettingRow Icon="&#xE72D;" Title="{loc:T ShareTitle}" Description="{loc:T ShareHint}">
-                                        <Button Style="{StaticResource RowButton}" Click="ShareFolder_Click">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="&#xE838;" FontFamily="{StaticResource IconFont}" FontSize="12" VerticalAlignment="Center"/>
-                                                <TextBlock Text="{loc:T ShareOpenFolder}" Margin="7,0,0,0"/>
-                                            </StackPanel>
-                                        </Button>
+                                        <controls:SettingRow.Below>
+                                            <WrapPanel>
+                                                <Button Style="{StaticResource AccentButton}" Click="ShareNow_Click" Margin="0,0,6,0">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="&#xE72D;" FontFamily="{StaticResource IconFont}" FontSize="12" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{loc:T ShareNow}" Margin="7,0,0,0"/>
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Style="{StaticResource RowButton}" Click="ShareFolder_Click">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="&#xE838;" FontFamily="{StaticResource IconFont}" FontSize="12" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{loc:T ShareOpenFolder}" Margin="7,0,0,0"/>
+                                                    </StackPanel>
+                                                </Button>
+                                            </WrapPanel>
+                                        </controls:SettingRow.Below>
                                     </controls:SettingRow>
                                     <controls:SettingRow Icon="&#xE91B;" Title="{loc:T ShareStyleLabel}">
                                         <ComboBox x:Name="ShareStyleCombo" Width="200" SelectionChanged="ShareStyle_Changed"/>
@@ -1629,7 +1528,7 @@
                                         <CheckBox x:Name="DiscordCheck" Style="{StaticResource RowSwitch}"
                                                   Checked="Discord_Changed" Unchecked="Discord_Changed"/>
                                     </controls:SettingRow>
-                                    <controls:SettingRow Icon="&#xE8D2;" Title="{loc:T DiscordLyricsToggle}">
+                                    <controls:SettingRow Icon="&#xE8D2;" Title="{loc:T DiscordLyricsToggle}" Description="{loc:T DiscordLyricsHint}">
                                         <CheckBox x:Name="DiscordLyricsCheck" Style="{StaticResource RowSwitch}"
                                                   Checked="DiscordLyrics_Changed" Unchecked="DiscordLyrics_Changed"/>
                                     </controls:SettingRow>

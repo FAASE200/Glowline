@@ -146,16 +146,9 @@ public partial class FullscreenWindow
         while (v.Layers.Count > count) v.Layers.RemoveAt(v.Layers.Count - 1);
         SceneStructureChanged(v.Layers[0].Id);
 
-        // Interface style swap.
+        // The interface tokens the menus are drawn with.
         var app = Application.Current.Resources;
-        var previousStyle = InterfaceStyleService.Current;
-        InterfaceStyleService.Apply(InterfaceStyle.Classic);
-        Check(((CornerRadius)app["UiRadiusControl"]).TopLeft == 9, "classic keeps the soft corners");
-        InterfaceStyleService.Apply(InterfaceStyle.Studio);
-        Check(((CornerRadius)app["UiRadiusControl"]).TopLeft == 4, "studio uses sharp corners");
-        InterfaceStyleService.Apply(InterfaceStyle.Terminal);
-        Check(((CornerRadius)app["UiRadiusControl"]).TopLeft == 0, "terminal has square corners");
-        InterfaceStyleService.Apply(previousStyle);
+        Check(((CornerRadius)app["UiRadiusControl"]).TopLeft == 10, "controls have soft corners");
         return fail;
     }
 }

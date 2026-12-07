@@ -42,7 +42,6 @@ public sealed class GlobalHotkeyService : IDisposable
     public GlobalHotkeyService()
     {
         _hotkeys.Add(new Hotkey(1, Key.L, "HotkeyOpen", () => App.ShowPrimaryWindow()));
-        _hotkeys.Add(new Hotkey(2, Key.M, "HotkeyMini", MiniLyricsWindow.Toggle));
         _hotkeys.Add(new Hotkey(3, Key.Left, "HotkeyEarlier", () => App.Lyrics.AdjustGlobalOffset(-250)));
         _hotkeys.Add(new Hotkey(4, Key.Right, "HotkeyLater", () => App.Lyrics.AdjustGlobalOffset(250)));
         _hotkeys.Add(new Hotkey(5, Key.S, "HotkeyShare", () => App.Primary?.ShareLine()));

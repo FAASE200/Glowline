@@ -13,17 +13,20 @@ namespace Glowline.Services;
 
 /// <summary>
 /// Translates the lyrics line by line into the app language. Off by default:
-/// turning it on sends the lyrics text to Google Translate. Results are
+/// turning it on sends the lyrics text to Google Translate. Each line is sent as
+/// its own entry of one request, so the translations always line up with the
+/// lyrics and every line gets its own language: in a song that mixes Korean and
+/// Spanish, only the Korean lines are translated for a Spanish reader. Results are
 /// cached on disk per song and language, so each song is sent only once.
 /// </summary>
 public static class TranslationService
 {
-    const int MaxChunkChars = 450; // MyMemory's limit per request is 500
+    const int MaxChunkChars = 1800;
     const int MaxChunkLines = 60;
     const long MaxResponseBytes = 1L * 1024 * 1024;
     const int CacheVersion = 1;
 
-    static readonly ExternalHostPolicy Hosts = ExternalHostPolicy.Of("translate.googleapis.com", "api.mymemory.translated.net");
+    static readonly ExternalHostPolicy Hosts = ExternalHostPolicy.Of("translate.googleapis.com");
     static readonly HttpClient Http = ExternalHttp.CreateClient(
         TimeSpan.FromSeconds(20), AppInfo.UserAgent, "application/json");
 
@@ -71,7 +74,6 @@ public static class TranslationService
         {
             var result = new string[texts.Count];
             Array.Fill(result, "");
-            var any = false;
 
             var index = 0;
             while (index < texts.Count)
@@ -89,29 +91,23 @@ public static class TranslationService
                 }
                 if (batch.Count == 0) continue;
 
-                var (lines, detected) = await TranslateBatchAsync(texts, batch, targetLanguage, ct)
-                    .ConfigureAwait(false);
-                // The lyrics are already in the app language: nothing to show.
-                if (!any && detected is not null &&
-                    BaseLanguage(detected) == BaseLanguage(targetLanguage))
-                {
-                    SaveCache(trackKey, targetLanguage, new string[texts.Count]);
-                    return Array.Empty<string>();
-                }
+                var lines = await TranslateBatchAsync(texts, batch, targetLanguage, ct).ConfigureAwait(false);
                 for (var i = 0; i < batch.Count; i++)
                 {
+                    var (translated, detected) = lines[i];
                     var original = Flatten(texts[batch[i]]);
-                    var translated = lines[i];
-                    // The service gives the same text back for words it doesn't know.
-                    result[batch[i]] = string.Equals(original, translated, StringComparison.OrdinalIgnoreCase)
+                    // A line already in the reader's language, or that the service gave back
+                    // unchanged (a name, an interjection), needs no translation under it.
+                    var readable = detected is not null && BaseLanguage(detected) == BaseLanguage(targetLanguage);
+                    result[batch[i]] = readable || string.Equals(original, translated, StringComparison.OrdinalIgnoreCase)
                         ? ""
                         : translated;
-                    any = true;
                 }
             }
 
             SaveCache(trackKey, targetLanguage, result);
-            return result;
+            // Nothing to show: the lyrics are already in the app language.
+            return Array.TrueForAll(result, string.IsNullOrEmpty) ? Array.Empty<string>() : result;
         }
         catch (OperationCanceledException)
         {
@@ -124,76 +120,82 @@ public static class TranslationService
         }
     }
 
-    static async Task<(string[] Lines, string? Detected)> TranslateBatchAsync(
+    static async Task<(string Text, string? Detected)[]> TranslateBatchAsync(
         IReadOnlyList<string> texts, List<int> batch, string target, CancellationToken ct)
     {
-        var joined = string.Join("\n", batch.ConvertAll(i => Flatten(texts[i])));
-        var (text, detected) = await RequestAsync(joined, target, ct).ConfigureAwait(false);
-        var split = SplitLines(text, batch.Count);
-        if (split is not null) return (split, detected);
+        var lines = batch.ConvertAll(i => Flatten(texts[i]));
+        try
+        {
+            return await RequestLinesAsync(lines, target, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.Write("translate (lines): " + ex.Message);
+        }
 
-        // The service merged or split lines: ask for each one on its own.
-        var single = new string[batch.Count];
-        for (var i = 0; i < batch.Count; i++)
+        // Fallback: the whole verse as one text, which keeps the context, split back into lines.
+        var (text, detected) = await RequestGoogleAsync(string.Join("\n", lines), target, ct).ConfigureAwait(false);
+        var split = SplitLines(text, lines.Count);
+        var result = new (string, string?)[lines.Count];
+        for (var i = 0; i < lines.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            var (one, _) = await RequestAsync(Flatten(texts[batch[i]]), target, ct).ConfigureAwait(false);
-            single[i] = Flatten(one);
+            if (split is not null)
+            {
+                result[i] = (split[i], detected);
+                continue;
+            }
+            // The service merged or split lines: ask for each one on its own.
+            var (one, oneDetected) = await RequestGoogleAsync(lines[i], target, ct).ConfigureAwait(false);
+            result[i] = (Flatten(one), oneDetected);
         }
-        return (single, detected);
+        return result;
     }
 
-    // Google's endpoint is unofficial and sometimes answers with a captcha page:
-    // after a failure it rests for a while and MyMemory covers for it.
-    static DateTime _googleRestUntil = DateTime.MinValue;
-
-    static async Task<(string Text, string? Detected)> RequestAsync(string text, string target, CancellationToken ct)
-    {
-        if (DateTime.UtcNow >= _googleRestUntil)
-        {
-            try
-            {
-                return await RequestGoogleAsync(text, target, ct).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                Log.Write("translate (google): " + ex.Message);
-                _googleRestUntil = DateTime.UtcNow.AddMinutes(10);
-            }
-        }
-        return await RequestMyMemoryAsync(text, target, ct).ConfigureAwait(false);
-    }
-
-    static async Task<(string Text, string? Detected)> RequestMyMemoryAsync(
-        string text, string target, CancellationToken ct)
+    /// <summary>One request with every line as its own entry: one translation and one language per line.</summary>
+    static async Task<(string Text, string? Detected)[]> RequestLinesAsync(
+        List<string> lines, string target, CancellationToken ct)
     {
         var uri = Hosts.Require(
-            "https://api.mymemory.translated.net/get?langpair=Autodetect%7C" + Uri.EscapeDataString(target) +
-            "&q=" + Uri.EscapeDataString(text));
-        using var response = await ExternalHttp.SendAsync(Http, uri, Hosts, ct).ConfigureAwait(false);
+            "https://translate.googleapis.com/translate_a/t?client=gtx&sl=auto&tl=" + Uri.EscapeDataString(target));
+        var form = lines.ConvertAll(line => new KeyValuePair<string, string>("q", line));
+        using var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = new FormUrlEncodedContent(form) };
+        using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct)
+            .ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
             throw new ExternalDataException("Translation service answered " + (int)response.StatusCode + ".");
-        using var doc = await ExternalHttp.ReadJsonAsync(response, MaxResponseBytes, ct).ConfigureAwait(false);
-        return ParseMyMemory(doc.RootElement);
+        var body = await ExternalHttp.ReadStringAsync(response, MaxResponseBytes, ct).ConfigureAwait(false);
+        return ParseLines(body, lines.Count);
     }
 
-    /// <summary>Reads MyMemory's reply. It has no language detection to report.</summary>
-    internal static (string Text, string? Detected) ParseMyMemory(JsonElement root)
+    /// <summary>
+    /// Reads the per-line reply: one entry per line, either the text alone or [text, detected language].
+    /// Throws when the count doesn't match, so no translation lands under the wrong line.
+    /// </summary>
+    internal static (string Text, string? Detected)[] ParseLines(string json, int expected)
     {
-        if (root.ValueKind != JsonValueKind.Object ||
-            !root.TryGetProperty("responseData", out var data) ||
-            data.ValueKind != JsonValueKind.Object ||
-            !data.TryGetProperty("translatedText", out var text) ||
-            text.ValueKind != JsonValueKind.String)
+        using var doc = JsonDocument.Parse(json, ExternalHttp.JsonOptions);
+        var root = doc.RootElement;
+        // A single line may come back as a bare entry instead of a list of one.
+        if (expected == 1 && root.ValueKind == JsonValueKind.Array && root.GetArrayLength() == 2 &&
+            root[0].ValueKind == JsonValueKind.String && root[1].ValueKind == JsonValueKind.String)
+            return new[] { (Flatten(root[0].GetString() ?? ""), root[1].GetString()) };
+        if (root.ValueKind != JsonValueKind.Array || root.GetArrayLength() != expected)
             throw new ExternalDataException("Unexpected translation reply.");
-        if (root.TryGetProperty("quotaFinished", out var quota) && quota.ValueKind == JsonValueKind.True)
-            throw new ExternalDataException("The daily translation quota is used up.");
-        var status = root.TryGetProperty("responseStatus", out var s)
-            ? (s.ValueKind == JsonValueKind.Number ? s.GetInt32() : int.TryParse(s.GetString(), out var n) ? n : 0)
-            : 200;
-        if (status != 200)
-            throw new ExternalDataException("Translation service answered " + status + ".");
-        return (System.Net.WebUtility.HtmlDecode(text.GetString() ?? ""), null);
+        var result = new (string, string?)[expected];
+        var i = 0;
+        foreach (var entry in root.EnumerateArray())
+        {
+            result[i++] = entry.ValueKind switch
+            {
+                JsonValueKind.String => (Flatten(entry.GetString() ?? ""), null),
+                JsonValueKind.Array when entry.GetArrayLength() > 0 && entry[0].ValueKind == JsonValueKind.String =>
+                    (Flatten(entry[0].GetString() ?? ""),
+                     entry.GetArrayLength() > 1 && entry[1].ValueKind == JsonValueKind.String ? entry[1].GetString() : null),
+                _ => throw new ExternalDataException("Unexpected translation reply."),
+            };
+        }
+        return result;
     }
 
     static async Task<(string Text, string? Detected)> RequestGoogleAsync(

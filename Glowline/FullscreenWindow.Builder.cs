@@ -452,22 +452,6 @@ public partial class FullscreenWindow
         VizSwitch(host, "SceneDemo", () => _sceneDemoForced, on => _sceneDemoForced = on, "SceneDemoTip");
         host.Children.Add(VizHint("SceneDemoTip"));
 
-        host.Children.Add(DockHeading("InterfaceStyle"));
-        VizSegments(host, null, new (InterfaceStyle, object)[]
-        {
-            (InterfaceStyle.Apple, Loc.T("InterfaceStyleApple")),
-            (InterfaceStyle.Classic, Loc.T("InterfaceStyleClassic")),
-            (InterfaceStyle.Studio, Loc.T("InterfaceStyleStudio")),
-            (InterfaceStyle.Terminal, Loc.T("InterfaceStyleTerminal")),
-        }, 4, () => _settings.Settings.InterfaceStyle, style =>
-        {
-            _settings.Settings.InterfaceStyle = style;
-            _settings.ScheduleSave();
-            InterfaceStyleService.Apply(style);
-            ApplyInterfaceTheme();
-            App.MainWindowRef?.RefreshSettingsUi();
-        });
-
         host.Children.Add(DockHeading("SceneShortcutsTitle"));
         host.Children.Add(VizHint("SceneShortcuts"));
     }

@@ -67,7 +67,19 @@ public class SettingRow : ContentControl
 
     public SettingRow()
     {
-        Loaded += (_, __) => UpdateGroup(Parent as Panel);
+        Loaded += (_, __) =>
+        {
+            UpdateGroup(Parent as Panel);
+            // XAML hands a panel to Below before its children are added, so the parts are only all there now.
+            WatchBelow(Below, Below);
+        };
+    }
+
+    void WatchBelow(object? oldBelow, object? newBelow)
+    {
+        foreach (var part in PartsOf(oldBelow)) VisibilityDescriptor.RemoveValueChanged(part, BelowPartChanged);
+        foreach (var part in PartsOf(newBelow)) VisibilityDescriptor.AddValueChanged(part, BelowPartChanged);
+        BelowPartChanged(null, EventArgs.Empty);
     }
 
     public bool IsFirstRow
@@ -165,10 +177,7 @@ public class SettingRow : ContentControl
 
     static void OnBelowChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        var row = (SettingRow)d;
-        foreach (var part in PartsOf(e.OldValue)) VisibilityDescriptor.RemoveValueChanged(part, row.BelowPartChanged);
-        foreach (var part in PartsOf(e.NewValue)) VisibilityDescriptor.AddValueChanged(part, row.BelowPartChanged);
-        row.BelowPartChanged(null, EventArgs.Empty);
+        ((SettingRow)d).WatchBelow(e.OldValue, e.NewValue);
     }
 
     static System.Collections.Generic.IEnumerable<UIElement> PartsOf(object? below) => below switch

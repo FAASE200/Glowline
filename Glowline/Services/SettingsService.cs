@@ -243,8 +243,6 @@ public sealed class SettingsService : IAppSettingsStore
         }
 
         if (s.ObsOverlayPort is < 1024 or > 65535) s.ObsOverlayPort = 7531;
-        if (s.MiniLyricsLeft is { } left && !double.IsFinite(left)) s.MiniLyricsLeft = null;
-        if (s.MiniLyricsTop is { } top && !double.IsFinite(top)) s.MiniLyricsTop = null;
     }
 
     static string CleanSetting(string? value, int maxLength, string fallback)

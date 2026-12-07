@@ -227,6 +227,8 @@ public partial class FullscreenWindow
         SettingsButton.Background = chromeBg;
         CloseButton.Foreground = new SolidColorBrush(foreground);
         SettingsButton.Foreground = new SolidColorBrush(foreground);
+        ShareButton.Background = chromeBg;
+        ShareButton.Foreground = new SolidColorBrush(foreground);
         EditVisualizerButton.Background = _visualizerEditing
             ? new SolidColorBrush(WithAlpha(foreground, 0x40))
             : chromeBg;

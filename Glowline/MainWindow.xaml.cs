@@ -132,15 +132,12 @@ public partial class MainWindow : Window
         _animated = animated;
 
         InitializeComponent();
-        InitNavigation();
-        InitDesignDrop();
+        InitNavigation();
         ThemePaletteService.Changed += OnThemePaletteChanged;
-        InterfaceStyleService.Changed += OnInterfaceStyleChanged;
         ApplyThemePalette(ThemePaletteService.Current);
         Closed += (_, __) =>
         {
             ThemePaletteService.Changed -= OnThemePaletteChanged;
-            InterfaceStyleService.Changed -= OnInterfaceStyleChanged;
         };
         StateChanged += (_, __) => UpdateCaptionGlyphs();
         var work = SystemParameters.WorkArea;
@@ -155,8 +152,7 @@ public partial class MainWindow : Window
             SectionDiagnostics.Visibility = Visibility.Collapsed;
         }
         LoadSettingsIntoUi();
-        UpdateCaptionGlyphs();
-        RefreshDesignerUi();
+        UpdateCaptionGlyphs();
 
         (_trayIcon, _tray) = BuildTray();
         if (App.Updates is not null)
@@ -221,21 +217,9 @@ public partial class MainWindow : Window
         ApplyThemePalette(palette);
     }
 
-    void OnInterfaceStyleChanged()
-    {
-        if (!Dispatcher.CheckAccess())
-        {
-            Dispatcher.BeginInvoke(new Action(OnInterfaceStyleChanged));
-            return;
-        }
-        ApplyThemePalette(ThemePaletteService.Current);
-    }
-
     void ApplyThemePalette(ThemePalette palette)
     {
-        var terminal = InterfaceStyleService.IsTerminal;
-        var apple = InterfaceStyleService.IsApple;
-        palette = ThemePalette.For(InterfaceStyleService.Current, palette);
+        palette = ThemePalette.Standard(palette);
         var glass = _settings.Settings.InterfaceGlassEnabled;
         SetPaletteBrush("Ink", palette.Ink);
         SetPaletteBrush("Muted", palette.Muted);
@@ -258,41 +242,25 @@ public partial class MainWindow : Window
         SetPaletteBrush("GlassFillActive", palette.GlassFillActive);
         SetPaletteBrush("OverlayHover", palette.OverlayHover);
         SetPaletteBrush("OnAccent", palette.OnAccent);
-        var studio = InterfaceStyleService.IsStudio;
-        SetPaletteBrush("SegCheckedInk", studio && !apple ? palette.OnAccent : palette.Ink);
-        SetPaletteBrush("SegFill", apple ? palette.SegmentActive ?? palette.Thumb : palette.Accent);
-        SetPaletteBrush("SegBarFill", apple ? palette.GlassFill : Colors.Transparent);
-        SetPaletteBrush("ButtonFill", apple ? palette.GlassFill : Colors.Transparent);
-        SetPaletteBrush("ButtonBorder", apple ? Colors.Transparent : palette.Line);
+        SetPaletteBrush("SegCheckedInk", palette.Ink);
+        SetPaletteBrush("SegFill", palette.SegmentActive ?? palette.Thumb);
+        SetPaletteBrush("SegBarFill", palette.GlassFill);
+        SetPaletteBrush("ButtonFill", palette.GlassFill);
+        SetPaletteBrush("ButtonBorder", Colors.Transparent);
         SetPaletteBrush("SwitchOn", palette.SwitchOn ?? palette.Accent);
         SetPaletteBrush("SliderThumb", palette.SliderThumb ?? palette.Accent);
-        Resources["SectionFill"] = apple ? new SolidColorBrush(palette.Paper) : studio ? new SolidColorBrush(palette.GlassFill) : Brushes.Transparent;
-        if (studio) SetPaletteBrush("Line", palette.Line);
-        // Settings groups: cards on Apple, glass panels on Studio, outlined boxes on Classic and Terminal.
-        Resources["GroupFill"] = apple ? new SolidColorBrush(palette.Paper)
-            : studio ? new SolidColorBrush(palette.GlassFill)
-            : new SolidColorBrush(WithAlpha(palette.Ink, terminal ? (byte)0x08 : (byte)0x05));
-        Resources["GroupBorder"] = apple ? Brushes.Transparent : new SolidColorBrush(palette.Line);
-        SetPaletteBrush("IconTile", WithAlpha(palette.Accent, terminal ? (byte)0x1C : (byte)0x22));
+        // Settings groups are cards on a gray canvas.
+        Resources["SectionFill"] = new SolidColorBrush(palette.Paper);
+        Resources["GroupFill"] = new SolidColorBrush(palette.Paper);
+        Resources["GroupBorder"] = Brushes.Transparent;
+        SetPaletteBrush("IconTile", WithAlpha(palette.Accent, 0x22));
         SetPaletteBrush("IconInk", palette.Accent);
-        Resources["UiDisplayFont"] = terminal && TryFindResource("UiFontFamily") is FontFamily mono
-            ? mono
-            : new FontFamily("Segoe UI Variable Display, Segoe UI");
-        SetPaletteBrush("NavSelected", apple ? palette.Paper : palette.Hover);
-        if (apple)
-        {
-            // Cards sit on a canvas of their own, so the window keeps a gray ground even with glass on.
-            SetPaletteBrush("Paper", glass ? WithAlpha(palette.Canvas, 0xF2) : palette.Canvas);
-            SetPaletteBrush("WindowBackground", glass ? WithAlpha(palette.Canvas, 0xF2) : palette.Canvas);
-            SetPaletteBrush("TitleBarSurface", glass ? WithAlpha(palette.Canvas, 0xF2) : palette.Canvas);
-        }
-        if (terminal)
-        {
-            var scan = ThemePalette.Scanlines(palette.Paper);
-            Resources["WindowBackground"] = scan;
-            Resources["Paper"] = scan;
-            Resources["TitleBarSurface"] = ThemePalette.Scanlines(palette.Canvas);
-        }
+        Resources["UiDisplayFont"] = new FontFamily("Segoe UI Variable Display, Segoe UI");
+        SetPaletteBrush("NavSelected", palette.Paper);
+        // Cards sit on a canvas of their own, so the window keeps a gray ground even with glass on.
+        SetPaletteBrush("Paper", glass ? WithAlpha(palette.Canvas, 0xF2) : palette.Canvas);
+        SetPaletteBrush("WindowBackground", glass ? WithAlpha(palette.Canvas, 0xF2) : palette.Canvas);
+        SetPaletteBrush("TitleBarSurface", glass ? WithAlpha(palette.Canvas, 0xF2) : palette.Canvas);
         UpdateWindowChrome(palette);
         if (PageHost is not null) Controls.SettingRow.UpdateAll(PageHost);
     }
@@ -514,76 +482,10 @@ public partial class MainWindow : Window
 
     public void OpenFullscreen(Window? source = null) => App.ShowPrimaryWindow();
 
-    void RefreshDesignerUi()
-    {
-        ActiveDesignText.Text = Loc.F("ActiveDesignFormat", DesignDisplayName(App.Designs.Active.Name));
-        RefreshDesignLibrary();
-    }
-
     public void PersistActiveDesign()
     {
         _settings.Settings.ActiveDesign = DesignService.Clone(App.Designs.Active);
         _settings.ScheduleSave();
-    }
-
-    async void ImportDesign_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new Microsoft.Win32.OpenFileDialog
-        {
-            Filter = "Glowline design|*.glow",
-            Title = Loc.T("ImportDesign"),
-        };
-        if (dialog.ShowDialog(this) != true) return;
-        try
-        {
-            var package = await GlowPackageService.ImportAsync(dialog.FileName);
-            App.Designs.Apply(package.Profile);
-            PersistActiveDesign();
-            RefreshDesignerUi();
-            RefreshArtworkUi();
-            try
-            {
-                var library = new DesignLibraryService();
-                await library.SaveAsync(package.Profile, package.PreviewPng);
-            }
-            catch (Exception ex)
-            {
-                Log.Write("design library: " + ex.Message);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // The user declined the import: nothing to report.
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(this, ex.Message, Loc.T("Designer.Error"), MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-    }
-
-    async void ExportDesign_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new Microsoft.Win32.SaveFileDialog
-        {
-            Filter = "Glowline design|*.glow",
-            FileName = SanitizeDesignName(App.Designs.Active.Name) + ".glow",
-            Title = Loc.T("ExportDesign"),
-        };
-        if (dialog.ShowDialog(this) != true) return;
-        try
-        {
-            await GlowPackageService.ExportAsync(App.Designs.CloneActive(), null, dialog.FileName);
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(this, ex.Message, Loc.T("Designer.Error"), MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-    }
-
-    static string SanitizeDesignName(string name)
-    {
-        foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
-        return string.IsNullOrWhiteSpace(name) ? "design" : name;
     }
 
     public void DebugApplySnapshot(SessionSnapshot snap)
@@ -616,8 +518,6 @@ public partial class MainWindow : Window
         UpdateInstallButton.Visibility = Visibility.Collapsed;
         UpdateStatusText.Text = Loc.T("UpdateNotChecked");
     }
-
-    public void DebugScrollToDesigner() => Reveal(DesignerCard);
 
     void LoadSettingsIntoUi()
     {
@@ -661,10 +561,6 @@ public partial class MainWindow : Window
         ThemeLightRadio.IsChecked = s.InterfaceTheme == InterfaceTheme.Light;
         ThemeDarkRadio.IsChecked = s.InterfaceTheme == InterfaceTheme.Dark;
         InterfaceGlassCheck.IsChecked = s.InterfaceGlassEnabled;
-        StyleAppleRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Apple;
-        StyleClassicRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Classic;
-        StyleStudioRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Studio;
-        StyleTerminalRadio.IsChecked = s.InterfaceStyle == InterfaceStyle.Terminal;
         SoundSenseCheck.IsChecked = s.SoundSenseEnabled;
         SoundSenseIntensitySlider.Value = Math.Clamp(s.SoundSenseIntensity * 100, 0, 100);
         SoundSenseIntensityText.Text = $"{(int)SoundSenseIntensitySlider.Value}%";
@@ -1341,8 +1237,7 @@ public partial class MainWindow : Window
                     break;
                 }
             }
-            PathInfo.Text = Loc.F("DataPathFormat", SettingsService.DataDir);
-            RefreshDesignerUi();
+            PathInfo.Text = Loc.F("DataPathFormat", SettingsService.DataDir);
             PopulateFonts();
             PopulateWeights();
         }
@@ -1588,19 +1483,6 @@ public partial class MainWindow : Window
         _settings.Settings.InterfaceTheme = theme;
         _settings.ScheduleSave();
         ThemePaletteService.SetInterfaceTheme(theme);
-        App.Primary?.ApplyInterfaceTheme();
-    }
-
-    void InterfaceStyle_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_loading) return;
-        var style = StyleTerminalRadio.IsChecked == true ? InterfaceStyle.Terminal
-            : StyleStudioRadio.IsChecked == true ? InterfaceStyle.Studio
-            : StyleAppleRadio.IsChecked == true ? InterfaceStyle.Apple : InterfaceStyle.Classic;
-        if (_settings.Settings.InterfaceStyle == style) return;
-        _settings.Settings.InterfaceStyle = style;
-        _settings.ScheduleSave();
-        InterfaceStyleService.Apply(style);
         App.Primary?.ApplyInterfaceTheme();
     }
 

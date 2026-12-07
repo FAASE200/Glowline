@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Windows;
 using Glowline.Localization;
+using Glowline.Models;
 using Glowline.Services;
 
 namespace Glowline;
@@ -15,8 +16,9 @@ public partial class MainWindow
         var s = _settings.Settings;
         var loading = _loading;
         _loading = true;
-        RomanizationCheck.IsChecked = s.RomanizationEnabled;
-        MiniLyricsCheck.IsChecked = s.MiniLyricsEnabled;
+        RomanizationAutoRadio.IsChecked = s.Romanization == RomanizationMode.Auto;
+        RomanizationOnRadio.IsChecked = s.Romanization == RomanizationMode.On;
+        RomanizationOffRadio.IsChecked = s.Romanization == RomanizationMode.Off;
         HotkeysCheck.IsChecked = s.GlobalHotkeysEnabled;
         ObsCheck.IsChecked = s.ObsOverlayEnabled;
         DiscordCheck.IsChecked = s.DiscordPresenceEnabled && DiscordPresence.IsConfigured;
@@ -95,148 +97,14 @@ public partial class MainWindow
         _settings.ScheduleSave();
     }
 
-    // ------------------------------------------------------------------
-    // Design library
-    // ------------------------------------------------------------------
-
-    readonly System.Collections.Generic.List<Glowline.Models.DesignProfile> _libraryDesigns = new();
-
-    // The built-in default name is stored in Spanish; show it in the app language.
-    static string DesignDisplayName(string name) =>
-        name == "Mi diseño" ? Loc.T("DefaultDesignName") : name;
-
-    async void RefreshDesignLibrary()
-    {
-        try
-        {
-            var list = await new DesignLibraryService().ListAsync();
-            _libraryDesigns.Clear();
-            _libraryDesigns.AddRange(list);
-            var keep = DesignLibraryCombo.SelectedIndex;
-            DesignLibraryCombo.Items.Clear();
-            foreach (var design in _libraryDesigns) DesignLibraryCombo.Items.Add(DesignDisplayName(design.Name));
-            if (_libraryDesigns.Count > 0)
-                DesignLibraryCombo.SelectedIndex = Math.Clamp(keep, 0, _libraryDesigns.Count - 1);
-            DesignLibraryEmpty.Visibility = _libraryDesigns.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            DesignLibraryGroup.Visibility = _libraryDesigns.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        }
-        catch (Exception ex)
-        {
-            Log.Write("design library list: " + ex.Message);
-        }
-    }
-
-    async void SaveDesignToLibrary_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var profile = App.Designs.CloneActive();
-            await new DesignLibraryService().SaveAsync(profile);
-            ShowNotice(Loc.T("DesignSavedNotice"));
-            RefreshDesignLibrary();
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(this, ex.Message, Loc.T("Designer.Error"), MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-    }
-
-    async void ApplyLibraryDesign_Click(object sender, RoutedEventArgs e)
-    {
-        var index = DesignLibraryCombo.SelectedIndex;
-        if (index < 0 || index >= _libraryDesigns.Count) return;
-        var listed = _libraryDesigns[index];
-        Glowline.Models.DesignProfile profile;
-        try
-        {
-            // The list only reads manifests; loading brings the visualizer background along.
-            profile = await new DesignLibraryService().LoadAsync(listed.Id);
-        }
-        catch (Exception ex)
-        {
-            Log.Write("design library load: " + ex.Message);
-            profile = Glowline.Services.DesignService.Clone(listed);
-        }
-        App.Designs.Apply(profile);
-        PersistActiveDesign();
-        RefreshDesignerUi();
-        RefreshArtworkUi();
-    }
-
-    async void DeleteLibraryDesign_Click(object sender, RoutedEventArgs e)
-    {
-        var index = DesignLibraryCombo.SelectedIndex;
-        if (index < 0 || index >= _libraryDesigns.Count) return;
-        if (MessageBox.Show(this, Loc.T("DesignDeleteConfirm"), _libraryDesigns[index].Name,
-                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-        try
-        {
-            await new DesignLibraryService().DeleteAsync(_libraryDesigns[index].Id);
-            RefreshDesignLibrary();
-        }
-        catch (Exception ex)
-        {
-            Log.Write("design library delete: " + ex.Message);
-        }
-    }
-
-    /// <summary>Applies the .glow file dropped on the window and keeps it in the library.</summary>
-    async void OnDesignFileDropped(string path)
-    {
-        try
-        {
-            var package = await GlowPackageService.ImportAsync(path);
-            App.Designs.Apply(package.Profile);
-            PersistActiveDesign();
-            RefreshDesignerUi();
-            RefreshArtworkUi();
-            await new DesignLibraryService().SaveAsync(package.Profile, package.PreviewPng);
-            RefreshDesignLibrary();
-        }
-        catch (OperationCanceledException)
-        {
-            // The user declined the import: nothing to report.
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(this, ex.Message, Loc.T("Designer.Error"), MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-    }
-
-    void InitDesignDrop()
-    {
-        AllowDrop = true;
-        DragOver += (_, e) =>
-        {
-            e.Effects = HasGlowFile(e) ? DragDropEffects.Copy : DragDropEffects.None;
-            e.Handled = true;
-        };
-        Drop += (_, e) =>
-        {
-            if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files &&
-                files[0].EndsWith(".glow", StringComparison.OrdinalIgnoreCase))
-                OnDesignFileDropped(files[0]);
-        };
-    }
-
-    static bool HasGlowFile(DragEventArgs e) =>
-        e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files &&
-        files[0].EndsWith(".glow", StringComparison.OrdinalIgnoreCase);
-
     void Romanization_Changed(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        _settings.Settings.RomanizationEnabled = RomanizationCheck.IsChecked == true;
+        _settings.Settings.Romanization = RomanizationOnRadio.IsChecked == true ? RomanizationMode.On
+            : RomanizationOffRadio.IsChecked == true ? RomanizationMode.Off
+            : RomanizationMode.Auto;
         _settings.ScheduleSave();
         _lyrics.RefreshDisplayLines();
-    }
-
-    void MiniLyrics_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_loading) return;
-        _settings.Settings.MiniLyricsEnabled = MiniLyricsCheck.IsChecked == true;
-        _settings.ScheduleSave();
-        MiniLyricsWindow.Sync();
     }
 
     void Hotkeys_Changed(object sender, RoutedEventArgs e)
@@ -249,6 +117,8 @@ public partial class MainWindow
     }
 
     void ShareFolder_Click(object sender, RoutedEventArgs e) => FullscreenWindow.OpenShareFolder();
+
+    void ShareNow_Click(object sender, RoutedEventArgs e) => App.Primary?.ShareLine();
 
     void Obs_Changed(object sender, RoutedEventArgs e)
     {

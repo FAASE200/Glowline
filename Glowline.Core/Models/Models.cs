@@ -110,13 +110,11 @@ public enum WordAnimationStyle
     Wave,
 }
 
-/// <summary>How the quick menu, the advanced menu and the builder look: soft glass, a flat studio look, a phosphor terminal, or the Apple look.</summary>
-public enum InterfaceStyle
+public enum RomanizationMode
 {
-    Classic,
-    Studio,
-    Terminal,
-    Apple,
+    Auto,
+    On,
+    Off,
 }
 
 public sealed class AppSettings
@@ -131,11 +129,6 @@ public sealed class AppSettings
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public InterfaceTheme InterfaceTheme { get; set; } = InterfaceTheme.Dark;
     public bool InterfaceGlassEnabled { get; set; } = true;
-    [JsonConverter(typeof(JsonStringEnumConverter))]
-    public InterfaceStyle InterfaceStyle { get; set; } = InterfaceStyle.Apple;
-
-    /// <summary>Which interface renewal the saved settings already went through (1 = the Apple look became the default).</summary>
-    public int InterfaceRevision { get; set; }
     public bool SoundSenseEnabled { get; set; } = true;
     public double SoundSenseIntensity { get; set; } = 0.7;
     [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -164,10 +157,9 @@ public sealed class AppSettings
     public Dictionary<string, Dictionary<string, int>> PerLineOffsetMs { get; set; } = new();
     /// <summary>Lyrics picked by hand from Lrcmux or LyricsPlus (track → provider).</summary>
     public Dictionary<string, string> ManualPins { get; set; } = new();
-    public bool RomanizationEnabled { get; set; }
-    public bool MiniLyricsEnabled { get; set; }
-    public double? MiniLyricsLeft { get; set; }
-    public double? MiniLyricsTop { get; set; }
+    /// <summary>Pronunciation in Latin letters under each line: automatic by default (only for an alphabet the app language doesn't use).</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public RomanizationMode Romanization { get; set; } = RomanizationMode.Auto;
     public bool GlobalHotkeysEnabled { get; set; } = true;
     public bool ObsOverlayEnabled { get; set; }
     public int ObsOverlayPort { get; set; } = 7531;
