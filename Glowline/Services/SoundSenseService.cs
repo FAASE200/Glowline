@@ -106,6 +106,19 @@ public sealed class SoundSenseService : IDisposable
         }
     }
 
+    /// <summary>Seconds since the last beat heard, or infinity when there is no beat to follow.</summary>
+    public double SecondsSinceBeat
+    {
+        get
+        {
+            if (_disposedFlag) return double.PositiveInfinity;
+            lock (_gate) if (!_enabled || _bpm < 20 || !HasSignalLocked()) return double.PositiveInfinity;
+            var last = Interlocked.Read(ref _lastBeatAt);
+            if (last == 0) return double.PositiveInfinity;
+            return (Stopwatch.GetTimestamp() - last) / (double)Stopwatch.Frequency;
+        }
+    }
+
     public float BassLevel
     {
         get

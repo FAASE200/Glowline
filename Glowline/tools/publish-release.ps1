@@ -106,8 +106,6 @@ if ($repoInfo.permissions) {
 $setupPath = Join-Path $publishDir "GlowlineSetup-$Version.exe"
 $assetsToUpload = @(
     [pscustomobject]@{ Name = "GlowlineSetup-$Version.exe"; Path = $setupPath; Platform = 'windows-x64' }
-    # The same installer under the old name: versions up to 0.9.30 (LyricGlow) only look for this one.
-    [pscustomobject]@{ Name = "LyricGlowSetup-$Version.exe"; Path = $setupPath; Platform = 'windows-x64-legacy' }
     [pscustomobject]@{ Name = $portableName; Path = $PortableExe; Platform = 'windows-x64-portable' }
 )
 if ($AndroidApk -and (Test-Path -LiteralPath $AndroidApk)) {

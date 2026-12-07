@@ -983,6 +983,27 @@ public partial class App : Application
                 fullscreen.ApplyInterfaceTheme();
             }
 
+            // GLOWLINE_QA_RUN=1 captures Glow Run: the start card, a run in progress and the end.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_RUN") == "1")
+            {
+                fullscreen.OpenGlowRun();
+                await Task.Delay(1200);
+                if (GlowRunWindow.Current is { } run)
+                {
+                    SnapshotWindow(run, Path.Combine(dir, "run-ready.png"), Colors.Black);
+                    run.DebugPlay(26.3);
+                    await Task.Delay(300);
+                    SnapshotWindow(run, Path.Combine(dir, "run-playing.png"), Colors.Black);
+                    run.DebugPlay(0.12);
+                    await Task.Delay(300);
+                    SnapshotWindow(run, Path.Combine(dir, "run-playing-2.png"), Colors.Black);
+                    run.DebugLose();
+                    await Task.Delay(300);
+                    SnapshotWindow(run, Path.Combine(dir, "run-over.png"), Colors.Black);
+                    run.Close();
+                }
+            }
+
             // GLOWLINE_QA_SHARE=1 captures the share sheet (three lines picked) in both themes, and the image it makes.
             if (Environment.GetEnvironmentVariable("GLOWLINE_QA_SHARE") == "1")
             {

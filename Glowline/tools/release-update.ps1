@@ -116,18 +116,8 @@ try {
     $asset = $assetJson | ConvertFrom-Json
     if (-not $asset.id) { throw "No se pudo subir el instalador: $assetJson" }
 
-    # The same installer under the old name: versions up to 0.9.30 (LyricGlow) only look for this one.
-    $legacyName = "LyricGlowSetup-$version.exe"
-    $legacyJson = & curl.exe -sS --config $configFile -X POST `
-        -H 'Content-Type: application/octet-stream' `
-        --data-binary "@$setup" `
-        "https://uploads.github.com/repos/FAASE200/Glowline/releases/$($release.id)/assets?name=$([uri]::EscapeDataString($legacyName))"
-    $legacy = $legacyJson | ConvertFrom-Json
-    if (-not $legacy.id) { throw "No se pudo subir ${legacyName}: $legacyJson" }
-
     Write-Host "Release $tag publicada: $($release.html_url)"
     Write-Host "Asset: $($asset.name) · $($asset.size) bytes · $($asset.digest)"
-    Write-Host "Asset: $($legacy.name) · $($legacy.size) bytes · $($legacy.digest)"
 }
 finally {
     Remove-Item $configFile, $bodyFile -ErrorAction SilentlyContinue

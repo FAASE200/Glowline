@@ -15,6 +15,30 @@ public partial class FullscreenWindow
 {
     const int LineNudgeMs = 100;
 
+    int _logoTaps;
+    long _logoTapAt;
+
+    /// <summary>Three quick taps on the quick menu's logo open Glow Run.</summary>
+    void QuickLogo_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        var now = Stopwatch.GetTimestamp();
+        _logoTaps = Stopwatch.GetElapsedTime(_logoTapAt, now).TotalMilliseconds < 600 ? _logoTaps + 1 : 1;
+        _logoTapAt = now;
+        if (_logoTaps < 3) return;
+        _logoTaps = 0;
+        e.Handled = true;
+        OpenGlowRun();
+    }
+
+    public void OpenGlowRun()
+    {
+        var accent = _fusionBackground == Colors.White ? Color.FromRgb(0xFF, 0x3B, 0x30) : _fusionBackground;
+        Window? owner = IsVisible && WindowState != WindowState.Minimized ? this
+            : App.MainWindowRef is { IsVisible: true } main ? main : null;
+        Log.Write("glow run: opened");
+        GlowRunWindow.Open(owner, accent);
+    }
+
     /// <summary>True while the lyrics view is full screen and in front.</summary>
     public bool IsShowingFullscreen =>
         _isOpen && IsVisible && IsActive && !_windowed && WindowState != WindowState.Minimized;

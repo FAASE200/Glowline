@@ -1079,11 +1079,14 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <controls:PulseLogo Width="32" Height="32" VerticalAlignment="Center"
-                                            BarBrush="{DynamicResource SettingsInk}"
-                                            AccentBrush="{DynamicResource SettingsAccent}"
-                                            Margin="0,0,9,0"
-                                            AutomationProperties.Name="Glowline"/>
+                        <!-- Three taps on the logo open Glow Run, the easter egg (FullscreenWindow.Extras.cs). -->
+                        <Border x:Name="QuickLogo" Background="Transparent" Margin="0,0,9,0" VerticalAlignment="Center"
+                                MouseLeftButtonUp="QuickLogo_MouseLeftButtonUp">
+                            <controls:PulseLogo Width="32" Height="32"
+                                                BarBrush="{DynamicResource SettingsInk}"
+                                                AccentBrush="{DynamicResource SettingsAccent}"
+                                                AutomationProperties.Name="Glowline"/>
+                        </Border>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock Text="{loc:T SettingsTitle}" FontSize="24" FontWeight="Bold"
                                        FontFamily="Segoe UI Variable Display, Segoe UI"/>
