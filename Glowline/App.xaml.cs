@@ -886,7 +886,7 @@ public partial class App : Application
                 foreach (var (style, theme) in new[]
                 {
                     (InterfaceStyle.Apple, InterfaceTheme.Light), (InterfaceStyle.Apple, InterfaceTheme.Dark),
-                    (InterfaceStyle.Classic, InterfaceTheme.Dark), (InterfaceStyle.Terminal, InterfaceTheme.Dark),
+                    (InterfaceStyle.Classic, InterfaceTheme.Dark), (InterfaceStyle.Studio, InterfaceTheme.Light), (InterfaceStyle.Terminal, InterfaceTheme.Dark),
                 })
                 {
                     Settings.Settings.InterfaceTheme = theme;
@@ -898,7 +898,20 @@ public partial class App : Application
                     await Task.Delay(500);
                     var tag = $"{style}-{theme}".ToLowerInvariant();
                     var ground = theme == InterfaceTheme.Light ? Colors.White : Colors.Black;
-                    MainWindowRef.Height = 1500;
+                    MainWindowRef.Height = 1400;
+                    MainWindowRef.UpdateLayout();
+                    foreach (var page in MainWindowRef.DebugPageNames())
+                    {
+                        MainWindowRef.DebugShowPage(page);
+                        await Task.Delay(450);
+                        SnapshotWindow(MainWindowRef, Path.Combine(dir, $"style-{tag}-{page.ToLowerInvariant()}.png"), ground);
+                    }
+                    MainWindowRef.DebugSearch("letra");
+                    await Task.Delay(350);
+                    SnapshotWindow(MainWindowRef, Path.Combine(dir, $"style-{tag}-search.png"), ground);
+                    MainWindowRef.DebugSearch("");
+                    MainWindowRef.DebugShowPage("PagePlayback");
+                    MainWindowRef.Height = 780;
                     MainWindowRef.UpdateLayout();
                     await Task.Delay(400);
                     SnapshotWindow(MainWindowRef, Path.Combine(dir, $"style-{tag}-advanced.png"), ground);
@@ -913,6 +926,13 @@ public partial class App : Application
                     fullscreen.DebugSelectLayer(1);
                     await Task.Delay(700);
                     SnapshotWindow(fullscreen, Path.Combine(dir, $"style-{tag}-builder.png"), ground);
+                    foreach (var menu in new[] { "background", "lyrics", "credits" })
+                    {
+                        // GLOWLINE_QA_MENU_BG names a background file already in the visualizer media folder.
+                        fullscreen.DebugSetVisualizer(true, Environment.GetEnvironmentVariable("GLOWLINE_QA_MENU_BG"), editing: true, menu: menu);
+                        await Task.Delay(600);
+                        SnapshotWindow(fullscreen, Path.Combine(dir, $"style-{tag}-menu-{menu}.png"), ground);
+                    }
                     fullscreen.DebugSetVisualizer(false, null, editing: false);
                     await Task.Delay(400);
                 }

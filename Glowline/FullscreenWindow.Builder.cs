@@ -243,11 +243,11 @@ public partial class FullscreenWindow
     {
         host.Children.Add(DockHeading("SceneAddLayer", first: true));
         var add = new System.Windows.Controls.Primitives.UniformGrid { Columns = 5, Margin = new Thickness(0, 6, 0, 0) };
-        add.Children.Add(AddButton("◉", "SceneKindCover", () => AddSceneLayer(SceneLayerKind.Cover)));
-        add.Children.Add(AddButton("▣", "SceneKindImage", () => _ = PickSceneImageAsync()));
-        add.Children.Add(AddButton("T", "SceneKindText", () => AddSceneLayer(SceneLayerKind.Text)));
-        add.Children.Add(AddButton("◆", "SceneKindShape", () => AddSceneLayer(SceneLayerKind.Shape)));
-        add.Children.Add(AddButton("▮▮", "SceneKindSpectrum", () => AddSceneLayer(SceneLayerKind.Spectrum)));
+        add.Children.Add(AddButton("", "SceneKindCover", () => AddSceneLayer(SceneLayerKind.Cover)));
+        add.Children.Add(AddButton("", "SceneKindImage", () => _ = PickSceneImageAsync()));
+        add.Children.Add(AddButton("", "SceneKindText", () => AddSceneLayer(SceneLayerKind.Text)));
+        add.Children.Add(AddButton("", "SceneKindShape", () => AddSceneLayer(SceneLayerKind.Shape)));
+        add.Children.Add(AddButton("", "SceneKindSpectrum", () => AddSceneLayer(SceneLayerKind.Spectrum)));
         host.Children.Add(add);
 
         var stack = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
@@ -268,7 +268,7 @@ public partial class FullscreenWindow
     Button AddButton(string glyph, string labelKey, Action click)
     {
         var content = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
-        content.Children.Add(new TextBlock { Text = glyph, FontSize = 15, FontFamily = new FontFamily("Segoe UI Symbol"), HorizontalAlignment = HorizontalAlignment.Center });
+        content.Children.Add(new TextBlock { Text = glyph, FontSize = 16, FontFamily = IconFontFamily, HorizontalAlignment = HorizontalAlignment.Center });
         content.Children.Add(new TextBlock { Text = Loc.T(labelKey), FontSize = 10, Margin = new Thickness(0, 3, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
         var button = new Button
         {
@@ -310,13 +310,13 @@ public partial class FullscreenWindow
         {
             title = Loc.T(key == StackLyrics ? "VisualizerLyrics" : "VisualizerCredits");
             subtitle = "";
-            glyph = key == StackLyrics ? "♪" : "©";
+            glyph = key == StackLyrics ? "" : "";
         }
         else if (layer is not null)
         {
             title = layer.Name.Length > 0 ? layer.Name : LayerKindName(layer.Kind);
             subtitle = LayerKindName(layer.Kind);
-            glyph = layer.Visible ? "◉" : "○";
+            glyph = layer.Visible ? "" : "";
         }
         else return row;
 
@@ -325,7 +325,7 @@ public partial class FullscreenWindow
             Content = glyph,
             Width = 28,
             Height = 28,
-            FontFamily = new FontFamily("Segoe UI Symbol"),
+            FontFamily = IconFontFamily,
             Style = (Style)FindResource("SettingsIconAction"),
             ToolTip = builtIn ? title : Loc.T("SceneToggleVisible"),
             IsHitTestVisible = !builtIn,
@@ -362,7 +362,7 @@ public partial class FullscreenWindow
 
         if (layer is not null)
         {
-            var lockButton = SmallIcon(layer.Locked ? "🔒" : "🔓", "SceneToggleLock", () =>
+            var lockButton = SmallIcon(layer.Locked ? "" : "", "SceneToggleLock", () =>
             {
                 layer.Locked = !layer.Locked;
                 SceneLayerEdited(layer);
@@ -374,8 +374,8 @@ public partial class FullscreenWindow
             Grid.SetColumn(lockButton, 2);
             row.Children.Add(lockButton);
         }
-        var up = SmallIcon("▲", "SceneMoveFront", () => ReorderStack(key, +1));
-        var down = SmallIcon("▼", "SceneMoveBack", () => ReorderStack(key, -1));
+        var up = SmallIcon("", "SceneMoveFront", () => ReorderStack(key, +1));
+        var down = SmallIcon("", "SceneMoveBack", () => ReorderStack(key, -1));
         Grid.SetColumn(up, 3);
         Grid.SetColumn(down, 4);
         row.Children.Add(up);
@@ -396,6 +396,8 @@ public partial class FullscreenWindow
         return row;
     }
 
+    static readonly FontFamily IconFontFamily = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+
     Button SmallIcon(string glyph, string tipKey, Action click)
     {
         var button = new Button
@@ -403,8 +405,8 @@ public partial class FullscreenWindow
             Content = glyph,
             Width = 26,
             Height = 28,
-            FontSize = 10,
-            FontFamily = new FontFamily("Segoe UI Symbol"),
+            FontSize = 11,
+            FontFamily = IconFontFamily,
             Style = (Style)FindResource("SettingsIconAction"),
             ToolTip = Loc.T(tipKey),
         };

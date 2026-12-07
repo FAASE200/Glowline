@@ -877,6 +877,13 @@ public partial class FullscreenWindow
             VisualizerMenuKind.Library => Loc.T("VisualizerLibrary"),
             _ => Loc.T("VisualizerCredits"),
         };
+        VisualizerMenuIcon.Text = kind switch
+        {
+            VisualizerMenuKind.Background => "\uE91B",
+            VisualizerMenuKind.Lyrics => "\uE8D2",
+            VisualizerMenuKind.Library => "\uE8F1",
+            _ => "\uE8EC",
+        };
         VisualizerBackgroundPanel.Visibility = kind == VisualizerMenuKind.Background ? Visibility.Visible : Visibility.Collapsed;
         VisualizerLyricsPanel.Visibility = kind == VisualizerMenuKind.Lyrics ? Visibility.Visible : Visibility.Collapsed;
         VisualizerCreditsPanel.Visibility = kind == VisualizerMenuKind.Credits ? Visibility.Visible : Visibility.Collapsed;

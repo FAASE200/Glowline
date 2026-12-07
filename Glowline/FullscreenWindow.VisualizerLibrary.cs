@@ -178,8 +178,9 @@ public partial class FullscreenWindow
 
         var delete = new Button
         {
-            Content = "✕",
-            FontSize = 10,
+            Content = "",
+            FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+            FontSize = 9,
             Width = 22,
             Height = 22,
             Padding = new Thickness(0),
@@ -197,11 +198,12 @@ public partial class FullscreenWindow
         };
         var more = new Button
         {
-            Content = "⋯",
-            FontSize = 12,
+            Content = "",
+            FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+            FontSize = 11,
             Width = 22,
             Height = 22,
-            Padding = new Thickness(0, -2, 0, 0),
+            Padding = new Thickness(0),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, 4, 30, 0),

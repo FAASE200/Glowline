@@ -407,7 +407,7 @@ public partial class FullscreenWindow
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.Children.Add(title);
-        var remove = SmallIcon("✕", "SceneReactRemove", () =>
+        var remove = SmallIcon("", "SceneReactRemove", () =>
         {
             l.Reactions.Remove(r);
             if (_openReaction == r) _openReaction = null;

@@ -338,6 +338,14 @@ public partial class FullscreenWindow
         SetQuickPaletteBrush("SettingsSegActiveInk", apple ? palette.Ink : studio ? palette.OnAccent : palette.Ink);
         SetQuickPaletteBrush("SettingsSwitchOn", palette.SwitchOn ?? palette.Accent);
         SetQuickPaletteBrush("SettingsSliderThumb", palette.SliderThumb ?? palette.Accent);
+        // Cards of rows, as in the settings window.
+        var ink = palette.Ink;
+        SetQuickPaletteBrush("SettingsGroupFill", Color.FromArgb(apple ? (byte)0x0C : (byte)0x07, ink.R, ink.G, ink.B));
+        SetQuickPaletteBrush("SettingsGroupBorder", apple ? Colors.Transparent : palette.Line);
+        var accent = palette.Accent;
+        SetQuickPaletteBrush("SettingsIconTile", Color.FromArgb(terminal ? (byte)0x1C : (byte)0x24, accent.R, accent.G, accent.B));
+        SetQuickPaletteBrush("SettingsIconInk", accent);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => Controls.SettingRow.UpdateAll(SettingsPanel));
     }
 
     void SetQuickPaletteBrush(string key, Color color) => Resources[key] = new SolidColorBrush(color);

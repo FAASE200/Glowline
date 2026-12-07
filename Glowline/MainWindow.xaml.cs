@@ -132,6 +132,7 @@ public partial class MainWindow : Window
         _animated = animated;
 
         InitializeComponent();
+        InitNavigation();
         InitDesignDrop();
         ThemePaletteService.Changed += OnThemePaletteChanged;
         InterfaceStyleService.Changed += OnInterfaceStyleChanged;
@@ -262,6 +263,17 @@ public partial class MainWindow : Window
         SetPaletteBrush("SliderThumb", palette.SliderThumb ?? palette.Accent);
         Resources["SectionFill"] = apple ? new SolidColorBrush(palette.Paper) : studio ? new SolidColorBrush(palette.GlassFill) : Brushes.Transparent;
         if (studio) SetPaletteBrush("Line", palette.Line);
+        // Settings groups: cards on Apple, glass panels on Studio, outlined boxes on Classic and Terminal.
+        Resources["GroupFill"] = apple ? new SolidColorBrush(palette.Paper)
+            : studio ? new SolidColorBrush(palette.GlassFill)
+            : new SolidColorBrush(WithAlpha(palette.Ink, terminal ? (byte)0x08 : (byte)0x05));
+        Resources["GroupBorder"] = apple ? Brushes.Transparent : new SolidColorBrush(palette.Line);
+        SetPaletteBrush("IconTile", WithAlpha(palette.Accent, terminal ? (byte)0x1C : (byte)0x22));
+        SetPaletteBrush("IconInk", palette.Accent);
+        Resources["UiDisplayFont"] = terminal && TryFindResource("UiFontFamily") is FontFamily mono
+            ? mono
+            : new FontFamily("Segoe UI Variable Display, Segoe UI");
+        SetPaletteBrush("NavSelected", apple ? palette.Paper : palette.Hover);
         if (apple)
         {
             // Cards sit on a canvas of their own, so the window keeps a gray ground even with glass on.
@@ -277,6 +289,7 @@ public partial class MainWindow : Window
             Resources["TitleBarSurface"] = ThemePalette.Scanlines(palette.Canvas);
         }
         UpdateWindowChrome(palette);
+        if (PageHost is not null) Controls.SettingRow.UpdateAll(PageHost);
     }
 
     void SetPaletteBrush(string key, Color color) => Resources[key] = new SolidColorBrush(color);
@@ -576,8 +589,9 @@ public partial class MainWindow : Window
 
     public void DebugScrollToEnd()
     {
+        DebugShowPage(nameof(PageSystem));
         DiagExpander.IsExpanded = true;
-        PageScroll.ScrollToEnd();
+        Dispatcher.BeginInvoke(new Action(PageScroll.ScrollToEnd), DispatcherPriority.Loaded);
     }
 
     public void DebugShowUpdateNotes(string version, string notes)
@@ -588,7 +602,7 @@ public partial class MainWindow : Window
         UpdateStatusText.Text = Loc.F("UpdateReadyFormat", version);
         UpdateInstallButton.Content = Loc.F("RestartInstallFormat", version);
         UpdateInstallButton.Visibility = Visibility.Visible;
-        UpdateNotesBorder.BringIntoView();
+        Reveal(UpdateNotesBorder);
     }
 
     public void DebugHideUpdateNotes()
@@ -598,13 +612,13 @@ public partial class MainWindow : Window
         UpdateStatusText.Text = Loc.T("UpdateNotChecked");
     }
 
-    public void DebugScrollToDesigner() => DesignerCard.BringIntoView();
+    public void DebugScrollToDesigner() => Reveal(DesignerCard);
 
     void JumpToSection_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string name }) return;
         if (FindName(name) is FrameworkElement target)
-            target.BringIntoView();
+            Reveal(target);
     }
 
     void LoadSettingsIntoUi()

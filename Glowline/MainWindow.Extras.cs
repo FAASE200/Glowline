@@ -118,6 +118,7 @@ public partial class MainWindow
             if (_libraryDesigns.Count > 0)
                 DesignLibraryCombo.SelectedIndex = Math.Clamp(keep, 0, _libraryDesigns.Count - 1);
             DesignLibraryEmpty.Visibility = _libraryDesigns.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            DesignLibraryGroup.Visibility = _libraryDesigns.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         }
         catch (Exception ex)
         {

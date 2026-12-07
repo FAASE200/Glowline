@@ -666,9 +666,22 @@ public partial class FullscreenWindow
     StackPanel VizMore(Panel parent)
     {
         var body = new StackPanel { Visibility = Visibility.Collapsed };
+        var label = new TextBlock { Text = Loc.T("VisualizerMoreOptions"), VerticalAlignment = VerticalAlignment.Center };
+        var chevron = new TextBlock
+        {
+            Text = "\uE70D",
+            FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+            FontSize = 10,
+            Margin = new Thickness(8, 1, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var content = new StackPanel { Orientation = Orientation.Horizontal };
+        content.Children.Add(label);
+        content.Children.Add(chevron);
         var toggle = new Button
         {
-            Content = Loc.T("VisualizerMoreOptions") + "  ▾",
+            Content = content,
+            Tag = false,
             Margin = new Thickness(0, 14, 0, 0),
             Padding = new Thickness(10, 5, 10, 6),
             FontSize = 12,
@@ -679,7 +692,9 @@ public partial class FullscreenWindow
         {
             var open = body.Visibility != Visibility.Visible;
             body.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-            toggle.Content = Loc.T(open ? "VisualizerLessOptions" : "VisualizerMoreOptions") + (open ? "  ▴" : "  ▾");
+            toggle.Tag = open;
+            label.Text = Loc.T(open ? "VisualizerLessOptions" : "VisualizerMoreOptions");
+            chevron.Text = open ? "\uE70E" : "\uE70D";
             if (open) body.BringIntoView();
         };
         _vizMoreToggles.Add(toggle);
@@ -902,7 +917,7 @@ public partial class FullscreenWindow
             var color = ParseColor(hex);
             chip.Background = new SolidColorBrush(color);
             chip.Foreground = new SolidColorBrush(Luminance(color) > 0.55 ? Colors.Black : Colors.White);
-            chip.Content = "✎";
+            chip.Content = new TextBlock { Text = "", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 11 };
             MarkSelected(chip, true);
         }
         else
@@ -1216,7 +1231,7 @@ public partial class FullscreenWindow
     internal void DebugExpandVisualizerOptions()
     {
         foreach (var toggle in _vizMoreToggles)
-            if (toggle.Content is string s && s.StartsWith(Loc.T("VisualizerMoreOptions"), StringComparison.Ordinal))
+            if (toggle.Tag is false)
                 toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
     }
 
