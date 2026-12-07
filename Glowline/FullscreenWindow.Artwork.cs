@@ -97,15 +97,17 @@ public partial class FullscreenWindow
                 return;
             }
 
-            var bmp = DecodeArt(bytes);
+            // Decoding a 3000 px cover and sampling its border takes tens of milliseconds;
+            // off the UI thread the lyrics keep moving while a new song's art loads.
+            var decoded = await System.Threading.Tasks.Task.Run(() => DecodeAndSample(bytes));
             if (key != _artKey || !_isOpen) return;
-            if (bmp is null)
+            if (decoded is not { } art2)
             {
                 _artNextAt = MonotonicClock.Now.AddSeconds(1);
                 return;
             }
 
-            ApplyArtBitmap(bmp);
+            ApplyArtBitmap(art2.Bitmap, art2);
             _artBytes = bytes;
             _artAlbum = artAlbum;
             _artSource = art.Source;
@@ -130,7 +132,7 @@ public partial class FullscreenWindow
     public void ApplyAnimatedCoverSetting()
     {
         if (!_isOpen) return;
-        if (!_settings.Settings.AnimatedCoversEnabled)
+        if (!App.AnimatedCoversOn)
         {
             StopAnimated();
             return;
@@ -140,7 +142,8 @@ public partial class FullscreenWindow
 
     async Task RefreshAnimatedAsync(TrackInfo? track)
     {
-        if (!_settings.Settings.AnimatedCoversEnabled || track is null || !_isOpen)
+        // The visualizer hides the cover, so the animated one isn't loaded at all.
+        if (!App.AnimatedCoversOn || track is null || !_isOpen || _visualizerActive)
         {
             StopAnimated();
             return;
@@ -178,7 +181,7 @@ public partial class FullscreenWindow
 
     void StartAnimated(string path)
     {
-        if (!_isOpen || !_settings.Settings.AnimatedCoversEnabled) return;
+        if (!_isOpen || !App.AnimatedCoversOn) return;
         Log.Write("animated UI: loading MediaElement");
         var uri = new Uri(path);
         _animatedPlaying = false;
@@ -231,7 +234,7 @@ public partial class FullscreenWindow
     void AnimatedCover_MediaOpened(object sender, RoutedEventArgs e)
     {
         if (sender is not MediaElement element) return;
-        if (!_isOpen || !_settings.Settings.AnimatedCoversEnabled)
+        if (!_isOpen || !App.AnimatedCoversOn)
         {
             element.Pause();
             return;
@@ -346,13 +349,27 @@ public partial class FullscreenWindow
         }
     }
 
-    void ApplyArtBitmap(BitmapSource bmp)
+    readonly record struct DecodedArt(BitmapSource Bitmap, bool Fusion, Color FusionColor, bool FixedBackground);
+
+    static DecodedArt? DecodeAndSample(byte[] bytes)
+    {
+        var bmp = DecodeArt(bytes);
+        if (bmp is null) return null;
+        var fusion = TrySampleBorderColor(bmp, out var color, out var fixedBackground);
+        return new DecodedArt(bmp, fusion, color, fixedBackground);
+    }
+
+    void ApplyArtBitmap(BitmapSource bmp, DecodedArt? sampled = null)
     {
         var hadArt = CoverA.Source is not null || CoverB.Source is not null;
         var previousCentered = _centeredTheme;
         ApplyArtBitmaps(bmp);
+        SetSceneArt(bmp);
         ThemePaletteService.UpdateFromBitmap(bmp);
-        var fusion = TrySampleBorderColor(bmp, out var fusionColor, out var fixedBackground);
+        bool fusion, fixedBackground;
+        Color fusionColor;
+        if (sampled is { } s) (fusion, fusionColor, fixedBackground) = (s.Fusion, s.FusionColor, s.FixedBackground);
+        else fusion = TrySampleBorderColor(bmp, out fusionColor, out fixedBackground);
         _detectedFusionColor = fusion ? fusionColor : (Color?)null;
         _fixedBackground = fixedBackground;
         var centered = ResolveLayout(fixedBackground);

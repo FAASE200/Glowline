@@ -34,6 +34,16 @@ public partial class FullscreenWindow
     {
         if (!_isOpen || _settingsPanelOpen) return;
         _settingsPanelOpen = true;
+        // While editing, the settings are the main surface: the menu and the dock step aside.
+        if (_visualizerEditing)
+        {
+            if (_visualizerMenu != VisualizerMenuKind.None) CloseVisualizerMenu();
+            if (_dockOpen)
+            {
+                _dockSuspendedBySettings = true;
+                ShowBuilderDock(false);
+            }
+        }
         _idleTimer.Stop();
         LoadSettingsPanel();
         UpdateSettingsPanelSize();
@@ -53,6 +63,11 @@ public partial class FullscreenWindow
     {
         if (!_settingsPanelOpen) return;
         _settingsPanelOpen = false;
+        if (_dockSuspendedBySettings)
+        {
+            _dockSuspendedBySettings = false;
+            if (_visualizerEditing && !_dockHiddenByUser) ShowBuilderDock(true);
+        }
 
         var fade = new DoubleAnimation(SettingsPanel.Opacity, 0, TimeSpan.FromMilliseconds(150))
         { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
@@ -75,6 +90,12 @@ public partial class FullscreenWindow
         var s = _settings.Settings;
         SettingsAnimatedCheck.IsChecked = s.AnimatedCoversEnabled;
         SettingsSoundSenseCheck.IsChecked = s.SoundSenseEnabled;
+        foreach (var check in new[] { SettingsSoundSenseCheck, SettingsAnimatedCheck })
+        {
+            check.IsEnabled = !App.LowResources;
+            check.ToolTip = App.LowResources ? Loc.T("LowResourceBlocked") : null;
+            ToolTipService.SetShowOnDisabled(check, true);
+        }
         SettingsSourceLrcmux.IsChecked = s.LyricsSource == LyricSource.Lrcmux;
         SettingsSourceLyricsPlus.IsChecked = s.LyricsSource == LyricSource.LyricsPlus;
         SettingsSourceLrclib.IsChecked = s.LyricsSource == LyricSource.Lrclib;
@@ -94,6 +115,7 @@ public partial class FullscreenWindow
         SettingsAnimatedCoverSizeText.Text = $"{(int)artwork.AnimatedSizePercent}%";
         SettingsFullscreenRadio.IsChecked = !_windowed;
         SettingsWindowedRadio.IsChecked = _windowed;
+        _ = RefreshQuickDesignsAsync();
         _loadingSettingsPanel = false;
     }
 
@@ -119,7 +141,7 @@ public partial class FullscreenWindow
         var on = SettingsSoundSenseCheck.IsChecked == true;
         _settings.Settings.SoundSenseEnabled = on;
         _settings.ScheduleSave();
-        App.SoundSense?.SetEnabled(on);
+        App.SoundSense?.SetEnabled(on && !App.LowResources);
         App.MainWindowRef?.RefreshSettingsUi();
     }
 
@@ -251,11 +273,12 @@ public partial class FullscreenWindow
 
     void ApplyQuickPalette(ThemePalette palette)
     {
+        palette = ThemePalette.Standard(palette);
         var glass = _settings?.Settings.InterfaceGlassEnabled == true;
         SetQuickPaletteBrush("SettingsPaper", palette.Paper);
         SetQuickPaletteBrush("SettingsInk", palette.Ink);
         SetQuickPaletteBrush("SettingsMuted", palette.Muted);
-        SetQuickPaletteBrush("SettingsLine", glass ? palette.GlassBorder : palette.Line);
+        SetQuickPaletteBrush("SettingsLine", palette.Line);
         SetQuickPaletteBrush("SettingsAccent", palette.Accent);
         SetQuickPaletteBrush("SettingsTrack", palette.Track);
         SetQuickPaletteBrush("SettingsThumb", palette.Thumb);
@@ -263,14 +286,28 @@ public partial class FullscreenWindow
         SetQuickPaletteBrush("SettingsHover", palette.Hover);
         SetQuickPaletteBrush("SettingsScrollThumb", palette.ScrollThumb);
         SetQuickPaletteBrush("SettingsScrollThumbHover", palette.ScrollThumbHover);
-        SetQuickPaletteBrush("SettingsBorder", glass ? palette.GlassBorder : palette.Border);
-        SetQuickPaletteBrush("SettingsGlassSurface", glass ? palette.GlassSurface : palette.Paper);
-        SetQuickPaletteBrush("SettingsGlassBorder", glass ? palette.GlassBorder : palette.Border);
+        SetQuickPaletteBrush("SettingsBorder", palette.Line);
+        // Opaque surfaces with a visible hairline; glass only lets a little of the lyrics through.
+        SetQuickPaletteBrush("SettingsGlassSurface", glass ? Color.FromArgb(0xEE, palette.Paper.R, palette.Paper.G, palette.Paper.B) : palette.Paper);
+        SetQuickPaletteBrush("SettingsGlassBorder", palette.Line);
         SetQuickPaletteBrush("SettingsGlassFill", palette.GlassFill);
         SetQuickPaletteBrush("SettingsGlassFillHover", palette.GlassFillHover);
         SetQuickPaletteBrush("SettingsGlassFillActive", palette.GlassFillActive);
         SetQuickPaletteBrush("SettingsOverlayHover", palette.OverlayHover);
         SetQuickPaletteBrush("SettingsOnAccent", palette.OnAccent);
+        SetQuickPaletteBrush("SettingsSegActive", palette.SegmentActive ?? palette.Thumb);
+        SetQuickPaletteBrush("SettingsSegActiveBorder", Colors.Transparent);
+        SetQuickPaletteBrush("SettingsSegActiveInk", palette.Ink);
+        SetQuickPaletteBrush("SettingsSwitchOn", palette.SwitchOn ?? palette.Accent);
+        SetQuickPaletteBrush("SettingsSliderThumb", palette.SliderThumb ?? palette.Accent);
+        // Cards of rows, as in the settings window.
+        var ink = palette.Ink;
+        SetQuickPaletteBrush("SettingsGroupFill", Color.FromArgb(0x0C, ink.R, ink.G, ink.B));
+        SetQuickPaletteBrush("SettingsGroupBorder", Colors.Transparent);
+        var accent = palette.Accent;
+        SetQuickPaletteBrush("SettingsIconTile", Color.FromArgb(0x24, accent.R, accent.G, accent.B));
+        SetQuickPaletteBrush("SettingsIconInk", accent);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => Controls.SettingRow.UpdateAll(SettingsPanel));
     }
 
     void SetQuickPaletteBrush(string key, Color color) => Resources[key] = new SolidColorBrush(color);

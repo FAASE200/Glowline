@@ -110,6 +110,13 @@ public enum WordAnimationStyle
     Wave,
 }
 
+public enum RomanizationMode
+{
+    Auto,
+    On,
+    Off,
+}
+
 public sealed class AppSettings
 {
     public double FontScale { get; set; } = 1.0;
@@ -131,6 +138,9 @@ public sealed class AppSettings
     public double WordMotionStrength { get; set; } = 0.65;
     public bool IntroDotsEnabled { get; set; } = true;
     public bool InterludeAnimationEnabled { get; set; } = true;
+
+    /// <summary>The lyrics hold still and glide down when the first word of the next verse appears, easing in and out equally.</summary>
+    public bool TimedLyricScroll { get; set; } = true;
     public bool AnimatedCoversEnabled { get; set; }
     public bool AutoUpdateEnabled { get; set; } = true;
     public int SchemaVersion { get; set; }
@@ -147,10 +157,9 @@ public sealed class AppSettings
     public Dictionary<string, Dictionary<string, int>> PerLineOffsetMs { get; set; } = new();
     /// <summary>Lyrics picked by hand from Lrcmux or LyricsPlus (track → provider).</summary>
     public Dictionary<string, string> ManualPins { get; set; } = new();
-    public bool RomanizationEnabled { get; set; }
-    public bool MiniLyricsEnabled { get; set; }
-    public double? MiniLyricsLeft { get; set; }
-    public double? MiniLyricsTop { get; set; }
+    /// <summary>Pronunciation in Latin letters under each line: automatic by default (only for an alphabet the app language doesn't use).</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public RomanizationMode Romanization { get; set; } = RomanizationMode.Auto;
     public bool GlobalHotkeysEnabled { get; set; } = true;
     public bool ObsOverlayEnabled { get; set; }
     public int ObsOverlayPort { get; set; } = 7531;
@@ -164,5 +173,23 @@ public sealed class AppSettings
     /// <summary>Look of the share image: 0 cover, 1 gradient, 2 light.</summary>
     public int ShareStyle { get; set; }
     /// <summary>Shape of the share image: 0 portrait 4:5, 1 story 9:16, 2 square 1:1.</summary>
-    public int ShareFormat { get; set; }
+    public int ShareFormat { get; set; } = 1;
+    /// <summary>The best score in Glow Run, the easter egg behind the quick menu's logo.</summary>
+    public int GlowRunBest { get; set; }
+    /// <summary>Glow Run's own sound volume (0..1), apart from the desktop's.</summary>
+    public double GlowRunVolume { get; set; } = 0.6;
+
+    // ---- 1.0.0 ----
+    /// <summary>Turns off the heavy effects (blur, glow, particles, SoundSense, animated covers) and caps the frame rate.</summary>
+    public bool LowResourceMode { get; set; }
+    /// <summary>Whether the low resources mode was already chosen for this computer (on the first launch, or by the user).</summary>
+    public bool LowResourceModeDecided { get; set; }
+    /// <summary>The saved design (from the designs library) that is in use; empty for the default look.</summary>
+    public string ActiveDesignId { get; set; } = "";
+    /// <summary>The version that ran last time ("" before 1.0.0): decides the tour and the What's new card.</summary>
+    public string LastRunVersion { get; set; } = "";
+    /// <summary>The guided tour of the app was shown (finished or skipped).</summary>
+    public bool TutorialDone { get; set; }
+    /// <summary>The tour of the design editor was shown.</summary>
+    public bool DesignTutorialDone { get; set; }
 }

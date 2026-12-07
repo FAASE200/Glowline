@@ -677,7 +677,8 @@ public sealed class LyricsService
                            _translationsLanguage == TranslationService.LanguageCode(s.Language)
             ? _translations
             : null;
-        return BuildDisplayLines(source, offsets, s.RomanizationEnabled, translations);
+        return BuildDisplayLines(source, offsets, s.Romanization != RomanizationMode.Off, translations,
+            s.Romanization == RomanizationMode.Auto ? s.Language : null);
     }
 
     /// <summary>
@@ -732,7 +733,7 @@ public sealed class LyricsService
 
     internal static IReadOnlyList<LrcLine> BuildDisplayLines(
         IReadOnlyList<LrcLine> source, IReadOnlyDictionary<string, int>? offsets, bool romanize,
-        IReadOnlyList<string>? translations = null)
+        IReadOnlyList<string>? translations = null, Glowline.Localization.AppLanguage? reader = null)
     {
         var result = new List<LrcLine>(source.Count);
         for (var i = 0; i < source.Count; i++)
@@ -758,7 +759,9 @@ public sealed class LyricsService
                 Background = line.Background,
                 Words = Shift(line.Words, delta),
                 BackgroundWords = Shift(line.BackgroundWords, delta),
-                Romanized = romanize ? Romanizer.Romanize(line.Text) : "",
+                Romanized = !romanize ? ""
+                    : reader is { } language ? Romanizer.RomanizeFor(line.Text, language)
+                    : Romanizer.Romanize(line.Text),
                 Translation = translations is not null && i < translations.Count ? translations[i] : "",
                 SourceTime = baseTime,
             });

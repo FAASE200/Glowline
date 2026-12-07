@@ -132,10 +132,13 @@ public partial class MainWindow : Window
         _animated = animated;
 
         InitializeComponent();
-        InitDesignDrop();
+        InitNavigation();
         ThemePaletteService.Changed += OnThemePaletteChanged;
         ApplyThemePalette(ThemePaletteService.Current);
-        Closed += (_, __) => ThemePaletteService.Changed -= OnThemePaletteChanged;
+        Closed += (_, __) =>
+        {
+            ThemePaletteService.Changed -= OnThemePaletteChanged;
+        };
         StateChanged += (_, __) => UpdateCaptionGlyphs();
         var work = SystemParameters.WorkArea;
         if (Height > work.Height - 24) Height = Math.Max(MinHeight, work.Height - 24);
@@ -143,9 +146,13 @@ public partial class MainWindow : Window
         Loaded += (_, __) => Dispatcher.BeginInvoke(
             new Action(FitToCurrentMonitor), DispatcherPriority.Loaded);
         PathInfo.Text = Loc.F("DataPathFormat", SettingsService.DataDir);
+        if (!ShowDiagnostics)
+        {
+            DiagnosticsHeader.Visibility = Visibility.Collapsed;
+            SectionDiagnostics.Visibility = Visibility.Collapsed;
+        }
         LoadSettingsIntoUi();
-        UpdateCaptionGlyphs();
-        RefreshDesignerUi();
+        UpdateCaptionGlyphs();
 
         (_trayIcon, _tray) = BuildTray();
         if (App.Updates is not null)
@@ -163,7 +170,7 @@ public partial class MainWindow : Window
             if (!IsVisible) return;
             UpdatePositionText();
             UpdateSoundSenseUi();
-            if (_settings.Settings.SoundSenseEnabled) App.SoundSense?.EnsureStarted();
+            if (App.SoundSenseOn) App.SoundSense?.EnsureStarted();
         };
         _uiTimer.Start();
 
@@ -212,6 +219,7 @@ public partial class MainWindow : Window
 
     void ApplyThemePalette(ThemePalette palette)
     {
+        palette = ThemePalette.Standard(palette);
         var glass = _settings.Settings.InterfaceGlassEnabled;
         SetPaletteBrush("Ink", palette.Ink);
         SetPaletteBrush("Muted", palette.Muted);
@@ -234,7 +242,27 @@ public partial class MainWindow : Window
         SetPaletteBrush("GlassFillActive", palette.GlassFillActive);
         SetPaletteBrush("OverlayHover", palette.OverlayHover);
         SetPaletteBrush("OnAccent", palette.OnAccent);
+        SetPaletteBrush("SegCheckedInk", palette.Ink);
+        SetPaletteBrush("SegFill", palette.SegmentActive ?? palette.Thumb);
+        SetPaletteBrush("SegBarFill", palette.GlassFill);
+        SetPaletteBrush("ButtonFill", palette.GlassFill);
+        SetPaletteBrush("ButtonBorder", Colors.Transparent);
+        SetPaletteBrush("SwitchOn", palette.SwitchOn ?? palette.Accent);
+        SetPaletteBrush("SliderThumb", palette.SliderThumb ?? palette.Accent);
+        // Settings groups are cards on a gray canvas.
+        Resources["SectionFill"] = new SolidColorBrush(palette.Paper);
+        Resources["GroupFill"] = new SolidColorBrush(palette.Paper);
+        Resources["GroupBorder"] = Brushes.Transparent;
+        SetPaletteBrush("IconTile", WithAlpha(palette.Accent, 0x22));
+        SetPaletteBrush("IconInk", palette.Accent);
+        Resources["UiDisplayFont"] = new FontFamily("Segoe UI Variable Display, Segoe UI");
+        SetPaletteBrush("NavSelected", palette.Paper);
+        // Cards sit on a canvas of their own, so the window keeps a gray ground even with glass on.
+        SetPaletteBrush("Paper", glass ? WithAlpha(palette.Canvas, 0xF2) : palette.Canvas);
+        SetPaletteBrush("WindowBackground", glass ? WithAlpha(palette.Canvas, 0xF2) : palette.Canvas);
+        SetPaletteBrush("TitleBarSurface", glass ? WithAlpha(palette.Canvas, 0xF2) : palette.Canvas);
         UpdateWindowChrome(palette);
+        if (PageHost is not null) Controls.SettingRow.UpdateAll(PageHost);
     }
 
     void SetPaletteBrush(string key, Color color) => Resources[key] = new SolidColorBrush(color);
@@ -454,72 +482,10 @@ public partial class MainWindow : Window
 
     public void OpenFullscreen(Window? source = null) => App.ShowPrimaryWindow();
 
-    void RefreshDesignerUi()
-    {
-        ActiveDesignText.Text = Loc.F("ActiveDesignFormat", DesignDisplayName(App.Designs.Active.Name));
-        RefreshDesignLibrary();
-    }
-
     public void PersistActiveDesign()
     {
         _settings.Settings.ActiveDesign = DesignService.Clone(App.Designs.Active);
         _settings.ScheduleSave();
-    }
-
-    async void ImportDesign_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new Microsoft.Win32.OpenFileDialog
-        {
-            Filter = "Glowline design|*.glow",
-            Title = Loc.T("ImportDesign"),
-        };
-        if (dialog.ShowDialog(this) != true) return;
-        try
-        {
-            var package = await GlowPackageService.ImportAsync(dialog.FileName);
-            App.Designs.Apply(package.Profile);
-            PersistActiveDesign();
-            RefreshDesignerUi();
-            RefreshArtworkUi();
-            try
-            {
-                var library = new DesignLibraryService();
-                await library.SaveAsync(package.Profile, package.PreviewPng);
-            }
-            catch (Exception ex)
-            {
-                Log.Write("design library: " + ex.Message);
-            }
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(this, ex.Message, Loc.T("Designer.Error"), MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-    }
-
-    async void ExportDesign_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new Microsoft.Win32.SaveFileDialog
-        {
-            Filter = "Glowline design|*.glow",
-            FileName = SanitizeDesignName(App.Designs.Active.Name) + ".glow",
-            Title = Loc.T("ExportDesign"),
-        };
-        if (dialog.ShowDialog(this) != true) return;
-        try
-        {
-            await GlowPackageService.ExportAsync(App.Designs.CloneActive(), null, dialog.FileName);
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(this, ex.Message, Loc.T("Designer.Error"), MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-    }
-
-    static string SanitizeDesignName(string name)
-    {
-        foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
-        return string.IsNullOrWhiteSpace(name) ? "design" : name;
     }
 
     public void DebugApplySnapshot(SessionSnapshot snap)
@@ -530,8 +496,9 @@ public partial class MainWindow : Window
 
     public void DebugScrollToEnd()
     {
+        DebugShowPage(nameof(PageSystem));
         DiagExpander.IsExpanded = true;
-        PageScroll.ScrollToEnd();
+        Dispatcher.BeginInvoke(new Action(PageScroll.ScrollToEnd), DispatcherPriority.Loaded);
     }
 
     public void DebugShowUpdateNotes(string version, string notes)
@@ -542,7 +509,7 @@ public partial class MainWindow : Window
         UpdateStatusText.Text = Loc.F("UpdateReadyFormat", version);
         UpdateInstallButton.Content = Loc.F("RestartInstallFormat", version);
         UpdateInstallButton.Visibility = Visibility.Visible;
-        UpdateNotesBorder.BringIntoView();
+        Reveal(UpdateNotesBorder);
     }
 
     public void DebugHideUpdateNotes()
@@ -550,15 +517,6 @@ public partial class MainWindow : Window
         UpdateNotesBorder.Visibility = Visibility.Collapsed;
         UpdateInstallButton.Visibility = Visibility.Collapsed;
         UpdateStatusText.Text = Loc.T("UpdateNotChecked");
-    }
-
-    public void DebugScrollToDesigner() => DesignerCard.BringIntoView();
-
-    void JumpToSection_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: string name }) return;
-        if (FindName(name) is FrameworkElement target)
-            target.BringIntoView();
     }
 
     void LoadSettingsIntoUi()
@@ -593,9 +551,12 @@ public partial class MainWindow : Window
         WordMotionText.Text = $"{(int)WordMotionSlider.Value}%";
         IntroDotsCheck.IsChecked = s.IntroDotsEnabled;
         InterludeAnimCheck.IsChecked = s.InterludeAnimationEnabled;
+        TimedScrollCheck.IsChecked = s.TimedLyricScroll;
 
         StartWithWindowsCheck.IsChecked = Autostart.IsEnabled();
         SoftwareRenderCheck.IsChecked = s.SoftwareRendering;
+        LowResourceCheck.IsChecked = s.LowResourceMode;
+        ApplyLowResourceUi();
         CoverPaletteCheck.IsChecked = s.CoverPaletteEnabled;
         ThemeLightRadio.IsChecked = s.InterfaceTheme == InterfaceTheme.Light;
         ThemeDarkRadio.IsChecked = s.InterfaceTheme == InterfaceTheme.Dark;
@@ -921,7 +882,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            var bmp = DecodeArt(bytes);
+            var bmp = await Task.Run(() => DecodeArt(bytes));
             if (key != _artKey) return;
             if (bmp is null)
             {
@@ -1074,8 +1035,12 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>The SMTC log was a tool for the 0.x test versions; release versions leave it out.</summary>
+    static bool ShowDiagnostics => UpdateService.CurrentVersion.Major == 0;
+
     void AppendDiag(SessionSnapshot snap)
     {
+        if (!ShowDiagnostics) return;
         var age = (DateTimeOffset.Now - snap.TimelineLastUpdated).TotalSeconds;
         var disp = _lyrics.GetDisplayPosition();
         var dur = snap.DurationSeconds is { } d ? d.ToString("F1") : "-";
@@ -1199,7 +1164,7 @@ public partial class MainWindow : Window
         var on = SoundSenseCheck.IsChecked == true;
         _settings.Settings.SoundSenseEnabled = on;
         _settings.ScheduleSave();
-        App.SoundSense?.SetEnabled(on);
+        App.SoundSense?.SetEnabled(on && !App.LowResources);
         UpdateSoundSenseUi();
     }
 
@@ -1272,8 +1237,7 @@ public partial class MainWindow : Window
                     break;
                 }
             }
-            PathInfo.Text = Loc.F("DataPathFormat", SettingsService.DataDir);
-            RefreshDesignerUi();
+            PathInfo.Text = Loc.F("DataPathFormat", SettingsService.DataDir);
             PopulateFonts();
             PopulateWeights();
         }
@@ -1358,11 +1322,25 @@ public partial class MainWindow : Window
         _settings.ScheduleSave();
     }
 
+    void TimedScroll_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _settings.Settings.TimedLyricScroll = TimedScrollCheck.IsChecked == true;
+        _settings.ScheduleSave();
+    }
+
     void Resync_Click(object sender, RoutedEventArgs e) => _lyrics.ForceResync();
 
     void AutoLyrics_Click(object sender, RoutedEventArgs e) => _lyrics.ClearManualOverride();
 
     void Fullscreen_Click(object sender, RoutedEventArgs e) => OpenFullscreen();
+
+    void ReplayTour_Click(object sender, RoutedEventArgs e)
+    {
+        OpenFullscreen();
+        App.Primary?.Dispatcher.BeginInvoke(new Action(() => App.Primary?.StartAppTour()),
+            System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+    }
 
     void Prev_Click(object sender, RoutedEventArgs e) => _ = _media.SkipPreviousAsync();
 
@@ -1451,6 +1429,26 @@ public partial class MainWindow : Window
         if (_loading) return;
         var enabled = StartWithWindowsCheck.IsChecked == true;
         Autostart.Set(enabled);
+    }
+
+    void LowResource_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        App.SetLowResources(LowResourceCheck.IsChecked == true);
+        ApplyLowResourceUi();
+    }
+
+    /// <summary>Features the low resources mode keeps off can't be switched on while it is active.</summary>
+    void ApplyLowResourceUi()
+    {
+        var low = App.LowResources;
+        var note = low ? Loc.T("LowResourceBlocked") : null;
+        foreach (var check in new[] { SoundSenseCheck, AnimatedCoverCheck })
+        {
+            check.IsEnabled = !low;
+            check.ToolTip = note;
+            ToolTipService.SetShowOnDisabled(check, true);
+        }
     }
 
     void SoftwareRender_Changed(object sender, RoutedEventArgs e)

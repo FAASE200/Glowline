@@ -48,4 +48,15 @@ static class RomanizerTests
         Assert.Equal("", Romanizer.Romanize(""));
         Assert.Equal("", Romanizer.Romanize(null));
     }
+
+    [Test]
+    static void AutomaticModeSkipsTheReadersOwnAlphabet()
+    {
+        Assert.Equal("saranghae", Romanizer.RomanizeFor("사랑해", Glowline.Localization.AppLanguage.Spanish));
+        Assert.Equal("", Romanizer.RomanizeFor("사랑해", Glowline.Localization.AppLanguage.Korean));
+        Assert.Equal("", Romanizer.RomanizeFor("Россия", Glowline.Localization.AppLanguage.Russian));
+        Assert.Equal("Rossiya", Romanizer.RomanizeFor("Россия", Glowline.Localization.AppLanguage.Japanese));
+        Assert.Equal("", Romanizer.RomanizeFor("ありがとう", Glowline.Localization.AppLanguage.Japanese));
+        Assert.Equal("", Romanizer.RomanizeFor("Hola", Glowline.Localization.AppLanguage.English));
+    }
 }

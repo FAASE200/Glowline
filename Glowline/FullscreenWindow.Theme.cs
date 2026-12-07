@@ -38,20 +38,30 @@ public partial class FullscreenWindow
         _plainText = _customPalette
             ? _customSecondary
             : centered ? _fusionSecondary : Color.FromArgb(0xDC, 0xFF, 0xFF, 0xFF);
-
-        var alignment = centered ? TextAlignment.Center : App.Designs.Active.Lyrics.Alignment switch
+        if (_visualizerActive)
         {
-            DesignAlignment.Left => TextAlignment.Left,
-            DesignAlignment.Right => TextAlignment.Right,
-            _ => TextAlignment.Center,
-        };
+            // The visualizer picks its ink from its own background, not from the design palette.
+            var ink = VisualizerInk();
+            _blockText = ink;
+            _wordDim = WithAlpha(ink, 0x59);
+            _wordBright = VisualizerHighlightInk(ink);
+            _backgroundVocal = WithAlpha(ink, 0x99);
+            _statusText = WithAlpha(ink, 0x99);
+            _plainText = WithAlpha(ink, 0xDC);
+        }
+
+        var alignment = CurrentLyricAlignment();
         StatusMessage.Foreground = new SolidColorBrush(_statusText);
         PlainFullText.Foreground = new SolidColorBrush(_plainText);
         PlainFullText.TextAlignment = alignment;
-        DarkIntroDots.HorizontalAlignment = centered
-            ? HorizontalAlignment.Center
-            : App.Designs.Active.Lyrics.Alignment == DesignAlignment.Right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-        DarkIntroDots.SetBrush(new SolidColorBrush(_customPalette ? _customText : centered ? _fusionPrimary : Colors.White));
+        DarkIntroDots.HorizontalAlignment = alignment switch
+        {
+            TextAlignment.Left => HorizontalAlignment.Left,
+            TextAlignment.Right => HorizontalAlignment.Right,
+            _ => HorizontalAlignment.Center,
+        };
+        DarkIntroDots.SetBrush(new SolidColorBrush(_visualizerActive ? VisualizerInk()
+            : _customPalette ? _customText : centered ? _fusionPrimary : Colors.White));
 
         foreach (var block in _blocks)
         {
@@ -67,6 +77,17 @@ public partial class FullscreenWindow
 
     void AttachLyricsHost(bool centered)
     {
+        if (_visualizerActive)
+        {
+            if (LyricsHost.Parent is Panel current && current != VisualizerLyricsSlot)
+                current.Children.Remove(LyricsHost);
+            if (!VisualizerLyricsSlot.Children.Contains(LyricsHost))
+                VisualizerLyricsSlot.Children.Add(LyricsHost);
+            LyricsHost.Margin = new Thickness(0);
+            LyricsHost.HorizontalAlignment = HorizontalAlignment.Stretch;
+            LyricsHost.VerticalAlignment = VerticalAlignment.Stretch;
+            return;
+        }
         if (centered)
         {
             if (LyricsHost.Parent is Panel oldParent && oldParent != LightSharedLyricsSlot)
@@ -144,6 +165,25 @@ public partial class FullscreenWindow
         var show = centered ? (FrameworkElement)LightLayout : DarkLayout;
         var hide = centered ? (FrameworkElement)DarkLayout : LightLayout;
 
+        if (_visualizerActive)
+        {
+            // Under the visualizer both layouts stay collapsed; only the lyrics host is used.
+            show.BeginAnimation(OpacityProperty, null);
+            hide.BeginAnimation(OpacityProperty, null);
+            show.Opacity = 1;
+            show.IsHitTestVisible = true;
+            hide.IsHitTestVisible = false;
+            DarkLayout.Visibility = Visibility.Collapsed;
+            LightLayout.Visibility = Visibility.Collapsed;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!_isOpen) return;
+                RecenterLyricsHost();
+                OnHostResized();
+            }), DispatcherPriority.Loaded);
+            return;
+        }
+
         show.IsHitTestVisible = true;
         hide.IsHitTestVisible = false;
         show.Visibility = Visibility.Visible;
@@ -178,13 +218,21 @@ public partial class FullscreenWindow
 
     void ApplyChromeTheme()
     {
-        var foreground = _customPalette ? _customText : _centeredTheme ? _fusionPrimary : Colors.White;
-        var lightSurface = _customPalette ? Luminance(_customBackground) >= 0.35 : _centeredTheme && _fusionLight;
+        var foreground = _visualizerActive ? VisualizerInk()
+            : _customPalette ? _customText : _centeredTheme ? _fusionPrimary : Colors.White;
+        var lightSurface = _visualizerActive ? VisualizerIsLight()
+            : _customPalette ? Luminance(_customBackground) >= 0.35 : _centeredTheme && _fusionLight;
         var chromeBg = new SolidColorBrush(WithAlpha(foreground, lightSurface ? (byte)0x10 : (byte)0x14));
         CloseButton.Background = chromeBg;
         SettingsButton.Background = chromeBg;
         CloseButton.Foreground = new SolidColorBrush(foreground);
         SettingsButton.Foreground = new SolidColorBrush(foreground);
+        ShareButton.Background = chromeBg;
+        ShareButton.Foreground = new SolidColorBrush(foreground);
+        EditVisualizerButton.Background = _visualizerEditing
+            ? new SolidColorBrush(WithAlpha(foreground, 0x40))
+            : chromeBg;
+        EditVisualizerButton.Foreground = new SolidColorBrush(foreground);
         HintText.Foreground = new SolidColorBrush(WithAlpha(foreground, lightSurface ? (byte)0x66 : (byte)0x59));
         var controls = App.Designs.Active.Controls;
         var radius = controls.ChromeStyle == ChromeStyle.Rounded
@@ -204,7 +252,7 @@ public partial class FullscreenWindow
     void UpdateLightArtSize(bool animate = false)
     {
         var design = App.Designs.Active;
-        var animated = _animatedReady && _settings.Settings.AnimatedCoversEnabled;
+        var animated = _animatedReady && App.AnimatedCoversOn;
         var sizePercent = animated ? design.Artwork.AnimatedSizePercent : design.Artwork.SizePercent;
         var side = ScaledCoverSide(ActualWidth, ActualHeight, sizePercent, light: true);
         var darkSide = ScaledCoverSide(ActualWidth, ActualHeight, sizePercent, light: false);

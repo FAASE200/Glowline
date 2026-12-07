@@ -5,9 +5,12 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Linq;
 using Glowline.Models;
+using Glowline.Security;
 
 namespace Glowline.Services;
 
@@ -18,7 +21,8 @@ public sealed class GlowPackage
 }
 
 /// <summary>
-/// Reads and writes the .glow format (ZIP: manifest.json + optional preview.png).
+/// Reads and writes the .glow format (ZIP: manifest.json + optional preview.png
+/// + optional background.&lt;ext&gt; and font.&lt;ext&gt; with the visualizer's own files).
 /// Validation is strict on purpose: an imported package must never be able
 /// to carry impossible values or malicious paths into the active design.
 /// </summary>
@@ -27,13 +31,11 @@ public static class GlowPackageService
     public const string FormatId = "glowline.glow";
     public const int SchemaVersion = 1;
 
-    const long MaxZipBytes = 25L * 1024 * 1024;
-    const long MaxUncompressedBytes = 64L * 1024 * 1024;
-    const long MaxManifestBytes = 1024 * 1024;
     const long MaxPreviewBytes = 8L * 1024 * 1024;
-    const int MaxEntries = 32;
     const string ManifestName = "manifest.json";
     const string PreviewName = "preview.png";
+    const string BackgroundPrefix = "background";
+    const string FontPrefix = "font";
     static readonly HashSet<string> ValidFontWeights = new(StringComparer.Ordinal)
     {
         "Light", "Normal", "Medium", "SemiBold", "Bold", "Black",
@@ -58,7 +60,72 @@ public static class GlowPackageService
                 throw new InvalidDataException("The preview image is not a valid PNG.");
         }
 
-        var json = BuildManifestJson(profile);
+        // The visualizer's background travels inside the package so a shared
+        // design looks the same on another computer. It is cleaned and checked the
+        // same way an import would, so what is exported can always be imported.
+        var backgroundPath = VisualizerMediaStore.Resolve(profile.Visualizer?.BackgroundFile);
+        string? backgroundEntry = null;
+        byte[]? backgroundBytes = null;
+        if (backgroundPath is not null)
+        {
+            var extension = Path.GetExtension(backgroundPath).ToLowerInvariant();
+            var kind = extension == ".bmp" ? GlowMediaKind.Png : MediaValidator.KindForExtension(extension);
+            if (kind is null or GlowMediaKind.Font)
+                throw new InvalidDataException(
+                    "This background format cannot travel inside a .glow. Use PNG, JPG, GIF, WebP, MP4 or WebM.");
+            var bgKind = VisualizerMediaStore.KindForFile(backgroundPath) ?? VisualizerBackgroundKind.Image;
+            if (new FileInfo(backgroundPath).Length > VisualizerMediaStore.MaxBytesFor(bgKind))
+                throw new InvalidDataException("The visualizer background exceeds the maximum allowed size.");
+            try
+            {
+                if (extension == ".bmp")
+                {
+                    backgroundBytes = MediaSanitizer.ToPng(backgroundPath);
+                    backgroundEntry = BackgroundPrefix + ".png";
+                }
+                else if (MediaSanitizer.Clean(backgroundPath, kind.Value) is { } cleaned)
+                {
+                    backgroundBytes = cleaned.Bytes;
+                    backgroundEntry = BackgroundPrefix + cleaned.Extension;
+                }
+                else
+                {
+                    using var check = new FileStream(backgroundPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    MediaValidator.Validate(kind.Value, check);
+                    backgroundEntry = BackgroundPrefix + extension;
+                }
+            }
+            catch (GlowSecurityException ex)
+            {
+                throw new InvalidDataException("This background cannot be shared: " + ex.Message, ex);
+            }
+        }
+
+        // A visualizer font of the user's own travels the same way, when it is a plain, well-formed font.
+        var fontPath = VisualizerMediaStore.ResolveFont(profile.Visualizer?.LyricsFontFile);
+        if (fontPath is not null)
+        {
+            try
+            {
+                if (new FileInfo(fontPath).Length > VisualizerMediaStore.MaxFontBytes)
+                    throw new GlowSecurityException(GlowThreat.Size, "The visualizer font exceeds the maximum allowed size.");
+                using var check = new FileStream(fontPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                FontValidator.Validate(check);
+            }
+            catch (GlowSecurityException ex)
+            {
+                // Not shareable (unusual tables or a bad checksum): the design keeps the family name only.
+                Log.Write($"[glow] font not exported ({ex.Message})");
+                fontPath = null;
+            }
+        }
+        var fontEntry = fontPath is null ? null : FontPrefix + Path.GetExtension(fontPath).ToLowerInvariant();
+
+        var layerAssets = profile.Visualizer is null
+            ? new Dictionary<string, (string Entry, byte[] Bytes)>()
+            : PrepareLayerAssets(profile.Visualizer);
+        var layerEntries = layerAssets.ToDictionary(a => a.Key, a => a.Value.Entry, StringComparer.Ordinal);
+        var json = BuildManifestJson(profile, backgroundEntry, fontEntry, layerEntries);
         ParseManifest(json);
         var tempPath = Path.Combine(dir, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
 
@@ -71,6 +138,29 @@ public static class GlowPackageService
                 await WriteEntryAsync(zip, ManifestName, Encoding.UTF8.GetBytes(json), ct).ConfigureAwait(false);
                 if (previewPng is { Length: > 0 })
                     await WriteEntryAsync(zip, PreviewName, previewPng, ct).ConfigureAwait(false);
+                if (backgroundEntry is not null)
+                {
+                    // Images and videos are already compressed: storing them is faster and no bigger.
+                    var entry = zip.CreateEntry(backgroundEntry, CompressionLevel.NoCompression);
+                    using var target = entry.Open();
+                    if (backgroundBytes is not null)
+                        await target.WriteAsync(backgroundBytes, ct).ConfigureAwait(false);
+                    else
+                    {
+                        using var source = new FileStream(backgroundPath!, FileMode.Open, FileAccess.Read,
+                            FileShare.Read, 0x10000, useAsync: true);
+                        await source.CopyToAsync(target, ct).ConfigureAwait(false);
+                    }
+                }
+                foreach (var (_, asset) in layerAssets)
+                {
+                    var assetEntry = zip.CreateEntry(asset.Entry, CompressionLevel.NoCompression);
+                    using var assetTarget = assetEntry.Open();
+                    await assetTarget.WriteAsync(asset.Bytes, ct).ConfigureAwait(false);
+                }
+                if (fontPath is not null && fontEntry is not null)
+                    await WriteEntryAsync(zip, fontEntry, await File.ReadAllBytesAsync(fontPath, ct).ConfigureAwait(false), ct)
+                        .ConfigureAwait(false);
             }
 
             if (File.Exists(path)) File.Replace(tempPath, path, null, ignoreMetadataErrors: true);
@@ -86,41 +176,217 @@ public static class GlowPackageService
         }
     }
 
-    public static async Task<GlowPackage> ImportAsync(string path, CancellationToken ct = default)
+    /// <summary>What a package carries, shown to the user before it is imported.</summary>
+    public sealed class GlowImportReport
+    {
+        public string Name { get; init; } = "";
+        public string Author { get; init; } = "";
+        public int Images { get; init; }
+        public int Videos { get; init; }
+        public int Fonts { get; init; }
+        public bool AntivirusChecked { get; init; }
+        public string AntivirusNote { get; init; } = "";
+
+        /// <summary>Videos and fonts are decoded by the system, and an unchecked package has no antivirus verdict.</summary>
+        public bool NeedsConfirmation => Videos > 0 || Fonts > 0 || !AntivirusChecked;
+    }
+
+    /// <summary>
+    /// Set by the app to show a package's contents and ask whether to go on (true = import).
+    /// Packages that live in the app's own data folder were confirmed when they were added.
+    /// </summary>
+    public static Func<GlowImportReport, bool>? ConfirmImport { get; set; }
+
+    static string StagingBase => Path.Combine(SettingsService.DataDir, "staging");
+
+    static bool IsInsideDataFolder(string path)
+    {
+        var data = Path.GetFullPath(SettingsService.DataDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        return Path.GetFullPath(path).StartsWith(data, StringComparison.OrdinalIgnoreCase);
+    }
+
+    static bool Confirm(string path, GlowImportReport report)
+    {
+        if (!report.NeedsConfirmation || IsInsideDataFolder(path)) return true;
+        var ask = ConfirmImport;
+        if (ask is null) return true;
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        return dispatcher is null ? ask(report) : dispatcher.Invoke(() => ask(report));
+    }
+
+    static GlowImportReport BuildReport(DesignProfile profile, GlowExtraction extraction)
+    {
+        var videos = extraction.Media.Count(m => m.Kind is GlowMediaKind.Mp4 or GlowMediaKind.WebM);
+        var fonts = extraction.Media.Count(m => m.Role == GlowEntryRole.Font);
+        var images = extraction.Media.Count(m => m.Role is GlowEntryRole.Image or GlowEntryRole.Background
+                                                  && m.Kind is not (GlowMediaKind.Mp4 or GlowMediaKind.WebM));
+        return new GlowImportReport
+        {
+            Name = profile.Name,
+            Author = profile.Author,
+            Images = images,
+            Videos = videos,
+            Fonts = fonts,
+            AntivirusChecked = extraction.AntivirusChecked,
+            AntivirusNote = extraction.AntivirusNote,
+        };
+    }
+
+    /// <summary>
+    /// Opens and fully checks a package without keeping anything. Used before a shared file is
+    /// added to the library: it either returns what the package carries or throws.
+    /// </summary>
+    public static async Task<GlowImportReport> VerifyAsync(string path, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        try
+        {
+            using var scanner = new AmsiContentScanner();
+            using var extraction = await Task.Run(() => GlowArchiveReader.Extract(path, StagingBase, scanner, ct), ct)
+                .ConfigureAwait(false);
+            var profile = ParseManifest(extraction.ManifestJson);
+            var report = BuildReport(profile, extraction);
+            if (!Confirm(path, report)) throw new OperationCanceledException("The import was declined.");
+            return report;
+        }
+        catch (GlowSecurityException ex)
+        {
+            Log.Write($"[glow] refused '{Path.GetFileName(path)}' ({ex.Threat}): {ex.Message}");
+            throw new InvalidDataException(ex.Message, ex);
+        }
+    }
+
+    /// <param name="includeBackground">
+    /// When true the package is unpacked into a private staging folder, checked end to end
+    /// (structure, content, antivirus), and its media is cleaned and copied into the visualizer
+    /// media folder. Listing the library passes false: only the manifest and the preview are
+    /// read, and no large media file is touched.
+    /// </param>
+    public static async Task<GlowPackage> ImportAsync(string path, CancellationToken ct = default,
+        bool includeBackground = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var fullPath = Path.GetFullPath(path);
         if (!File.Exists(fullPath)) throw new FileNotFoundException("The design package does not exist.", fullPath);
-
-        var info = new FileInfo(fullPath);
-        if (info.Length > MaxZipBytes)
-            throw new InvalidDataException($"The file exceeds the {MaxZipBytes / (1024 * 1024)} MB limit.");
-
-        // Everything is read in memory: an invalid package leaves nothing extracted on disk.
-        byte[] zipBytes = await Task.Run(() => File.ReadAllBytes(fullPath), ct).ConfigureAwait(false);
-
-        using var ms = new MemoryStream(zipBytes, writable: false);
-        using var zip = OpenValidatedArchive(ms, ct);
-
-        var manifestEntry = zip.Entries[0]; // OpenValidatedArchive guarantees that entry 0 is manifest.json
-        string manifestJson;
-        using (var reader = new StreamReader(ReadEntryCapped(manifestEntry, MaxManifestBytes, ManifestName), Encoding.UTF8))
-            manifestJson = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
-
-        var profile = ParseManifest(manifestJson);
-
-        byte[]? preview = null;
-        var previewEntry = zip.GetEntry(PreviewName);
-        if (previewEntry is not null)
+        try
         {
-            using (var stream = ReadEntryCapped(previewEntry, MaxPreviewBytes, PreviewName))
-                preview = stream.ToArray();
-            if (!IsPng(preview))
-                throw new InvalidDataException("preview.png is not a valid PNG.");
+            return includeBackground
+                ? await ImportFullAsync(fullPath, ct).ConfigureAwait(false)
+                : await Task.Run(() => ImportListing(fullPath), ct).ConfigureAwait(false);
         }
+        catch (GlowSecurityException ex)
+        {
+            Log.Write($"[glow] refused '{Path.GetFileName(fullPath)}' ({ex.Threat}): {ex.Message}");
+            throw new InvalidDataException(ex.Message, ex);
+        }
+    }
 
+    static GlowPackage ImportListing(string fullPath)
+    {
+        var peek = GlowArchiveReader.Peek(fullPath);
+        var profile = ParseManifest(peek.ManifestJson);
+        var v = profile.Visualizer;
+        if (v.BackgroundFile.Length > 0 && !peek.EntryNames.Contains(v.BackgroundFile))
+        {
+            v.BackgroundFile = "";
+            v.BackgroundKind = VisualizerBackgroundKind.Color;
+        }
+        if (v.LyricsFontFile.Length > 0 && !peek.EntryNames.Contains(v.LyricsFontFile))
+        {
+            v.LyricsFontFile = "";
+            v.LyricsFont = "";
+        }
+        foreach (var layer in v.Layers)
+            if (layer.Asset.Length > 0 && !peek.EntryNames.Contains(layer.Asset)) layer.Asset = "";
+        var preview = peek.Preview is null ? null : MediaSanitizer.CleanPng(peek.Preview);
         return new GlowPackage { Profile = profile, PreviewPng = preview };
     }
+
+    static async Task<GlowPackage> ImportFullAsync(string fullPath, CancellationToken ct)
+    {
+        using var scanner = new AmsiContentScanner();
+        using var extraction = await Task.Run(() => GlowArchiveReader.Extract(fullPath, StagingBase, scanner, ct), ct)
+            .ConfigureAwait(false);
+        var profile = ParseManifest(extraction.ManifestJson);
+        if (!Confirm(fullPath, BuildReport(profile, extraction)))
+            throw new OperationCanceledException("The import was declined.");
+
+        var visualizer = profile.Visualizer;
+        var background = visualizer.BackgroundFile.Length > 0
+            ? extraction.Media.FirstOrDefault(m => m.Name == visualizer.BackgroundFile)
+            : null;
+        if (background is null)
+        {
+            // Without its file the visualizer falls back to its solid color.
+            visualizer.BackgroundFile = "";
+            visualizer.BackgroundKind = VisualizerBackgroundKind.Color;
+        }
+        else
+        {
+            var cleaned = await Task.Run(() => MediaSanitizer.Clean(background.Path, background.Kind), ct).ConfigureAwait(false);
+            var extension = cleaned?.Extension ?? Path.GetExtension(background.Name);
+            var kind = VisualizerMediaStore.KindForFile(extension) ?? VisualizerBackgroundKind.Image;
+            Stream source = cleaned is { } c
+                ? new MemoryStream(c.Bytes)
+                : new FileStream(background.Path, FileMode.Open, FileAccess.Read, FileShare.Read, 0x10000, useAsync: true);
+            await using (source.ConfigureAwait(false))
+                visualizer.BackgroundFile = await VisualizerMediaStore.StoreAsync(source, extension,
+                    VisualizerMediaStore.MaxBytesFor(kind), ct).ConfigureAwait(false);
+            visualizer.BackgroundKind = kind;
+        }
+
+        var stored = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var layer in visualizer.Layers)
+        {
+            if (layer.Asset.Length == 0) continue;
+            if (!stored.TryGetValue(layer.Asset, out var storedName))
+            {
+                var entry = extraction.Media.FirstOrDefault(m => m.Name == layer.Asset && m.Role == GlowEntryRole.Image);
+                if (entry is null) { layer.Asset = ""; continue; }
+                var cleaned = await Task.Run(() => MediaSanitizer.Clean(entry.Path, entry.Kind), ct).ConfigureAwait(false);
+                var extension = cleaned?.Extension ?? Path.GetExtension(entry.Name);
+                Stream source = cleaned is { } c
+                    ? new MemoryStream(c.Bytes)
+                    : new FileStream(entry.Path, FileMode.Open, FileAccess.Read, FileShare.Read, 0x10000, useAsync: true);
+                await using (source.ConfigureAwait(false))
+                    storedName = await VisualizerMediaStore.StoreAsync(source, extension,
+                        VisualizerMediaStore.MaxImageBytes, ct).ConfigureAwait(false);
+                stored[layer.Asset] = storedName;
+            }
+            layer.Asset = storedName;
+        }
+
+        var font = visualizer.LyricsFontFile.Length > 0
+            ? extraction.Media.FirstOrDefault(m => m.Name == visualizer.LyricsFontFile)
+            : null;
+        if (font is null)
+        {
+            if (visualizer.LyricsFontFile.Length > 0)
+            {
+                // Without its file the font falls back to the design's own.
+                visualizer.LyricsFontFile = "";
+                visualizer.LyricsFont = "";
+            }
+        }
+        else
+        {
+            await using var fontStream = new FileStream(font.Path, FileMode.Open, FileAccess.Read, FileShare.Read, 0x10000, useAsync: true);
+            visualizer.LyricsFontFile = await VisualizerMediaStore.StoreFontAsync(fontStream,
+                Path.GetExtension(font.Name), ct).ConfigureAwait(false);
+        }
+
+        var preview = extraction.Preview is null ? null : MediaSanitizer.CleanPng(extraction.Preview);
+        return new GlowPackage { Profile = profile, PreviewPng = preview };
+    }
+
+    static bool IsBackgroundEntryName(string name) =>
+        name.StartsWith(BackgroundPrefix + ".", StringComparison.Ordinal) &&
+        name.Length > BackgroundPrefix.Length + 1 &&
+        string.Equals(name, BackgroundPrefix + Path.GetExtension(name).ToLowerInvariant(), StringComparison.Ordinal) &&
+        VisualizerMediaStore.KindForFile(name) is not null;
+
+    static bool IsFontEntryName(string name) =>
+        name is "font.ttf" or "font.otf";
 
     static async Task WriteEntryAsync(ZipArchive zip, string name, byte[] data, CancellationToken ct)
     {
@@ -130,69 +396,8 @@ public static class GlowPackageService
         await stream.FlushAsync(ct).ConfigureAwait(false);
     }
 
-    static ZipArchive OpenValidatedArchive(MemoryStream ms, CancellationToken ct)
-    {
-        ZipArchive zip;
-        try { zip = new ZipArchive(ms, ZipArchiveMode.Read, leaveOpen: true); }
-        catch (InvalidDataException ex)
-        {
-            throw new InvalidDataException("The file is not a valid .glow package.", ex);
-        }
-
-        using (zip)
-        {
-            if (zip.Entries.Count == 0 || zip.Entries.Count > MaxEntries)
-                throw new InvalidDataException($"The package must have between 1 and {MaxEntries} entries (it has {zip.Entries.Count}).");
-
-            if (!string.Equals(zip.Entries[0].FullName, ManifestName, StringComparison.Ordinal))
-                throw new InvalidDataException($"The first entry must be '{ManifestName}'.");
-
-            long total = 0;
-            var names = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var entry in zip.Entries)
-            {
-                var name = entry.FullName;
-                if (name.Contains("..") || name.Contains('\\') || name.Contains('/')
-                    || (name.IndexOf(':') >= 0) || !names.Add(name))
-                    throw new InvalidDataException($"Path not allowed inside the package: '{name}'.");
-                if (!string.Equals(name, ManifestName, StringComparison.Ordinal)
-                    && !string.Equals(name, PreviewName, StringComparison.Ordinal))
-                    throw new InvalidDataException($"Unknown entry in the package: '{name}'.");
-                if (entry.Length > MaxUncompressedBytes)
-                    throw new InvalidDataException("An entry exceeds the allowed uncompressed size.");
-                total += entry.Length;
-                ct.ThrowIfCancellationRequested();
-            }
-            if (total > MaxUncompressedBytes)
-                throw new InvalidDataException($"The uncompressed content exceeds the {MaxUncompressedBytes / (1024 * 1024)} MB limit.");
-        }
-
-        // The using block above only validated; it is reopened for the actual read.
-        ms.Position = 0;
-        return new ZipArchive(ms, ZipArchiveMode.Read, leaveOpen: true);
-    }
-
-    static MemoryStream ReadEntryCapped(ZipArchiveEntry entry, long cap, string label)
-    {
-        var buffer = new MemoryStream();
-        using (var stream = entry.Open())
-        {
-            var chunk = new byte[0x10000];
-            long read = 0;
-            int n;
-            while ((n = stream.Read(chunk, 0, chunk.Length)) > 0)
-            {
-                read += n;
-                if (read > cap)
-                    throw new InvalidDataException($"'{label}' exceeds the maximum allowed size.");
-                buffer.Write(chunk, 0, n);
-            }
-        }
-        buffer.Position = 0;
-        return buffer;
-    }
-
-    static string BuildManifestJson(DesignProfile p)
+    static string BuildManifestJson(DesignProfile p, string? backgroundEntry, string? fontEntry = null,
+        IReadOnlyDictionary<string, string>? layerEntries = null)
     {
         var sb = new StringBuilder(2048);
         sb.Append('{');
@@ -200,12 +405,13 @@ public static class GlowPackageService
         sb.Append("\"schemaVersion\":").Append(SchemaVersion).Append(',');
         sb.Append("\"exportedAt\":\"").Append(DateTimeOffset.UtcNow.ToString("O")).Append("\",");
         sb.Append("\"profile\":");
-        AppendProfile(sb, p);
+        AppendProfile(sb, p, backgroundEntry, fontEntry, layerEntries);
         sb.Append('}');
         return sb.ToString();
     }
 
-    static void AppendProfile(StringBuilder sb, DesignProfile p)
+    static void AppendProfile(StringBuilder sb, DesignProfile p, string? backgroundEntry, string? fontEntry,
+        IReadOnlyDictionary<string, string>? layerEntries)
     {
         sb.Append('{');
         Num(sb, "schemaVersion", p.SchemaVersion); sb.Append(',');
@@ -274,6 +480,58 @@ public static class GlowPackageService
         Bool(sb, "showTitle", p.Controls.ShowTitle); sb.Append(',');
         Num(sb, "cornerRadius", p.Controls.CornerRadius); sb.Append(',');
         Str(sb, "chromeStyle", p.Controls.ChromeStyle.ToString());
+        sb.Append("},\"visualizer\":{");
+        var v = p.Visualizer ?? new DesignVisualizer();
+        Bool(sb, "enabled", v.Enabled); sb.Append(',');
+        Str(sb, "backgroundKind", (backgroundEntry is null ? VisualizerBackgroundKind.Color : v.BackgroundKind).ToString()); sb.Append(',');
+        Str(sb, "backgroundColor", v.BackgroundColor); sb.Append(',');
+        Str(sb, "backgroundFile", backgroundEntry ?? ""); sb.Append(',');
+        Num(sb, "backgroundDim", v.BackgroundDim); sb.Append(',');
+        Bool(sb, "showCredits", v.ShowCredits); sb.Append(',');
+        Num(sb, "creditsSize", v.CreditsSize); sb.Append(',');
+        Str(sb, "creditsAnimation", v.CreditsAnimation.ToString()); sb.Append(',');
+        Num(sb, "lyricsX", v.LyricsX); sb.Append(',');
+        Num(sb, "lyricsY", v.LyricsY); sb.Append(',');
+        Num(sb, "lyricsWidthPercent", v.LyricsWidthPercent); sb.Append(',');
+        Num(sb, "lyricsScale", v.LyricsScale); sb.Append(',');
+        Str(sb, "lyricsFont", v.LyricsFont); sb.Append(',');
+        Str(sb, "verseTransition", v.VerseTransition.ToString()); sb.Append(',');
+        Str(sb, "lyricsColorMode", v.LyricsColorMode.ToString()); sb.Append(',');
+        Str(sb, "lyricsColor", v.LyricsColor); sb.Append(',');
+        Bool(sb, "lyricsBackdrop", v.LyricsBackdrop); sb.Append(',');
+        Str(sb, "backgroundFit", v.BackgroundFit.ToString()); sb.Append(',');
+        Num(sb, "backgroundZoom", v.BackgroundZoom); sb.Append(',');
+        Num(sb, "backgroundFocusX", v.BackgroundFocusX); sb.Append(',');
+        Num(sb, "backgroundFocusY", v.BackgroundFocusY); sb.Append(',');
+        Num(sb, "backgroundBlur", v.BackgroundBlur); sb.Append(',');
+        Num(sb, "backgroundVignette", v.BackgroundVignette); sb.Append(',');
+        Num(sb, "backgroundSpeed", v.BackgroundSpeed); sb.Append(',');
+        Bool(sb, "backgroundBlurredBars", v.BackgroundBlurredBars); sb.Append(',');
+        Str(sb, "lyricsFontFile", fontEntry ?? ""); sb.Append(',');
+        Str(sb, "lyricsWeight", v.LyricsWeight); sb.Append(',');
+        Str(sb, "lyricsAlign", v.LyricsAlign.ToString()); sb.Append(',');
+        Str(sb, "lyricsCase", v.LyricsCase.ToString()); sb.Append(',');
+        Num(sb, "lyricsHeightPercent", v.LyricsHeightPercent); sb.Append(',');
+        Num(sb, "lyricsLineHeight", v.LyricsLineHeight); sb.Append(',');
+        Num(sb, "lyricsSpacing", v.LyricsSpacing); sb.Append(',');
+        Num(sb, "lyricsInactiveOpacity", v.LyricsInactiveOpacity); sb.Append(',');
+        Str(sb, "lyricsHighlightColor", v.LyricsHighlightColor); sb.Append(',');
+        Num(sb, "lyricsShadow", v.LyricsShadow); sb.Append(',');
+        Num(sb, "veilOpacity", v.VeilOpacity); sb.Append(',');
+        Num(sb, "veilWidth", v.VeilWidth); sb.Append(',');
+        Num(sb, "veilHeight", v.VeilHeight); sb.Append(',');
+        Num(sb, "veilSoftness", v.VeilSoftness); sb.Append(',');
+        Str(sb, "veilColor", v.VeilColor); sb.Append(',');
+        Num(sb, "creditsX", v.CreditsX); sb.Append(',');
+        Num(sb, "creditsY", v.CreditsY); sb.Append(',');
+        Str(sb, "creditsAlign", v.CreditsAlign.ToString()); sb.Append(',');
+        Str(sb, "creditsFormat", v.CreditsFormat); sb.Append(',');
+        Str(sb, "creditsColor", v.CreditsColor); sb.Append(',');
+        Num(sb, "creditsSpeed", v.CreditsSpeed); sb.Append(',');
+        Str(sb, "creditsCase", v.CreditsCase.ToString()); sb.Append(',');
+        Num(sb, "lyricsOrder", v.LyricsOrder); sb.Append(',');
+        Num(sb, "creditsOrder", v.CreditsOrder);
+        AppendLayers(sb, v, layerEntries);
         sb.Append("},");
         Bool(sb, "reduceMotion", p.ReduceMotion);
         sb.Append('}');
@@ -434,8 +692,277 @@ public static class GlowPackageService
                 profile.Controls.ChromeStyle = GetEnum<ChromeStyle>(ctl, "chromeStyle", profile.Controls.ChromeStyle);
             }
 
+            if (TryGetObject(p, "visualizer", out var vis))
+            {
+                var v = profile.Visualizer;
+                v.Enabled = GetBool(vis, "enabled", v.Enabled);
+                v.BackgroundKind = GetEnum<VisualizerBackgroundKind>(vis, "backgroundKind", v.BackgroundKind);
+                v.BackgroundColor = GetColor(vis, "backgroundColor", v.BackgroundColor);
+                // Inside a package the file is always the package's own background entry.
+                var file = GetString(vis, "backgroundFile", "");
+                if (file.Length > 0 && !IsBackgroundEntryName(file))
+                    throw new InvalidDataException($"The visualizer background '{file}' is not a valid package entry.");
+                v.BackgroundFile = file;
+                if (file.Length == 0) v.BackgroundKind = VisualizerBackgroundKind.Color;
+                else v.BackgroundKind = VisualizerMediaStore.KindForFile(file) ?? VisualizerBackgroundKind.Color;
+                v.BackgroundDim = GetDouble(vis, "backgroundDim", 0, 0.85, v.BackgroundDim);
+                v.ShowCredits = GetBool(vis, "showCredits", v.ShowCredits);
+                v.CreditsSize = GetDouble(vis, "creditsSize", 12, 48, v.CreditsSize);
+                v.CreditsAnimation = GetEnum<VisualizerCreditsAnimation>(vis, "creditsAnimation", v.CreditsAnimation);
+                v.LyricsX = GetDouble(vis, "lyricsX", 0, 1, v.LyricsX);
+                v.LyricsY = GetDouble(vis, "lyricsY", 0, 1, v.LyricsY);
+                v.LyricsWidthPercent = GetDouble(vis, "lyricsWidthPercent", 25, 95, v.LyricsWidthPercent);
+                v.LyricsScale = GetDouble(vis, "lyricsScale", 0.6, 1.8, v.LyricsScale);
+                v.LyricsFont = VisualizerMediaStore.SanitizeFontName(GetString(vis, "lyricsFont", v.LyricsFont));
+                v.VerseTransition = GetEnum<VisualizerVerseTransition>(vis, "verseTransition", v.VerseTransition);
+                v.LyricsColorMode = GetEnum<VisualizerLyricsColorMode>(vis, "lyricsColorMode", v.LyricsColorMode);
+                v.LyricsColor = GetColor(vis, "lyricsColor", v.LyricsColor);
+                v.LyricsBackdrop = GetBool(vis, "lyricsBackdrop", v.LyricsBackdrop);
+                v.BackgroundFit = GetEnum<VisualizerBackgroundFit>(vis, "backgroundFit", v.BackgroundFit);
+                v.BackgroundZoom = GetDouble(vis, "backgroundZoom", 1, 3, v.BackgroundZoom);
+                v.BackgroundFocusX = GetDouble(vis, "backgroundFocusX", 0, 1, v.BackgroundFocusX);
+                v.BackgroundFocusY = GetDouble(vis, "backgroundFocusY", 0, 1, v.BackgroundFocusY);
+                v.BackgroundBlur = GetDouble(vis, "backgroundBlur", 0, 30, v.BackgroundBlur);
+                v.BackgroundVignette = GetDouble(vis, "backgroundVignette", 0, 1, v.BackgroundVignette);
+                v.BackgroundSpeed = GetDouble(vis, "backgroundSpeed", 0.25, 2, v.BackgroundSpeed);
+                v.BackgroundBlurredBars = GetBool(vis, "backgroundBlurredBars", v.BackgroundBlurredBars);
+                // Like the background, a font file is always the package's own font entry.
+                var font = GetString(vis, "lyricsFontFile", "");
+                if (font.Length > 0 && !IsFontEntryName(font))
+                    throw new InvalidDataException($"The visualizer font '{font}' is not a valid package entry.");
+                v.LyricsFontFile = font;
+                var weight = GetString(vis, "lyricsWeight", v.LyricsWeight);
+                if (!ValidFontWeights.Contains(weight))
+                    throw new InvalidDataException($"Unknown font weight: '{weight}'.");
+                v.LyricsWeight = weight;
+                v.LyricsAlign = GetEnum<VisualizerTextAlign>(vis, "lyricsAlign", v.LyricsAlign);
+                v.LyricsCase = GetEnum<VisualizerTextCase>(vis, "lyricsCase", v.LyricsCase);
+                v.LyricsHeightPercent = GetDouble(vis, "lyricsHeightPercent", 20, 90, v.LyricsHeightPercent);
+                v.LyricsLineHeight = GetDouble(vis, "lyricsLineHeight", 0.8, 2, v.LyricsLineHeight);
+                v.LyricsSpacing = GetDouble(vis, "lyricsSpacing", 0, 80, v.LyricsSpacing);
+                v.LyricsInactiveOpacity = GetDouble(vis, "lyricsInactiveOpacity", 0.05, 1, v.LyricsInactiveOpacity);
+                v.LyricsHighlightColor = GetOptionalColor(vis, "lyricsHighlightColor", v.LyricsHighlightColor);
+                v.LyricsShadow = GetDouble(vis, "lyricsShadow", 0, 1, v.LyricsShadow);
+                v.VeilOpacity = GetDouble(vis, "veilOpacity", 0.05, 1, v.VeilOpacity);
+                v.VeilWidth = GetDouble(vis, "veilWidth", 0.2, 3, v.VeilWidth);
+                v.VeilHeight = GetDouble(vis, "veilHeight", 0.2, 3, v.VeilHeight);
+                v.VeilSoftness = GetDouble(vis, "veilSoftness", 0, 1, v.VeilSoftness);
+                v.VeilColor = GetOptionalColor(vis, "veilColor", v.VeilColor);
+                v.CreditsX = GetDouble(vis, "creditsX", 0, 1, v.CreditsX);
+                v.CreditsY = GetDouble(vis, "creditsY", 0, 1, v.CreditsY);
+                v.CreditsAlign = GetEnum<VisualizerTextAlign>(vis, "creditsAlign", v.CreditsAlign);
+                var creditsFormat = GetString(vis, "creditsFormat", v.CreditsFormat);
+                if (creditsFormat.Length > VisualizerMediaStore.MaxCreditsFormatLength)
+                    throw new InvalidDataException("The credits format is too long.");
+                v.CreditsFormat = VisualizerMediaStore.SanitizeCreditsFormat(creditsFormat);
+                v.CreditsColor = GetOptionalColor(vis, "creditsColor", v.CreditsColor);
+                v.CreditsSpeed = GetDouble(vis, "creditsSpeed", 0.5, 2.5, v.CreditsSpeed);
+                v.CreditsCase = GetEnum<VisualizerTextCase>(vis, "creditsCase", v.CreditsCase);
+                v.LyricsOrder = GetDouble(vis, "lyricsOrder", -1000, 1000, v.LyricsOrder);
+                v.CreditsOrder = GetDouble(vis, "creditsOrder", -1000, 1000, v.CreditsOrder);
+                ParseLayers(vis, v);
+            }
+
             return profile;
         }
+    }
+
+
+    // ------------------------------------------------------------------ scene layers
+
+    static readonly Regex LayerEntryName = new(@"^img-\d{1,3}\.(png|jpg|jpeg|gif|webp)$",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromMilliseconds(100));
+
+    static void AppendLayers(StringBuilder sb, DesignVisualizer v, IReadOnlyDictionary<string, string>? entries)
+    {
+        sb.Append(",\"layers\":[");
+        var first = true;
+        foreach (var l in v.Layers.Take(SceneLimits.MaxLayers))
+        {
+            if (!first) sb.Append(',');
+            first = false;
+            sb.Append('{');
+            Str(sb, "id", l.Id); sb.Append(',');
+            Str(sb, "name", l.Name); sb.Append(',');
+            Str(sb, "kind", l.Kind.ToString()); sb.Append(',');
+            Bool(sb, "visible", l.Visible); sb.Append(',');
+            Bool(sb, "locked", l.Locked); sb.Append(',');
+            Num(sb, "order", l.Order); sb.Append(',');
+            Num(sb, "x", l.X); sb.Append(',');
+            Num(sb, "y", l.Y); sb.Append(',');
+            Num(sb, "width", l.Width); sb.Append(',');
+            Num(sb, "height", l.Height); sb.Append(',');
+            Num(sb, "rotation", l.Rotation); sb.Append(',');
+            Num(sb, "opacity", l.Opacity); sb.Append(',');
+            Num(sb, "cornerRadius", l.CornerRadius); sb.Append(',');
+            Num(sb, "blur", l.Blur); sb.Append(',');
+            Num(sb, "shadowOpacity", l.ShadowOpacity); sb.Append(',');
+            Num(sb, "shadowBlur", l.ShadowBlur); sb.Append(',');
+            Str(sb, "shadowColor", l.ShadowColor); sb.Append(',');
+            Num(sb, "borderThickness", l.BorderThickness); sb.Append(',');
+            Str(sb, "borderColor", l.BorderColor); sb.Append(',');
+            Str(sb, "asset", entries is not null && entries.TryGetValue(l.Asset, out var entry) ? entry : ""); sb.Append(',');
+            Str(sb, "fit", l.Fit.ToString()); sb.Append(',');
+            Str(sb, "text", l.Text); sb.Append(',');
+            Str(sb, "font", l.Font); sb.Append(',');
+            Str(sb, "weight", l.Weight); sb.Append(',');
+            Num(sb, "fontSize", l.FontSize); sb.Append(',');
+            Str(sb, "color", l.Color); sb.Append(',');
+            Str(sb, "align", l.Align.ToString()); sb.Append(',');
+            Str(sb, "case", l.Case.ToString()); sb.Append(',');
+            Bool(sb, "italic", l.Italic); sb.Append(',');
+            Str(sb, "shape", l.Shape.ToString()); sb.Append(',');
+            Str(sb, "fill", l.Fill); sb.Append(',');
+            Str(sb, "fill2", l.Fill2); sb.Append(',');
+            Num(sb, "gradientAngle", l.GradientAngle); sb.Append(',');
+            Str(sb, "spectrum", l.Spectrum.ToString()); sb.Append(',');
+            Num(sb, "bands", l.Bands); sb.Append(',');
+            Num(sb, "barRatio", l.BarRatio); sb.Append(',');
+            Num(sb, "roundness", l.Roundness); sb.Append(',');
+            Num(sb, "sensitivity", l.Sensitivity); sb.Append(',');
+            Num(sb, "smoothing", l.Smoothing); sb.Append(',');
+            sb.Append("\"reactions\":[");
+            var firstReaction = true;
+            foreach (var r in l.Reactions.Take(SceneLimits.MaxReactionsPerLayer))
+            {
+                if (!firstReaction) sb.Append(',');
+                firstReaction = false;
+                sb.Append('{');
+                Str(sb, "source", r.Source.ToString()); sb.Append(',');
+                Str(sb, "target", r.Target.ToString()); sb.Append(',');
+                Num(sb, "amount", r.Amount); sb.Append(',');
+                Num(sb, "smooth", r.Smooth); sb.Append(',');
+                Num(sb, "threshold", r.Threshold); sb.Append(',');
+                Bool(sb, "invert", r.Invert);
+                sb.Append('}');
+            }
+            sb.Append("]}");
+        }
+        sb.Append(']');
+    }
+
+    static void ParseLayers(JsonElement vis, DesignVisualizer v)
+    {
+        v.Layers = new List<SceneLayer>();
+        if (!vis.TryGetProperty("layers", out var array) || array.ValueKind == JsonValueKind.Null) return;
+        if (array.ValueKind != JsonValueKind.Array) throw new InvalidDataException("'layers' must be an array.");
+        if (array.GetArrayLength() > SceneLimits.MaxLayers)
+            throw new InvalidDataException($"A design may have at most {SceneLimits.MaxLayers} layers.");
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var el in array.EnumerateArray())
+        {
+            RequireObject(el, "layer");
+            var l = new SceneLayer();
+            var id = GetString(el, "id", "");
+            l.Id = id.Length is > 0 and <= 24 && id.All(char.IsAsciiLetterOrDigit) && ids.Add(id) ? id : SceneLayer.NewId();
+            ids.Add(l.Id);
+            l.Name = ClampLength(GetString(el, "name", ""), SceneLimits.MaxNameLength);
+            l.Kind = GetEnum(el, "kind", SceneLayerKind.Image);
+            l.Visible = GetBool(el, "visible", true);
+            l.Locked = GetBool(el, "locked", false);
+            l.Order = GetDouble(el, "order", -1000, 1000, 0);
+            l.X = GetDouble(el, "x", -0.5, 1.5, 0.5);
+            l.Y = GetDouble(el, "y", -0.5, 1.5, 0.5);
+            l.Width = GetDouble(el, "width", 0.005, 2, 0.2);
+            l.Height = GetDouble(el, "height", 0.005, 2, 0.2);
+            l.Rotation = GetDouble(el, "rotation", -360, 360, 0);
+            l.Opacity = GetDouble(el, "opacity", 0, 1, 1);
+            l.CornerRadius = GetDouble(el, "cornerRadius", 0, 0.5, 0);
+            l.Blur = GetDouble(el, "blur", 0, SceneLimits.MaxBlur, 0);
+            l.ShadowOpacity = GetDouble(el, "shadowOpacity", 0, 1, 0);
+            l.ShadowBlur = GetDouble(el, "shadowBlur", 0, 80, 24);
+            l.ShadowColor = GetColor(el, "shadowColor", l.ShadowColor);
+            l.BorderThickness = GetDouble(el, "borderThickness", 0, 24, 0);
+            l.BorderColor = GetColor(el, "borderColor", l.BorderColor);
+            var asset = GetString(el, "asset", "");
+            if (asset.Length > 0 && !LayerEntryName.IsMatch(asset))
+                throw new InvalidDataException($"The layer picture '{ClampLength(asset, 40)}' is not a valid package entry.");
+            l.Asset = asset;
+            l.Fit = GetEnum(el, "fit", SceneFit.Cover);
+            var text = GetString(el, "text", "");
+            if (text.Length > SceneLimits.MaxTextLength) throw new InvalidDataException("A layer's text is too long.");
+            l.Text = text;
+            l.Font = VisualizerMediaStore.SanitizeFontName(GetString(el, "font", ""));
+            var weight = GetString(el, "weight", l.Weight);
+            if (!ValidFontWeights.Contains(weight)) throw new InvalidDataException($"Unknown font weight: '{ClampLength(weight, 20)}'.");
+            l.Weight = weight;
+            l.FontSize = GetDouble(el, "fontSize", SceneLimits.MinFontSize, SceneLimits.MaxFontSize, 48);
+            l.Color = GetColor(el, "color", l.Color);
+            l.Align = GetEnum(el, "align", VisualizerTextAlign.Center);
+            l.Case = GetEnum(el, "case", VisualizerTextCase.Normal);
+            l.Italic = GetBool(el, "italic", false);
+            l.Shape = GetEnum(el, "shape", SceneShape.Rectangle);
+            l.Fill = GetColor(el, "fill", l.Fill);
+            l.Fill2 = GetOptionalColor(el, "fill2", "");
+            l.GradientAngle = GetDouble(el, "gradientAngle", 0, 360, 90);
+            l.Spectrum = GetEnum(el, "spectrum", SpectrumStyle.Bars);
+            l.Bands = (int)GetIntInRange(el, "bands", SceneLimits.MinBands, SceneLimits.MaxBands, 48);
+            l.BarRatio = GetDouble(el, "barRatio", 0.1, 1, 0.7);
+            l.Roundness = GetDouble(el, "roundness", 0, 1, 0.5);
+            l.Sensitivity = GetDouble(el, "sensitivity", 0.2, 4, 1);
+            l.Smoothing = GetDouble(el, "smoothing", 0, 0.95, 0.5);
+
+            if (el.TryGetProperty("reactions", out var reactions) && reactions.ValueKind != JsonValueKind.Null)
+            {
+                if (reactions.ValueKind != JsonValueKind.Array) throw new InvalidDataException("'reactions' must be an array.");
+                if (reactions.GetArrayLength() > SceneLimits.MaxReactionsPerLayer)
+                    throw new InvalidDataException($"A layer may have at most {SceneLimits.MaxReactionsPerLayer} reactions.");
+                foreach (var rel in reactions.EnumerateArray())
+                {
+                    RequireObject(rel, "reaction");
+                    l.Reactions.Add(new SceneReaction
+                    {
+                        Source = GetEnum(rel, "source", ReactionSource.Bass),
+                        Target = GetEnum(rel, "target", ReactionTarget.Scale),
+                        Amount = GetDouble(rel, "amount", -3, 3, 0.25),
+                        Smooth = GetDouble(rel, "smooth", 0, 1, 0.4),
+                        Threshold = GetDouble(rel, "threshold", 0, 0.9, 0),
+                        Invert = GetBool(rel, "invert", false),
+                    });
+                }
+            }
+            v.Layers.Add(l);
+        }
+    }
+
+    /// <summary>The package entries (img-N.ext) a design's layer pictures will travel as, keyed by their media-folder name.</summary>
+    static Dictionary<string, (string Entry, byte[] Bytes)> PrepareLayerAssets(DesignVisualizer v)
+    {
+        var result = new Dictionary<string, (string, byte[])>(StringComparer.Ordinal);
+        var n = 0;
+        foreach (var layer in v.Layers.Take(SceneLimits.MaxLayers))
+        {
+            if (layer.Asset.Length == 0 || result.ContainsKey(layer.Asset)) continue;
+            var path = VisualizerMediaStore.Resolve(layer.Asset);
+            if (path is null || n >= GlowLimits.MaxImages) continue;
+            var extension = Path.GetExtension(path).ToLowerInvariant();
+            try
+            {
+                byte[] bytes;
+                string entryExtension;
+                if (extension == ".bmp") { bytes = MediaSanitizer.ToPng(path); entryExtension = ".png"; }
+                else
+                {
+                    var kind = MediaValidator.KindForExtension(extension);
+                    if (kind is not (GlowMediaKind.Png or GlowMediaKind.Jpeg or GlowMediaKind.Gif or GlowMediaKind.WebP)) continue;
+                    var cleaned = MediaSanitizer.Clean(path, kind.Value);
+                    if (cleaned is { } c) { bytes = c.Bytes; entryExtension = c.Extension; }
+                    else
+                    {
+                        bytes = File.ReadAllBytes(path);
+                        MediaValidator.Validate(kind.Value, new MemoryStream(bytes));
+                        entryExtension = extension;
+                    }
+                }
+                n++;
+                result[layer.Asset] = ($"img-{n}{entryExtension}", bytes);
+            }
+            catch (GlowSecurityException ex)
+            {
+                Log.Write($"[glow] layer picture not exported ({ex.Message})");
+            }
+        }
+        return result;
     }
 
     static JsonElement RequireObject(JsonElement el, string name)
@@ -519,6 +1046,16 @@ public static class GlowPackageService
     static string GetColor(JsonElement parent, string name, string fallback)
     {
         var value = GetString(parent, name, fallback);
+        if (!IsValidHexColor(value))
+            throw new InvalidDataException($"The field '{name}' is not a valid hex color: '{value}'.");
+        return value;
+    }
+
+    /// <summary>"" (automatic) or a valid hex color.</summary>
+    static string GetOptionalColor(JsonElement parent, string name, string fallback)
+    {
+        var value = GetString(parent, name, fallback);
+        if (value.Length == 0) return "";
         if (!IsValidHexColor(value))
             throw new InvalidDataException($"The field '{name}' is not a valid hex color: '{value}'.");
         return value;

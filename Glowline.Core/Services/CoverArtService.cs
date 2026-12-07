@@ -39,6 +39,10 @@ public sealed class CoverArtResult
 
 public sealed class CoverArtService
 {
+    // The window decodes covers at 1024 px at most; a 3000 px download (several MB) only cost
+    // memory and decode time on every song change.
+    static readonly int[] CoverSizes = { 1600, 1200, 600 };
+
     const int MinImageBytes = 8_000;
     const long MaxImageBytes = 40L * 1024 * 1024;
     const int MaxImageSide = 4096;
@@ -524,7 +528,7 @@ public sealed class CoverArtService
             }
 
             byte[]? bytes = null;
-            foreach (var size in new[] { 3000, 1200, 600 })
+            foreach (var size in CoverSizes)
             {
                 bytes = await DownloadImageAsync(ArtworkAt(artwork, size), ct);
                 if (bytes is not null) break;
@@ -685,7 +689,7 @@ public sealed class CoverArtService
             if (artwork is null) return new CoverArtResult();
 
             byte[]? bytes = null;
-            foreach (var size in new[] { 3000, 1200, 600 })
+            foreach (var size in CoverSizes)
             {
                 bytes = await DownloadImageAsync(ArtworkAt(artwork, size), ct);
                 if (bytes is not null) break;

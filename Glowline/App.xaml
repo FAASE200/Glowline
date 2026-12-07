@@ -3,6 +3,37 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
+        <!-- Interface tokens of the standard look: large soft radii, pill-shaped switches, a white sliding segment. -->
+        <FontFamily x:Key="UiFontFamily">Segoe UI Variable Text, Segoe UI</FontFamily>
+        <DropShadowEffect x:Key="UiGlow" Color="Black" BlurRadius="6" ShadowDepth="1.5" Direction="270" Opacity="0.26" RenderingBias="Performance"/>
+        <CornerRadius x:Key="UiRadiusPanel">16</CornerRadius>
+        <CornerRadius x:Key="UiRadiusMenu">14</CornerRadius>
+        <CornerRadius x:Key="UiRadiusWindow">12</CornerRadius>
+        <CornerRadius x:Key="UiRadiusControl">10</CornerRadius>
+        <CornerRadius x:Key="UiRadiusSegment">7</CornerRadius>
+        <CornerRadius x:Key="UiRadiusSegmentBar">9</CornerRadius>
+        <CornerRadius x:Key="UiRadiusSwitch">14</CornerRadius>
+        <CornerRadius x:Key="UiRadiusSwitchThumb">12</CornerRadius>
+        <CornerRadius x:Key="UiRadiusThumb">10</CornerRadius>
+        <CornerRadius x:Key="UiRadiusSection">12</CornerRadius>
+        <CornerRadius x:Key="UiRadiusButton">8</CornerRadius>
+        <CornerRadius x:Key="UiRadiusCheck">6</CornerRadius>
+        <CornerRadius x:Key="UiRadiusTrack">2</CornerRadius>
+        <sys:Double xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="UiThumbWidth">20</sys:Double>
+        <sys:Double xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="UiThumbHeight">20</sys:Double>
+        <sys:Double xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="UiSliderThumb">20</sys:Double>
+        <sys:Double xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="UiTrackHeight">4</sys:Double>
+        <sys:Double xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="UiSwitchWidth">46</sys:Double>
+        <sys:Double xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="UiSwitchHeight">28</sys:Double>
+        <sys:Double xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="UiSwitchThumb">24</sys:Double>
+        <Thickness x:Key="UiSwitchInsetLeft">2,0,0,0</Thickness>
+        <Thickness x:Key="UiSwitchInsetRight">0,0,2,0</Thickness>
+        <Thickness x:Key="UiSectionBorder">0</Thickness>
+        <Thickness x:Key="UiSectionPadding">20,16,20,18</Thickness>
+        <Thickness x:Key="UiSectionMargin">0,0,0,14</Thickness>
+        <Thickness x:Key="UiSegBarBorder">0</Thickness>
+        <Thickness x:Key="UiSegBarFullBorder">0</Thickness>
+        <Thickness x:Key="UiSegBarPadding">2</Thickness>
         <Style x:Key="ScrollThumb" TargetType="Thumb">
             <Setter Property="Template">
                 <Setter.Value>

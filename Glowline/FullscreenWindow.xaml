@@ -117,43 +117,35 @@
         <SolidColorBrush x:Key="SettingsGlassFillActive" Color="#1FFFFFFF"/>
         <SolidColorBrush x:Key="SettingsOverlayHover" Color="#FFFFFF"/>
         <SolidColorBrush x:Key="SettingsOnAccent" Color="#080A0F"/>
+        <SolidColorBrush x:Key="SettingsSwitchOn" Color="#F4F4F6"/>
+        <SolidColorBrush x:Key="SettingsSliderThumb" Color="#F4F4F6"/>
 
         <Style x:Key="SettingsSection" TargetType="TextBlock">
             <Setter Property="FontSize" Value="10.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{DynamicResource SettingsMuted}"/>
-            <Setter Property="Typography.Capitals" Value="AllSmallCaps"/>
         </Style>
 
-        <Style x:Key="SettingsSectionNumber" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="10.5"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="{DynamicResource SettingsAccent}"/>
-            <Setter Property="Width" Value="24"/>
-        </Style>
 
-        <Style x:Key="SettingsDivider" TargetType="Border">
-            <Setter Property="Height" Value="1"/>
-            <Setter Property="Background" Value="{DynamicResource SettingsLine}"/>
-            <Setter Property="Margin" Value="0,18,0,14"/>
-        </Style>
 
         <Style x:Key="SettingsSwitch" TargetType="CheckBox">
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
-                        <Grid Width="40" Height="22">
-                            <Border x:Name="Track" CornerRadius="11" Background="{DynamicResource SettingsTrack}"/>
-                            <Ellipse x:Name="Thumb" Width="16" Height="16" Fill="{DynamicResource SettingsThumb}"
-                                     Stroke="{DynamicResource SettingsThumbStroke}"
-                                     StrokeThickness="1" HorizontalAlignment="Left" Margin="3,0,0,0"/>
+                        <Grid Width="{DynamicResource UiSwitchWidth}" Height="{DynamicResource UiSwitchHeight}">
+                            <Border x:Name="Track" CornerRadius="{DynamicResource UiRadiusSwitch}" Background="{DynamicResource SettingsTrack}"/>
+                            <Border x:Name="Thumb" Width="{DynamicResource UiSwitchThumb}" Height="{DynamicResource UiSwitchThumb}" Background="{DynamicResource SettingsThumb}"
+                                    CornerRadius="{DynamicResource UiRadiusSwitchThumb}"
+                                    BorderBrush="{DynamicResource SettingsThumbStroke}"
+                                    Effect="{DynamicResource UiGlow}"
+                                    BorderThickness="1" HorizontalAlignment="Left" Margin="{DynamicResource UiSwitchInsetLeft}"/>
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource SettingsAccent}"/>
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource SettingsSwitchOn}"/>
                                 <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
-                                <Setter TargetName="Thumb" Property="Margin" Value="0,0,3,0"/>
+                                <Setter TargetName="Thumb" Property="Margin" Value="{DynamicResource UiSwitchInsetRight}"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Track" Property="Opacity" Value="0.86"/>
@@ -176,10 +168,11 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Grid Margin="1">
-                            <Border x:Name="Idle" CornerRadius="8" Background="{DynamicResource SettingsGlassFill}"
+                            <Border x:Name="Idle" CornerRadius="{DynamicResource UiRadiusSegment}" Background="{DynamicResource SettingsGlassFill}"
                                     Opacity="0"/>
-                            <Border x:Name="Active" CornerRadius="8" Background="{DynamicResource SettingsGlassFillActive}"
-                                    BorderBrush="{DynamicResource SettingsGlassBorder}" BorderThickness="1" Opacity="0"/>
+                            <Border x:Name="Active" CornerRadius="{DynamicResource UiRadiusSegment}" Background="{DynamicResource SettingsSegActive}"
+                                    BorderBrush="{DynamicResource SettingsSegActiveBorder}" BorderThickness="1" Opacity="0"
+                                    Effect="{DynamicResource UiGlow}"/>
                             <ContentPresenter Margin="11,5,11,6" HorizontalAlignment="Center" VerticalAlignment="Center"
                                               TextElement.Foreground="{TemplateBinding Foreground}"/>
                         </Grid>
@@ -187,7 +180,7 @@
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Idle" Property="Opacity" Value="0"/>
                                 <Setter TargetName="Active" Property="Opacity" Value="1"/>
-                                <Setter Property="Foreground" Value="{DynamicResource SettingsInk}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource SettingsSegActiveInk}"/>
                             </Trigger>
                             <MultiTrigger>
                                 <MultiTrigger.Conditions>
@@ -214,8 +207,8 @@
         <Style x:Key="SettingsSegmentBar" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource SettingsGlassFill}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource SettingsGlassBorder}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="11"/>
+            <Setter Property="BorderThickness" Value="{DynamicResource UiSegBarFullBorder}"/>
+            <Setter Property="CornerRadius" Value="{DynamicResource UiRadiusSegmentBar}"/>
             <Setter Property="Padding" Value="3"/>
         </Style>
 
@@ -225,22 +218,23 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Slider">
                         <Grid VerticalAlignment="Center">
-                            <Border Height="2" Background="{DynamicResource SettingsLine}" VerticalAlignment="Center"/>
+                            <Border Height="{DynamicResource UiTrackHeight}" CornerRadius="{DynamicResource UiRadiusTrack}" Background="{DynamicResource SettingsLine}" VerticalAlignment="Center"/>
                             <Track x:Name="PART_Track" VerticalAlignment="Center">
                                 <Track.DecreaseRepeatButton>
                                     <RepeatButton Command="Slider.DecreaseLarge" Focusable="False" Background="{DynamicResource SettingsAccent}">
                                         <RepeatButton.Template>
                                             <ControlTemplate TargetType="RepeatButton">
-                                                <Border Height="2" Background="{TemplateBinding Background}" VerticalAlignment="Center"/>
+                                                <Border Height="{DynamicResource UiTrackHeight}" CornerRadius="{DynamicResource UiRadiusTrack}" Background="{TemplateBinding Background}" VerticalAlignment="Center"/>
                                             </ControlTemplate>
                                         </RepeatButton.Template>
                                     </RepeatButton>
                                 </Track.DecreaseRepeatButton>
                                 <Track.Thumb>
-                                    <Thumb Width="12" Height="12">
+                                    <Thumb Width="{DynamicResource UiThumbWidth}" Height="{DynamicResource UiThumbHeight}">
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
-                                                <Ellipse Fill="{DynamicResource SettingsAccent}"/>
+                                                <Border Background="{DynamicResource SettingsSliderThumb}" CornerRadius="{DynamicResource UiRadiusThumb}"
+                                                        Effect="{DynamicResource UiGlow}"/>
                                             </ControlTemplate>
                                         </Thumb.Template>
                                     </Thumb>
@@ -273,10 +267,10 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Grid>
-                            <Border x:Name="Bd" CornerRadius="9" Background="{TemplateBinding Background}"
+                            <Border x:Name="Bd" CornerRadius="{DynamicResource UiRadiusControl}" Background="{TemplateBinding Background}"
                                     BorderBrush="{TemplateBinding BorderBrush}"
                                     BorderThickness="{TemplateBinding BorderThickness}"/>
-                            <Border x:Name="Hl" CornerRadius="9" Background="{DynamicResource SettingsOverlayHover}" Opacity="0"/>
+                            <Border x:Name="Hl" CornerRadius="{DynamicResource UiRadiusControl}" Background="{DynamicResource SettingsOverlayHover}" Opacity="0"/>
                             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center"
                                               VerticalAlignment="Center"/>
                         </Grid>
@@ -373,6 +367,136 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- Quick settings: the same rows and cards as the settings window, a size smaller. -->
+        <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+        <SolidColorBrush x:Key="SettingsGroupFill" Color="#0BFFFFFF"/>
+        <SolidColorBrush x:Key="SettingsGroupBorder" Color="Transparent"/>
+        <SolidColorBrush x:Key="SettingsIconTile" Color="#22FFFFFF"/>
+        <SolidColorBrush x:Key="SettingsIconInk" Color="#F4F4F6"/>
+
+        <Style TargetType="controls:SettingRow">
+            <Setter Property="Foreground" Value="{DynamicResource SettingsInk}"/>
+            <Setter Property="Padding" Value="12,10,12,10"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="controls:SettingRow">
+                        <Grid>
+                            <Border x:Name="Divider" Height="1" VerticalAlignment="Top" Background="{DynamicResource SettingsLine}"
+                                    Margin="52,0,0,0" SnapsToDevicePixels="True"/>
+                            <Border x:Name="HoverFill" Background="{DynamicResource SettingsOverlayHover}" Opacity="0"
+                                    CornerRadius="{TemplateBinding FillCorner}"/>
+                            <Grid Margin="{TemplateBinding Padding}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Border x:Name="IconTile" Width="28" Height="28" Margin="0,0,12,0" VerticalAlignment="Center"
+                                        CornerRadius="{DynamicResource UiRadiusControl}" Background="{DynamicResource SettingsIconTile}">
+                                    <TextBlock Text="{TemplateBinding Icon}" FontFamily="{StaticResource IconFont}" FontSize="14"
+                                               Foreground="{DynamicResource SettingsIconInk}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <ContentPresenter Content="{TemplateBinding Title}" TextElement.FontSize="13"
+                                                      TextElement.Foreground="{DynamicResource SettingsInk}" RecognizesAccessKey="False">
+                                        <ContentPresenter.Resources>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="TextWrapping" Value="Wrap"/>
+                                            </Style>
+                                        </ContentPresenter.Resources>
+                                    </ContentPresenter>
+                                    <ContentPresenter x:Name="DescriptionHost" Content="{TemplateBinding Description}" Margin="0,1,0,0"
+                                                      TextElement.FontSize="11" TextElement.Foreground="{DynamicResource SettingsMuted}">
+                                        <ContentPresenter.Resources>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="TextWrapping" Value="Wrap"/>
+                                            </Style>
+                                        </ContentPresenter.Resources>
+                                    </ContentPresenter>
+                                </StackPanel>
+                                <ContentPresenter Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                <ContentPresenter x:Name="BelowHost" Grid.Row="1" Grid.ColumnSpan="3"
+                                                  Content="{TemplateBinding Below}" Margin="0,10,0,0"/>
+                            </Grid>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="HasDescription" Value="False">
+                                <Setter TargetName="DescriptionHost" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                            <Trigger Property="HasBelow" Value="False">
+                                <Setter TargetName="BelowHost" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                            <Trigger Property="IsFirstRow" Value="True">
+                                <Setter TargetName="Divider" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="HoverFill" Property="Opacity" Value="0.03"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="QuickGroup" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource SettingsGroupFill}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SettingsGroupBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="{DynamicResource UiRadiusSection}"/>
+            <Setter Property="Margin" Value="0,0,0,16"/>
+        </Style>
+
+        <Style x:Key="QuickDesignCard" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Root" Background="Transparent" RenderTransformOrigin="0.5,0.5">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Opacity" Value="0.86"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Root" Property="Opacity" Value="0.86"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Root" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <ScaleTransform ScaleX="0.97" ScaleY="0.97"/>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="QuickGroupHeader" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource SettingsMuted}"/>
+            <Setter Property="Margin" Value="4,0,0,7"/>
+        </Style>
+
+        <Style x:Key="QuickValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{DynamicResource SettingsMuted}"/>
+            <Setter Property="MinWidth" Value="38"/>
+            <Setter Property="TextAlignment" Value="Right"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
     </Window.Resources>
 
     <Grid x:Name="RootGrid" Background="#000000">
@@ -408,7 +532,7 @@
                         </Border.Effect>
                         <Grid x:Name="DarkCoverContent">
                             <Border CornerRadius="18" Background="#17171B"/>
-                            <TextBlock x:Name="CoverPlaceholder" Text="♪" FontSize="72" Foreground="#22FFFFFF"
+                            <TextBlock x:Name="CoverPlaceholder" Text="&#xE8D6;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="64" Foreground="#22FFFFFF"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             <Image x:Name="CoverA" Stretch="UniformToFill"/>
                             <Image x:Name="CoverB" Stretch="UniformToFill" Opacity="0"/>
@@ -589,18 +713,354 @@
             <Grid x:Name="LightSharedLyricsSlot" Grid.Row="1" Margin="60,8,60,26"/>
         </Grid>
 
+        <!-- Visualizer mode: the user's own background, the song credits and the
+             lyrics, edited right on screen. It covers the regular layouts. -->
+        <Grid x:Name="VisualizerLayer" Panel.ZIndex="5" Visibility="Collapsed" Background="#101018"
+              ClipToBounds="True">
+            <!-- Blurred copy behind a fitted picture: a tiny bitmap, blurred once and cached. -->
+            <Border x:Name="VisualizerBarsHost" Visibility="Collapsed" IsHitTestVisible="False" ClipToBounds="True">
+                <Border.CacheMode>
+                    <BitmapCache RenderAtScale="0.5"/>
+                </Border.CacheMode>
+                <Image x:Name="VisualizerBars" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="Linear"
+                       HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Image.Effect>
+                        <BlurEffect Radius="28" RenderingBias="Performance"/>
+                    </Image.Effect>
+                </Image>
+            </Border>
+            <Canvas x:Name="VisualizerMediaCanvas" ClipToBounds="True" IsHitTestVisible="False">
+                <Image x:Name="VisualizerImage" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"/>
+                <MediaElement x:Name="VisualizerVideo" Stretch="Fill" Opacity="0"
+                              LoadedBehavior="Manual" UnloadedBehavior="Manual" IsMuted="True" Volume="0"
+                              ScrubbingEnabled="True"
+                              MediaOpened="VisualizerVideo_MediaOpened"
+                              MediaEnded="VisualizerVideo_MediaEnded"
+                              MediaFailed="VisualizerVideo_MediaFailed"/>
+            </Canvas>
+            <Border x:Name="VisualizerDim" Background="#000000" Opacity="0.3" IsHitTestVisible="False"/>
+            <Border x:Name="VisualizerVignette" Opacity="0" IsHitTestVisible="False">
+                <Border.Background>
+                    <RadialGradientBrush RadiusX="0.75" RadiusY="0.75">
+                        <GradientStop Color="#00000000" Offset="0.45"/>
+                        <GradientStop Color="#CC000000" Offset="1"/>
+                    </RadialGradientBrush>
+                </Border.Background>
+            </Border>
+            <Border x:Name="VisualizerBackgroundHit" Background="Transparent" IsHitTestVisible="False"
+                    Cursor="Hand" ToolTip="{loc:T VisualizerBackgroundHitTip}"/>
+
+            <Canvas x:Name="VisualizerCanvas">
+                <Grid x:Name="VisualizerLyricsBox" Width="800" Height="400">
+                    <Canvas IsHitTestVisible="False">
+                        <Border x:Name="VisualizerLyricsVeil"/>
+                    </Canvas>
+                    <Grid x:Name="VisualizerLyricsSlot"/>
+                    <Grid x:Name="VisualizerLyricsHandle" Background="#01000000" Visibility="Collapsed"
+                          Cursor="SizeAll" ToolTip="{loc:T VisualizerLyricsHandleTip}">
+                        <Rectangle Stroke="#D9FFFFFF" StrokeThickness="1.5" StrokeDashArray="5 4"
+                                   RadiusX="16" RadiusY="16" Margin="-12"/>
+                        <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,-24,0,0"
+                                Background="#E6FFFFFF" CornerRadius="7" Padding="8,2,9,3">
+                            <TextBlock Text="{loc:T VisualizerLyrics}" FontSize="11" FontWeight="SemiBold"
+                                       Foreground="#101014"/>
+                        </Border>
+                    </Grid>
+                </Grid>
+
+                <Grid x:Name="VisualizerCreditsBox" Canvas.Left="44" Canvas.Top="36">
+                    <TextBlock x:Name="VisualizerCredits" FontSize="22" FontWeight="SemiBold" Foreground="#F5F5F7"
+                               FontFamily="Segoe UI Variable Display, Segoe UI" TextTrimming="CharacterEllipsis"
+                               IsHitTestVisible="False">
+                        <TextBlock.Effect>
+                            <DropShadowEffect BlurRadius="14" ShadowDepth="0" Opacity="0.55" Color="Black"
+                                              RenderingBias="Performance"/>
+                        </TextBlock.Effect>
+                    </TextBlock>
+                    <Grid x:Name="VisualizerCreditsHandle" Background="#01000000" Visibility="Collapsed"
+                          Cursor="SizeAll" ToolTip="{loc:T VisualizerCreditsHandleTip}">
+                        <Rectangle Stroke="#D9FFFFFF" StrokeThickness="1.5" StrokeDashArray="5 4"
+                                   RadiusX="10" RadiusY="10" Margin="-10,-8"/>
+                    </Grid>
+                </Grid>
+
+                <Border x:Name="VisualizerMenu" TextElement.FontFamily="{DynamicResource UiFontFamily}" Width="324" Visibility="Collapsed" Panel.ZIndex="1000"
+                        Background="{DynamicResource SettingsGlassSurface}" BorderBrush="{DynamicResource SettingsGlassBorder}"
+                        BorderThickness="1" CornerRadius="{DynamicResource UiRadiusMenu}" Padding="18,14,6,16"
+                        TextElement.Foreground="{DynamicResource SettingsInk}">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="40" ShadowDepth="10" Opacity="0.4" Color="Black" RenderingBias="Performance"/>
+                    </Border.Effect>
+                    <DockPanel>
+                        <Grid DockPanel.Dock="Top" Margin="0,0,12,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Width="28" Height="28" CornerRadius="{DynamicResource UiRadiusControl}"
+                                        Background="{DynamicResource SettingsIconTile}" Margin="0,0,10,0">
+                                    <TextBlock x:Name="VisualizerMenuIcon" Text="&#xE91B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"
+                                               Foreground="{DynamicResource SettingsIconInk}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock x:Name="VisualizerMenuTitle" FontSize="15" FontWeight="SemiBold"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button x:Name="VisualizerMenuReset" Style="{StaticResource SettingsAction}"
+                                        Padding="9,3" FontSize="11.5" Margin="0,0,6,0"
+                                        Content="{loc:T VisualizerReset}" ToolTip="{loc:T VisualizerResetTip}"/>
+                                <Button x:Name="VisualizerMenuClose" Style="{StaticResource SettingsIconAction}"
+                                        Width="26" Height="26" ToolTip="{loc:T CloseSettings}">
+                                    <Path Data="M 2,2 L 10,10 M 10,2 L 2,10"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.3" Width="9" Height="9" Stretch="Uniform"/>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <ScrollViewer x:Name="VisualizerMenuScroll" VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                            <StackPanel Margin="0,0,12,0">
+                                <!-- Background -->
+                                <StackPanel x:Name="VisualizerBackgroundPanel" Margin="0,10,0,0">
+                                    <Button x:Name="VisualizerPickFileButton"
+                                            Style="{StaticResource SettingsPrimaryAction}" HorizontalAlignment="Stretch">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE8E5;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{loc:T VisualizerPickFile}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <TextBlock Text="{loc:T VisualizerPickFileHint}" FontSize="10.5" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource SettingsMuted}" Margin="0,6,0,0"/>
+                                    <Grid x:Name="VisualizerFileRow" Margin="0,10,0,0" Visibility="Collapsed">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="VisualizerFileText" FontSize="12" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <Button x:Name="VisualizerRemoveFileButton" Grid.Column="1" Margin="10,0,0,0"
+                                                Content="{loc:T VisualizerRemoveFile}" Padding="10,5"
+                                                Style="{StaticResource SettingsAction}"/>
+                                    </Grid>
+                                    <StackPanel x:Name="VisualizerBackgroundFitPanel"/>
+                                    <TextBlock Text="{loc:T VisualizerColor}" FontSize="12" Margin="0,12,0,0"
+                                               Foreground="{DynamicResource SettingsMuted}"/>
+                                    <WrapPanel x:Name="VisualizerSwatches" Margin="0,6,0,0"/>
+                                    <StackPanel x:Name="VisualizerBackgroundColorHost"/>
+                                    <TextBlock Text="{loc:T VisualizerDim}" FontSize="12" Margin="0,12,0,0"
+                                               Foreground="{DynamicResource SettingsMuted}"/>
+                                    <Slider x:Name="VisualizerDimSlider" Minimum="0" Maximum="85" SmallChange="1"
+                                            Margin="0,4,0,0" Style="{StaticResource SettingsSlider}"/>
+                                    <StackPanel x:Name="VisualizerBackgroundMore"/>
+                                </StackPanel>
+
+                                <!-- Lyrics -->
+                                <StackPanel x:Name="VisualizerLyricsPanel" Margin="0,10,0,0">
+                                    <TextBlock Text="{loc:T Size}" FontSize="12" Foreground="{DynamicResource SettingsMuted}"/>
+                                    <Slider x:Name="VisualizerLyricsSizeSlider" Minimum="60" Maximum="180" SmallChange="1"
+                                            Margin="0,4,0,0" Style="{StaticResource SettingsSlider}"/>
+                                    <TextBlock Text="{loc:T VisualizerLyricsFont}" FontSize="12" Margin="0,10,0,0"
+                                               Foreground="{DynamicResource SettingsMuted}"/>
+                                    <WrapPanel x:Name="VisualizerFonts" Margin="0,6,0,0"/>
+                                    <UniformGrid Columns="2" Margin="0,0,0,0">
+                                        <Button x:Name="VisualizerMoreFontsButton" Content="{loc:T VisualizerMoreFonts}"
+                                                Style="{StaticResource SettingsAction}" Padding="8,5" FontSize="12" Margin="0,0,3,0"/>
+                                        <Button x:Name="VisualizerFontFileButton" Content="{loc:T VisualizerFontFile}"
+                                                Style="{StaticResource SettingsAction}" Padding="8,5" FontSize="12" Margin="3,0,0,0"
+                                                ToolTip="{loc:T VisualizerFontFileTip}"/>
+                                    </UniformGrid>
+                                    <StackPanel x:Name="VisualizerFontBrowser" Visibility="Collapsed" Margin="0,8,0,0">
+                                        <TextBox x:Name="VisualizerFontSearch" FontSize="13" Padding="8,5"
+                                                 Background="{DynamicResource SettingsGlassFill}" Foreground="{DynamicResource SettingsInk}"
+                                                 CaretBrush="{DynamicResource SettingsInk}" BorderBrush="{DynamicResource SettingsGlassBorder}"
+                                                 ToolTip="{loc:T VisualizerFontSearchTip}"/>
+                                        <ListBox x:Name="VisualizerFontList" Height="210" Margin="0,6,0,0"
+                                                 Background="Transparent" BorderThickness="0"
+                                                 Foreground="{DynamicResource SettingsInk}"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                 VirtualizingPanel.IsVirtualizing="True"
+                                                 VirtualizingPanel.VirtualizationMode="Recycling">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}" FontFamily="{Binding}" FontSize="15"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                            <ListBox.ItemContainerStyle>
+                                                <Style TargetType="ListBoxItem">
+                                                    <Setter Property="Foreground" Value="{DynamicResource SettingsInk}"/>
+                                                    <Setter Property="Cursor" Value="Hand"/>
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="ListBoxItem">
+                                                                <Border x:Name="Bd" Background="Transparent" CornerRadius="7" Padding="8,4">
+                                                                    <ContentPresenter/>
+                                                                </Border>
+                                                                <ControlTemplate.Triggers>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SettingsGlassFillHover}"/>
+                                                                    </Trigger>
+                                                                    <Trigger Property="IsSelected" Value="True">
+                                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SettingsGlassFillActive}"/>
+                                                                    </Trigger>
+                                                                </ControlTemplate.Triggers>
+                                                            </ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Style>
+                                            </ListBox.ItemContainerStyle>
+                                        </ListBox>
+                                    </StackPanel>
+                                    <TextBlock x:Name="VisualizerFontCurrent" FontSize="10.5" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource SettingsMuted}" Margin="0,6,0,0"/>
+                                    <TextBlock Text="{loc:T VisualizerTextColor}" FontSize="12" Margin="0,10,0,0"
+                                               Foreground="{DynamicResource SettingsMuted}"/>
+                                    <WrapPanel x:Name="VisualizerInkChoices" Margin="0,6,0,0"/>
+                                    <StackPanel x:Name="VisualizerInkPickerHost"/>
+                                    <Grid Margin="0,4,0,0">
+                                        <TextBlock Text="{loc:T VisualizerBackdrop}" FontSize="13" VerticalAlignment="Center"
+                                                   ToolTip="{loc:T VisualizerBackdropTip}"/>
+                                        <CheckBox x:Name="VisualizerBackdropCheck" HorizontalAlignment="Right"
+                                                  Style="{StaticResource SettingsSwitch}"/>
+                                    </Grid>
+                                    <TextBlock Text="{loc:T VisualizerVerseTransition}" FontSize="12" Margin="0,10,0,0"
+                                               Foreground="{DynamicResource SettingsMuted}"/>
+                                    <Border Style="{StaticResource SettingsSegmentBar}" Margin="0,6,0,0">
+                                        <UniformGrid Columns="3">
+                                            <RadioButton x:Name="VisualizerVerseFade" Content="{loc:T Fade}"
+                                                         Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
+                                            <RadioButton x:Name="VisualizerVerseSlide" Content="{loc:T Slide}"
+                                                         Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
+                                            <RadioButton x:Name="VisualizerVerseRise" Content="{loc:T VisualizerVerseRise}"
+                                                         Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
+                                            <RadioButton x:Name="VisualizerVerseScale" Content="{loc:T VisualizerVerseScale}"
+                                                         Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
+                                            <RadioButton x:Name="VisualizerVerseBlur" Content="{loc:T VisualizerVerseBlur}"
+                                                         Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
+                                            <RadioButton x:Name="VisualizerVerseNone" Content="{loc:T VisualizerVerseNone}"
+                                                         Style="{StaticResource SettingsSegment}" GroupName="VisualizerVerse"/>
+                                        </UniformGrid>
+                                    </Border>
+                                    <StackPanel x:Name="VisualizerLyricsMore"/>
+                                    <Button x:Name="VisualizerCenterLyricsButton" Content="{loc:T VisualizerCenterLyrics}"
+                                            Margin="0,12,0,0" HorizontalAlignment="Stretch" Style="{StaticResource SettingsAction}"/>
+                                    <TextBlock Text="{loc:T VisualizerDragHint}" FontSize="10.5" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource SettingsMuted}" Margin="0,8,0,0"/>
+                                </StackPanel>
+
+                                <!-- Library -->
+                                <StackPanel x:Name="VisualizerLibraryPanel" Margin="0,10,0,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="VisualizerLibraryName" MaxLength="48" FontSize="13" Padding="8,6"
+                                                 VerticalContentAlignment="Center"
+                                                 Background="{DynamicResource SettingsGlassFill}" Foreground="{DynamicResource SettingsInk}"
+                                                 CaretBrush="{DynamicResource SettingsInk}" BorderBrush="{DynamicResource SettingsGlassBorder}"
+                                                 ToolTip="{loc:T VisualizerLibraryNameTip}"/>
+                                        <Button x:Name="VisualizerLibrarySaveButton" Grid.Column="1" Margin="8,0,0,0" Padding="12,6"
+                                                Content="{loc:T VisualizerLibrarySave}" Style="{StaticResource SettingsPrimaryAction}"/>
+                                    </Grid>
+                                    <UniformGrid Columns="2" Margin="0,8,0,0">
+                                        <Button x:Name="VisualizerLibraryImportButton" Content="{loc:T VisualizerLibraryImport}"
+                                                Style="{StaticResource SettingsAction}" Padding="8,5" FontSize="12" Margin="0,0,3,0"
+                                                ToolTip="{loc:T VisualizerLibraryImportTip}"/>
+                                        <Button x:Name="VisualizerLibraryExportButton" Content="{loc:T VisualizerLibraryExport}"
+                                                Style="{StaticResource SettingsAction}" Padding="8,5" FontSize="12" Margin="3,0,0,0"
+                                                ToolTip="{loc:T VisualizerLibraryExportTip}"/>
+                                    </UniformGrid>
+                                    <TextBlock Text="{loc:T VisualizerLibraryHint}" FontSize="10.5" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource SettingsMuted}" Margin="0,6,0,0"/>
+                                    <WrapPanel x:Name="VisualizerLibraryItems" Margin="0,10,0,0"/>
+                                    <TextBlock x:Name="VisualizerLibraryEmpty" Text="{loc:T VisualizerLibraryEmpty}" FontSize="12"
+                                               TextWrapping="Wrap" Foreground="{DynamicResource SettingsMuted}" Margin="0,4,0,0"/>
+                                </StackPanel>
+
+                                <!-- Credits -->
+                                <StackPanel x:Name="VisualizerCreditsPanel" Margin="0,10,0,0">
+                                    <Grid>
+                                        <TextBlock Text="{loc:T VisualizerShowCredits}" FontSize="13" VerticalAlignment="Center"/>
+                                        <CheckBox x:Name="VisualizerShowCreditsCheck" HorizontalAlignment="Right"
+                                                  Style="{StaticResource SettingsSwitch}"/>
+                                    </Grid>
+                                    <TextBlock Text="{loc:T Size}" FontSize="12" Margin="0,12,0,0"
+                                               Foreground="{DynamicResource SettingsMuted}"/>
+                                    <Slider x:Name="VisualizerCreditsSizeSlider" Minimum="12" Maximum="48" SmallChange="1"
+                                            Margin="0,4,0,0" Style="{StaticResource SettingsSlider}"/>
+                                    <TextBlock Text="{loc:T VisualizerCreditsAnim}" FontSize="12" Margin="0,12,0,0"
+                                               Foreground="{DynamicResource SettingsMuted}"/>
+                                    <Border Style="{StaticResource SettingsSegmentBar}" Margin="0,6,0,0">
+                                        <UniformGrid Columns="3">
+                                            <RadioButton x:Name="VisualizerCreditsAnimFade" Content="{loc:T Fade}"
+                                                         Style="{StaticResource SettingsSegment}" GroupName="VisualizerCreditsAnim"/>
+                                            <RadioButton x:Name="VisualizerCreditsAnimLetters" Content="{loc:T VisualizerAnimLetters}"
+                                                         Style="{StaticResource SettingsSegment}" GroupName="VisualizerCreditsAnim"/>
+                                            <RadioButton x:Name="VisualizerCreditsAnimLoop" Content="{loc:T VisualizerAnimLoop}"
+                                                         Style="{StaticResource SettingsSegment}" GroupName="VisualizerCreditsAnim"/>
+                                        </UniformGrid>
+                                    </Border>
+                                    <StackPanel x:Name="VisualizerCreditsMore"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+            </Canvas>
+
+            <Border x:Name="VisualizerEditBar" TextElement.FontFamily="{DynamicResource UiFontFamily}" Visibility="Collapsed" HorizontalAlignment="Center"
+                    VerticalAlignment="Bottom" Margin="0,0,0,46" Padding="8"
+                    Background="{DynamicResource SettingsGlassSurface}" BorderBrush="{DynamicResource SettingsGlassBorder}"
+                    BorderThickness="1" CornerRadius="{DynamicResource UiRadiusMenu}" TextElement.Foreground="{DynamicResource SettingsInk}">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="40" ShadowDepth="10" Opacity="0.35" Color="Black" RenderingBias="Performance"/>
+                </Border.Effect>
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="VisualizerUndoButton" Content="&#xE7A7;" FontSize="14" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                            Style="{StaticResource SettingsAction}" Padding="12,4" Margin="0,0,8,0"
+                            ToolTip="{loc:T VisualizerUndoTip}" IsEnabled="False"/>
+                    <Button x:Name="VisualizerBackgroundButton" Style="{StaticResource SettingsAction}" Padding="14,8">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE91B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center"/>
+                            <TextBlock Text="{loc:T VisualizerBackground}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="VisualizerLibraryButton" Style="{StaticResource SettingsAction}" Padding="14,8" Margin="8,0,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8F1;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center"/>
+                            <TextBlock Text="{loc:T VisualizerLibrary}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="VisualizerDockButton" Content="&#xE89F;" FontSize="14" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                            Style="{StaticResource SettingsAction}" Padding="12,4" Margin="8,0,0,0"
+                            ToolTip="{loc:T SceneTogglePanel}"/>
+                    <TextBlock x:Name="VisualizerEditHint" Text="{loc:T VisualizerEditHint}" FontSize="12" VerticalAlignment="Center"
+                               Foreground="{DynamicResource SettingsMuted}" Margin="16,0" MaxWidth="520"
+                               TextWrapping="Wrap"/>
+                    <Button x:Name="VisualizerDoneButton" Content="{loc:T VisualizerDone}"
+                            Style="{StaticResource SettingsPrimaryAction}" Padding="18,8" Margin="8,0,0,0"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
         <Grid x:Name="ChromeLayer" Panel.ZIndex="10">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="22">
-                <Button x:Name="SettingsButton" Content="⚙" Style="{StaticResource ChromeCircle}"
-                        FontFamily="Segoe UI Symbol" FontSize="17" ToolTip="{loc:T SettingsTooltip}"/>
-                <Button x:Name="CloseButton" Content="✕" Style="{StaticResource ChromeCircle}"
+                <Button x:Name="EditVisualizerButton" Content="&#xE70F;" Style="{StaticResource ChromeCircle}"
+                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0,0,10,0" Visibility="Collapsed"
+                        ToolTip="{loc:T VisualizerEdit}"/>
+                <Button x:Name="ShareButton" Content="&#xE72D;" Style="{StaticResource ChromeCircle}"
+                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Margin="0,0,10,0"
+                        ToolTip="{loc:T ShareNow}" AutomationProperties.Name="{loc:T ShareNow}"/>
+                <Button x:Name="SettingsButton" Content="&#xE713;" Style="{StaticResource ChromeCircle}"
+                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" ToolTip="{loc:T SettingsTooltip}"/>
+                <Button x:Name="CloseButton" Content="&#xE711;" Style="{StaticResource ChromeCircle}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13"
                         Margin="10,0,0,0" ToolTip="{loc:T CloseGlowline}"/>
             </StackPanel>
 
-            <Border x:Name="SettingsPanel" Width="400" Margin="0,74,22,22"
+            <Border x:Name="SettingsPanel" TextElement.FontFamily="{DynamicResource UiFontFamily}" Width="420" Margin="0,74,22,22"
                     HorizontalAlignment="Right" VerticalAlignment="Top"
                     Background="{DynamicResource SettingsGlassSurface}" BorderBrush="{DynamicResource SettingsGlassBorder}"
-                    BorderThickness="1" CornerRadius="18" Visibility="Collapsed" Opacity="0" Panel.ZIndex="20"
+                    BorderThickness="1" CornerRadius="{DynamicResource UiRadiusPanel}" Visibility="Collapsed" Opacity="0" Panel.ZIndex="20"
                     TextElement.Foreground="{DynamicResource SettingsInk}">
                 <Border.Effect>
                     <DropShadowEffect BlurRadius="70" ShadowDepth="18" Opacity="0.42" Color="Black" RenderingBias="Performance"/>
@@ -619,11 +1079,14 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <controls:PulseLogo Width="32" Height="32" VerticalAlignment="Center"
-                                            BarBrush="{DynamicResource SettingsInk}"
-                                            AccentBrush="{DynamicResource SettingsAccent}"
-                                            Margin="0,0,9,0"
-                                            AutomationProperties.Name="Glowline"/>
+                        <!-- Three taps on the logo open Glow Run, the easter egg (FullscreenWindow.Extras.cs). -->
+                        <Border x:Name="QuickLogo" Background="Transparent" Margin="0,0,9,0" VerticalAlignment="Center"
+                                MouseLeftButtonUp="QuickLogo_MouseLeftButtonUp">
+                            <controls:PulseLogo Width="32" Height="32"
+                                                BarBrush="{DynamicResource SettingsInk}"
+                                                AccentBrush="{DynamicResource SettingsAccent}"
+                                                AutomationProperties.Name="Glowline"/>
+                        </Border>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock Text="{loc:T SettingsTitle}" FontSize="24" FontWeight="Bold"
                                        FontFamily="Segoe UI Variable Display, Segoe UI"/>
@@ -639,182 +1102,155 @@
                         </Button>
                     </Grid>
 
-                    <ScrollViewer x:Name="SettingsScroll" Grid.Row="1" Margin="0,18,0,0"
+                    <ScrollViewer x:Name="SettingsScroll" Grid.Row="1" Margin="0,16,-8,0"
                                   MaxHeight="610" VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled">
                         <ScrollViewer.Resources>
                             <Style TargetType="ScrollBar" BasedOn="{StaticResource SettingsScrollBar}"/>
                         </ScrollViewer.Resources>
-                        <StackPanel>
-                            <Border Height="1" Background="{DynamicResource SettingsLine}" Margin="0,0,0,16"/>
-
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="01" Style="{StaticResource SettingsSectionNumber}"/>
-                                <TextBlock Text="{loc:T SettingsSectionPlayback}" Style="{StaticResource SettingsSection}"/>
-                            </StackPanel>
-
-                            <Grid Margin="0,14,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Margin="0,0,16,0">
-                                    <TextBlock Text="{loc:T AnimatedCoverShort}" FontSize="13" TextWrapping="Wrap"/>
-                                    <TextBlock Text="{loc:T AnimatedCoverShortSub}" FontSize="10.5"
-                                               Foreground="{DynamicResource SettingsMuted}" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <CheckBox x:Name="SettingsAnimatedCheck" Grid.Column="1"
-                                          Style="{StaticResource SettingsSwitch}" VerticalAlignment="Center"/>
-                            </Grid>
-
-                            <TextBlock Text="{loc:T Designer.Artwork.Size}" FontSize="12"
-                                       Foreground="{DynamicResource SettingsMuted}" Margin="0,14,0,0"/>
-                            <Grid Margin="0,4,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <Slider x:Name="SettingsCoverSizeSlider" Minimum="10" Maximum="60"
-                                        Value="26" SmallChange="1" IsSnapToTickEnabled="True"
-                                        Style="{StaticResource SettingsSlider}"
-                                        ValueChanged="QuickCoverSize_Changed"/>
-                                <TextBlock x:Name="SettingsCoverSizeText" Grid.Column="1" Text="26%"
-                                           FontSize="12" Foreground="{DynamicResource SettingsMuted}" Width="42"
-                                           TextAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                            </Grid>
-
-                            <TextBlock Text="{loc:T Designer.Artwork.AnimatedSize}" FontSize="12"
-                                       Foreground="{DynamicResource SettingsMuted}" Margin="0,10,0,0"/>
-                            <Grid Margin="0,4,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <Slider x:Name="SettingsAnimatedCoverSizeSlider" Minimum="10" Maximum="60"
-                                        Value="26" SmallChange="1" IsSnapToTickEnabled="True"
-                                        Style="{StaticResource SettingsSlider}"
-                                        ValueChanged="QuickAnimatedCoverSize_Changed"/>
-                                <TextBlock x:Name="SettingsAnimatedCoverSizeText" Grid.Column="1" Text="26%"
-                                           FontSize="12" Foreground="{DynamicResource SettingsMuted}" Width="42"
-                                           TextAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                            </Grid>
-
-                            <Grid Margin="0,16,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Margin="0,0,16,0">
-                                    <TextBlock Text="{loc:T BeatGlow}" FontSize="13" TextWrapping="Wrap"/>
-                                    <TextBlock Text="{loc:T BeatGlowShortSub}" FontSize="10.5"
-                                               Foreground="{DynamicResource SettingsMuted}" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <CheckBox x:Name="SettingsSoundSenseCheck" Grid.Column="1"
-                                          Style="{StaticResource SettingsSwitch}" VerticalAlignment="Center"/>
-                            </Grid>
-
-                            <Border Height="1" Background="{DynamicResource SettingsLine}" Margin="0,20,0,16"/>
-
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="02" Style="{StaticResource SettingsSectionNumber}"/>
-                                <TextBlock Text="{loc:T SettingsSectionLyrics}" Style="{StaticResource SettingsSection}"/>
-                            </StackPanel>
-
-                            <TextBlock Text="{loc:T Source}" FontSize="12" Foreground="{DynamicResource SettingsMuted}" Margin="0,14,0,0"/>
-                            <Border Style="{StaticResource SettingsSegmentBar}" HorizontalAlignment="Left" Margin="0,6,0,0">
-                                <StackPanel Orientation="Horizontal">
-                                    <RadioButton x:Name="SettingsSourceLrcmux" Content="Lrcmux"
-                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickSource"/>
-                                    <RadioButton x:Name="SettingsSourceLyricsPlus" Content="LyricsPlus"
-                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickSource"/>
-                                    <RadioButton x:Name="SettingsSourceLrclib" Content="LRCLIB"
-                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickSource"/>
+                        <StackPanel Margin="0,0,4,0">
+                            <TextBlock Text="{loc:T SettingsSectionVisualizer}" Style="{StaticResource QuickGroupHeader}"/>
+                            <Border x:Name="QuickDesignsGroup" Style="{StaticResource QuickGroup}">
+                                <StackPanel Margin="12,12,12,12">
+                                    <!-- Filled in code: the default look first, then every saved design, each with its picture. -->
+                                    <UniformGrid x:Name="QuickDesignsList" Columns="2" Margin="-5,-5,-5,5"/>
+                                    <Button x:Name="SettingsEditVisualizerButton" HorizontalAlignment="Stretch" Padding="12,8" Margin="0,4,0,0"
+                                            Style="{StaticResource SettingsAction}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE70F;" FontFamily="{StaticResource IconFont}" FontSize="12"
+                                                       VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="SettingsEditVisualizerText" Text="{loc:T VisualizerEdit}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
                                 </StackPanel>
                             </Border>
 
-                            <TextBlock Text="{loc:T WordByWord}" FontSize="12" Foreground="{DynamicResource SettingsMuted}"
-                                       Margin="0,16,0,0"/>
-                            <Border Style="{StaticResource SettingsSegmentBar}" Margin="0,6,0,0">
-                                <UniformGrid Columns="4">
-                                    <RadioButton x:Name="SettingsWordFade" Content="{loc:T Fade}"
-                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickWordAnim"/>
-                                    <RadioButton x:Name="SettingsWordSlide" Content="{loc:T Slide}"
-                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickWordAnim"/>
-                                    <RadioButton x:Name="SettingsWordZoom" Content="{loc:T Zoom}"
-                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickWordAnim"/>
-                                    <RadioButton x:Name="SettingsWordBounce" Content="{loc:T Bounce}"
-                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickWordAnim"/>
-                                </UniformGrid>
-                            </Border>
-
-                            <Grid Margin="0,16,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{loc:T Size}" FontSize="12" Foreground="{DynamicResource SettingsMuted}" VerticalAlignment="Center"/>
-                                <Slider x:Name="SettingsFontSlider" Grid.Column="1" Minimum="70" Maximum="160"
-                                        Value="100" Margin="12,0" Style="{StaticResource SettingsSlider}"/>
-                                <TextBlock x:Name="SettingsFontText" Grid.Column="2" Text="100%"
-                                           FontSize="12" Foreground="{DynamicResource SettingsMuted}" Width="42"
-                                           TextAlignment="Right" VerticalAlignment="Center"/>
-                            </Grid>
-
-                            <Border Height="1" Background="{DynamicResource SettingsLine}" Margin="0,20,0,16"/>
-
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="03" Style="{StaticResource SettingsSectionNumber}"/>
-                                <TextBlock Text="{loc:T SettingsSectionWindow}" Style="{StaticResource SettingsSection}"/>
-                            </StackPanel>
-
-                            <TextBlock Text="{loc:T InterfaceTheme}" FontSize="12"
-                                       Foreground="{DynamicResource SettingsMuted}" Margin="0,14,0,0"/>
-                            <Border Style="{StaticResource SettingsSegmentBar}" HorizontalAlignment="Left" Margin="0,6,0,0">
-                                <StackPanel Orientation="Horizontal">
-                                    <RadioButton x:Name="SettingsThemeLightRadio" Content="{loc:T ThemeLight}"
-                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickInterfaceTheme"
-                                                 Checked="QuickInterfaceTheme_Changed"/>
-                                    <RadioButton x:Name="SettingsThemeDarkRadio" Content="{loc:T ThemeDark}"
-                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickInterfaceTheme"
-                                                 Checked="QuickInterfaceTheme_Changed"/>
+                            <TextBlock Text="{loc:T SettingsSectionPlayback}" Style="{StaticResource QuickGroupHeader}"/>
+                            <Border Style="{StaticResource QuickGroup}">
+                                <StackPanel>
+                                    <controls:SettingRow Icon="&#xE714;" Title="{loc:T AnimatedCoverShort}" Description="{loc:T AnimatedCoverShortSub}">
+                                        <CheckBox x:Name="SettingsAnimatedCheck" Style="{StaticResource SettingsSwitch}"
+                                                  AutomationProperties.Name="{loc:T AnimatedCoverShort}"/>
+                                    </controls:SettingRow>
+                                    <controls:SettingRow Icon="&#xE740;" Title="{loc:T Designer.Artwork.Size}">
+                                        <TextBlock x:Name="SettingsCoverSizeText" Text="26%" Style="{StaticResource QuickValue}"/>
+                                        <controls:SettingRow.Below>
+                                            <Slider x:Name="SettingsCoverSizeSlider" Minimum="10" Maximum="60"
+                                                    Value="26" SmallChange="1" IsSnapToTickEnabled="True"
+                                                    Style="{StaticResource SettingsSlider}"
+                                                    AutomationProperties.Name="{loc:T Designer.Artwork.Size}"
+                                                    ValueChanged="QuickCoverSize_Changed"/>
+                                        </controls:SettingRow.Below>
+                                    </controls:SettingRow>
+                                    <controls:SettingRow Icon="&#xE740;" Title="{loc:T Designer.Artwork.AnimatedSize}">
+                                        <TextBlock x:Name="SettingsAnimatedCoverSizeText" Text="26%" Style="{StaticResource QuickValue}"/>
+                                        <controls:SettingRow.Below>
+                                            <Slider x:Name="SettingsAnimatedCoverSizeSlider" Minimum="10" Maximum="60"
+                                                    Value="26" SmallChange="1" IsSnapToTickEnabled="True"
+                                                    Style="{StaticResource SettingsSlider}"
+                                                    AutomationProperties.Name="{loc:T Designer.Artwork.AnimatedSize}"
+                                                    ValueChanged="QuickAnimatedCoverSize_Changed"/>
+                                        </controls:SettingRow.Below>
+                                    </controls:SettingRow>
+                                    <controls:SettingRow Icon="&#xE945;" Title="{loc:T BeatGlow}" Description="{loc:T BeatGlowShortSub}">
+                                        <CheckBox x:Name="SettingsSoundSenseCheck" Style="{StaticResource SettingsSwitch}"
+                                                  AutomationProperties.Name="{loc:T BeatGlow}"/>
+                                    </controls:SettingRow>
                                 </StackPanel>
                             </Border>
 
-                            <Grid Margin="0,16,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Margin="0,0,16,0">
-                                    <TextBlock Text="{loc:T InterfaceTranslucent}" FontSize="13" TextWrapping="Wrap"/>
-                                    <TextBlock Text="{loc:T InterfaceTranslucentHint}" FontSize="10.5"
-                                               Foreground="{DynamicResource SettingsMuted}" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <CheckBox x:Name="SettingsInterfaceGlassCheck" Grid.Column="1"
-                                          Style="{StaticResource SettingsSwitch}" VerticalAlignment="Center"/>
-                            </Grid>
-
-                            <Border Height="1" Background="{DynamicResource SettingsLine}" Margin="0,20,0,16"/>
-
-                            <Border Style="{StaticResource SettingsSegmentBar}" HorizontalAlignment="Left" Margin="0,10,0,0">
-                                <StackPanel Orientation="Horizontal">
-                                    <RadioButton x:Name="SettingsFullscreenRadio" Content="{loc:T Fullscreen}"
-                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickWindowMode"/>
-                                    <RadioButton x:Name="SettingsWindowedRadio" Content="{loc:T Windowed}"
-                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickWindowMode"/>
+                            <TextBlock Text="{loc:T SettingsSectionLyrics}" Style="{StaticResource QuickGroupHeader}"/>
+                            <Border Style="{StaticResource QuickGroup}">
+                                <StackPanel>
+                                    <controls:SettingRow Icon="&#xE774;" Title="{loc:T Source}">
+                                        <controls:SettingRow.Below>
+                                            <Border Style="{StaticResource SettingsSegmentBar}" HorizontalAlignment="Left">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <RadioButton x:Name="SettingsSourceLrcmux" Content="Lrcmux"
+                                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickSource"/>
+                                                    <RadioButton x:Name="SettingsSourceLyricsPlus" Content="LyricsPlus"
+                                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickSource"/>
+                                                    <RadioButton x:Name="SettingsSourceLrclib" Content="LRCLIB"
+                                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickSource"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </controls:SettingRow.Below>
+                                    </controls:SettingRow>
+                                    <controls:SettingRow Icon="&#xE8D2;" Title="{loc:T WordByWord}">
+                                        <controls:SettingRow.Below>
+                                            <Border Style="{StaticResource SettingsSegmentBar}" HorizontalAlignment="Left">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <RadioButton x:Name="SettingsWordFade" Content="{loc:T Fade}"
+                                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickWordAnim"/>
+                                                    <RadioButton x:Name="SettingsWordSlide" Content="{loc:T Slide}"
+                                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickWordAnim"/>
+                                                    <RadioButton x:Name="SettingsWordZoom" Content="{loc:T Zoom}"
+                                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickWordAnim"/>
+                                                    <RadioButton x:Name="SettingsWordBounce" Content="{loc:T Bounce}"
+                                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickWordAnim"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </controls:SettingRow.Below>
+                                    </controls:SettingRow>
+                                    <controls:SettingRow Icon="&#xE8E9;" Title="{loc:T Size}">
+                                        <TextBlock x:Name="SettingsFontText" Text="100%" Style="{StaticResource QuickValue}"/>
+                                        <controls:SettingRow.Below>
+                                            <Slider x:Name="SettingsFontSlider" Minimum="70" Maximum="160" Value="100"
+                                                    Style="{StaticResource SettingsSlider}" AutomationProperties.Name="{loc:T Size}"/>
+                                        </controls:SettingRow.Below>
+                                    </controls:SettingRow>
                                 </StackPanel>
                             </Border>
-                            <TextBlock Text="{loc:T F11Hint}" FontSize="10.5"
-                                       Foreground="{DynamicResource SettingsMuted}" Margin="0,8,0,0" TextWrapping="Wrap"/>
 
-                            <Button x:Name="SettingsAdvancedButton" Content="{loc:T AdvancedSettings}"
-                                    Margin="0,22,0,0" HorizontalAlignment="Stretch"
+                            <TextBlock Text="{loc:T SettingsSectionWindow}" Style="{StaticResource QuickGroupHeader}"/>
+                            <Border Style="{StaticResource QuickGroup}">
+                                <StackPanel>
+                                    <controls:SettingRow Icon="&#xE740;" Title="{loc:T SettingsSectionWindow}" Description="{loc:T F11Hint}">
+                                        <controls:SettingRow.Below>
+                                            <Border Style="{StaticResource SettingsSegmentBar}" HorizontalAlignment="Left">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <RadioButton x:Name="SettingsFullscreenRadio" Content="{loc:T Fullscreen}"
+                                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickWindowMode"/>
+                                                    <RadioButton x:Name="SettingsWindowedRadio" Content="{loc:T Windowed}"
+                                                                 Style="{StaticResource SettingsSegment}" GroupName="QuickWindowMode"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </controls:SettingRow.Below>
+                                    </controls:SettingRow>
+                                    <controls:SettingRow Icon="&#xE793;" Title="{loc:T InterfaceTheme}">
+                                        <Border Style="{StaticResource SettingsSegmentBar}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton x:Name="SettingsThemeLightRadio" Content="{loc:T ThemeLight}"
+                                                             Style="{StaticResource SettingsSegment}" GroupName="QuickInterfaceTheme"
+                                                             Checked="QuickInterfaceTheme_Changed"/>
+                                                <RadioButton x:Name="SettingsThemeDarkRadio" Content="{loc:T ThemeDark}"
+                                                             Style="{StaticResource SettingsSegment}" GroupName="QuickInterfaceTheme"
+                                                             Checked="QuickInterfaceTheme_Changed"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </controls:SettingRow>
+                                    <controls:SettingRow Icon="&#xE727;" Title="{loc:T InterfaceTranslucent}" Description="{loc:T InterfaceTranslucentHint}">
+                                        <CheckBox x:Name="SettingsInterfaceGlassCheck" Style="{StaticResource SettingsSwitch}"
+                                                  AutomationProperties.Name="{loc:T InterfaceTranslucent}"/>
+                                    </controls:SettingRow>
+                                </StackPanel>
+                            </Border>
+
+                            <Button x:Name="SettingsAdvancedButton" Margin="0,4,0,0" HorizontalAlignment="Stretch"
                                     Style="{StaticResource SettingsPrimaryAction}"
-                                    ToolTip="{loc:T AdvancedSettingsTooltip}"/>
-                            <Button x:Name="SettingsExitButton" Content="{loc:T ExitGlowline}"
-                                    Margin="0,8,0,0" HorizontalAlignment="Stretch"
-                                    Style="{StaticResource SettingsAction}"/>
+                                    ToolTip="{loc:T AdvancedSettingsTooltip}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="13" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{loc:T AdvancedSettings}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="SettingsExitButton" Margin="0,8,0,2" HorizontalAlignment="Stretch"
+                                    Style="{StaticResource SettingsAction}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE7E8;" FontFamily="{StaticResource IconFont}" FontSize="13" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{loc:T ExitGlowline}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>

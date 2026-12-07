@@ -31,6 +31,15 @@ public sealed class ThemePalette
     public Color OverlayHover { get; init; } = Colors.Black;
     public Color OnAccent { get; init; } = Colors.White;
 
+    /// <summary>Colors only the standard palettes set; null means "take the usual one".</summary>
+    public Color? SegmentActive { get; init; }
+    public Color? SwitchOn { get; init; }
+    public Color? SliderThumb { get; init; }
+
+    /// <summary>The palette the settings windows paint with, for the theme of <paramref name="current"/>.</summary>
+    public static ThemePalette Standard(ThemePalette current) =>
+        current.Theme == InterfaceTheme.Dark ? StandardDark : StandardLight;
+
     public static ThemePalette Neutral { get; } = new();
 
     public static ThemePalette DarkNeutral { get; } = new()
@@ -58,6 +67,68 @@ public sealed class ThemePalette
         GlassFillActive = Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF),
         OverlayHover = Colors.White,
         OnAccent = Color.FromRgb(0x08, 0x0A, 0x0F),
+    };
+
+    /// <summary>The standard look, light: white cards on a pale gray canvas, system blue, iOS green switches.</summary>
+    public static ThemePalette StandardLight { get; } = new()
+    {
+        Theme = InterfaceTheme.Light,
+        Ink = Color.FromRgb(0x1D, 0x1D, 0x1F),
+        Muted = Color.FromRgb(0x6E, 0x6E, 0x73),
+        Faint = Color.FromRgb(0x8E, 0x8E, 0x93),
+        Line = Color.FromRgb(0xE5, 0xE5, 0xEA),
+        Paper = Colors.White,
+        Canvas = Color.FromRgb(0xF2, 0xF2, 0xF7),
+        Accent = Color.FromRgb(0x00, 0x7A, 0xFF),
+        AccentSoft = Color.FromRgb(0xE3, 0xF0, 0xFF),
+        Hover = Color.FromRgb(0xF5, 0xF5, 0xF7),
+        Track = Color.FromRgb(0xE9, 0xE9, 0xEB),
+        Thumb = Colors.White,
+        ThumbStroke = Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF),
+        ScrollThumb = Color.FromRgb(0xC7, 0xC7, 0xCC),
+        ScrollThumbHover = Color.FromRgb(0xA1, 0xA1, 0xA6),
+        Border = Color.FromRgb(0xE5, 0xE5, 0xEA),
+        GlassSurface = Color.FromArgb(0xE8, 0xFF, 0xFF, 0xFF),
+        GlassBorder = Color.FromRgb(0xE5, 0xE5, 0xEA),
+        GlassFill = Color.FromArgb(0x1F, 0x76, 0x76, 0x80),
+        GlassFillHover = Color.FromArgb(0x2E, 0x76, 0x76, 0x80),
+        GlassFillActive = Color.FromArgb(0x3D, 0x76, 0x76, 0x80),
+        OverlayHover = Colors.Black,
+        OnAccent = Colors.White,
+        SegmentActive = Colors.White,
+        SwitchOn = Color.FromRgb(0x34, 0xC7, 0x59),
+        SliderThumb = Colors.White,
+    };
+
+    /// <summary>The standard look, dark: elevated charcoal cards on black, brighter blue and green.</summary>
+    public static ThemePalette StandardDark { get; } = new()
+    {
+        Theme = InterfaceTheme.Dark,
+        Ink = Color.FromRgb(0xF5, 0xF5, 0xF7),
+        Muted = Color.FromRgb(0xA1, 0xA1, 0xA6),
+        Faint = Color.FromRgb(0x8E, 0x8E, 0x93),
+        Line = Color.FromRgb(0x38, 0x38, 0x3A),
+        Paper = Color.FromRgb(0x1C, 0x1C, 0x1E),
+        Canvas = Color.FromRgb(0x00, 0x00, 0x00),
+        Accent = Color.FromRgb(0x0A, 0x84, 0xFF),
+        AccentSoft = Color.FromRgb(0x0A, 0x2A, 0x4D),
+        Hover = Color.FromRgb(0x2C, 0x2C, 0x2E),
+        Track = Color.FromRgb(0x39, 0x39, 0x3D),
+        Thumb = Colors.White,
+        ThumbStroke = Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF),
+        ScrollThumb = Color.FromRgb(0x63, 0x63, 0x66),
+        ScrollThumbHover = Color.FromRgb(0x8E, 0x8E, 0x93),
+        Border = Color.FromRgb(0x38, 0x38, 0x3A),
+        GlassSurface = Color.FromArgb(0xE8, 0x1C, 0x1C, 0x1E),
+        GlassBorder = Color.FromRgb(0x38, 0x38, 0x3A),
+        GlassFill = Color.FromArgb(0x3D, 0x76, 0x76, 0x80),
+        GlassFillHover = Color.FromArgb(0x52, 0x76, 0x76, 0x80),
+        GlassFillActive = Color.FromArgb(0x66, 0x76, 0x76, 0x80),
+        OverlayHover = Colors.White,
+        OnAccent = Colors.White,
+        SegmentActive = Color.FromRgb(0x63, 0x63, 0x66),
+        SwitchOn = Color.FromRgb(0x30, 0xD1, 0x58),
+        SliderThumb = Colors.White,
     };
 
     public bool SameAs(ThemePalette other) =>

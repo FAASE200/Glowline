@@ -29,7 +29,8 @@ public sealed class NowPlayingHub : IDisposable
         string CoverUrl = "",
         string Player = "",
         string Translation = "",
-        DateTimeOffset CapturedAt = default);
+        DateTimeOffset CapturedAt = default,
+        string DiscordLyrics = "");
 
     readonly DispatcherTimer _timer;
     readonly OverlayServer _overlay = new();
@@ -90,7 +91,7 @@ public sealed class NowPlayingHub : IDisposable
 
         if (track.Key != _coverKey) RefreshCover(track);
 
-        string line = "", romanized = "", translation = "", next = "";
+        string line = "", romanized = "", translation = "", next = "", discordLyrics = "";
         var hasLyrics = lyrics.State == LyricsState.Synced && lyrics.Lines.Count > 0;
         var position = lyrics.GetDisplayPosition();
         if (hasLyrics)
@@ -104,11 +105,29 @@ public sealed class NowPlayingHub : IDisposable
                 translation = lines[index].Translation;
             }
             if (index + 1 < lines.Count) next = lines[index + 1].Text;
+            if (_discordLyrics) discordLyrics = LyricsUntilNextUpdate(lines, index, lyrics.GetAdjustedPosition());
         }
 
         Publish(new Snapshot(track.Key, track.Title, track.Artist, track.Album, lyrics.IsPlaying,
             position, track.DurationSeconds, line, romanized, next, hasLyrics, _coverVersion, _coverUrl,
-            PlayerNames.Friendly(track.SourceAppId), translation, DateTimeOffset.UtcNow));
+            PlayerNames.Friendly(track.SourceAppId), translation, DateTimeOffset.UtcNow, discordLyrics));
+    }
+
+    /// <summary>
+    /// Discord shows a new status only every few seconds, so each status carries the line being sung
+    /// and the ones that start before the next status can appear: the text stays with the music.
+    /// </summary>
+    internal static string LyricsUntilNextUpdate(System.Collections.Generic.IReadOnlyList<LrcLine> lines, int index, double position)
+    {
+        var until = position + DiscordPresence.UpdateSeconds;
+        var parts = new System.Collections.Generic.List<string>();
+        for (var i = Math.Max(0, index); i < lines.Count && parts.Count < 6; i++)
+        {
+            if (i != index && lines[i].Time > until) break;
+            var text = (lines[i].Text.Length > 0 ? lines[i].Text : lines[i].Background).Trim();
+            if (text.Length > 0) parts.Add(text);
+        }
+        return string.Join(" / ", parts);
     }
 
     void Publish(Snapshot snapshot)
@@ -125,7 +144,7 @@ public sealed class NowPlayingHub : IDisposable
                              last.Duration != snapshot.Duration ||
                              last.CoverUrl != snapshot.CoverUrl ||
                              last.Player != snapshot.Player ||
-                             (_discordLyrics && last.Line != snapshot.Line);
+                             (_discordLyrics && last.DiscordLyrics != snapshot.DiscordLyrics);
         // Between two ticks (200 ms) the position barely moves; a big jump is a seek.
         var expected = last is null ? 0 : last.Position + (last.Playing ? 0.2 : 0);
         var seeked = last is not null && last.TrackKey == snapshot.TrackKey &&

@@ -15,8 +15,283 @@ using Glowline.Services;
 
 namespace Glowline;
 
-internal static class SelfTest
+internal static partial class SelfTest
 {
+    static void RunVisualizerOptionChecks(Action<bool, string> check)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "glowline-selftest-opt-" + Guid.NewGuid().ToString("N"));
+        var previousMedia = VisualizerMediaStore.Directory;
+        VisualizerMediaStore.Directory = Path.Combine(root, "media");
+        try
+        {
+            Directory.CreateDirectory(root);
+
+            // Credits templates
+            check(FullscreenWindow.RenderCreditsFormat("{title} - {artist} - {album}", "Song", "Band", "") == "Song - Band",
+                "credits format drops the separator before a missing album");
+            check(FullscreenWindow.RenderCreditsFormat("{title} - {artist} - {album}", "Song", "", "LP") == "Song - LP",
+                "credits format drops the separator around a missing artist");
+            check(FullscreenWindow.RenderCreditsFormat("{title}\\n{artist}", "Song", "Band", "LP") == "Song\nBand",
+                "credits format turns \\n into a new line");
+            check(FullscreenWindow.RenderCreditsFormat("Now: {song} by {artist}", "Song", "Band", "") == "Now: Song by Band",
+                "credits format keeps literal text and accepts {song}");
+            check(VisualizerMediaStore.SanitizeCreditsFormat("") == DesignVisualizer.DefaultCreditsFormat &&
+                  VisualizerMediaStore.SanitizeCreditsFormat(new string('x', 500)).Length == VisualizerMediaStore.MaxCreditsFormatLength &&
+                  VisualizerMediaStore.SanitizeCreditsFormat("a\u0007b\nc") == "ab\nc",
+                "credits format is sanitized");
+
+            // A square picture in a 16:9 window
+            var cover = FullscreenWindow.FitBackgroundRect(1000, 1000, 1920, 1080, VisualizerBackgroundFit.Cover, 1, 0.5, 0.5);
+            check(Math.Abs(cover.Width - 1920) < 0.5 && Math.Abs(cover.Height - 1920) < 0.5 && Math.Abs(cover.Y + 420) < 0.5,
+                $"1:1 background fills a 16:9 window and is centered (got {cover})");
+            var top = FullscreenWindow.FitBackgroundRect(1000, 1000, 1920, 1080, VisualizerBackgroundFit.Cover, 1, 0.5, 0);
+            check(Math.Abs(top.Y) < 0.5, "background focus keeps the top of a tall picture in view");
+            var contain = FullscreenWindow.FitBackgroundRect(1000, 1000, 1920, 1080, VisualizerBackgroundFit.Contain, 1, 0.5, 0.5);
+            check(Math.Abs(contain.Width - 1080) < 0.5 && Math.Abs(contain.X - 420) < 0.5 && Math.Abs(contain.Y) < 0.5,
+                $"1:1 background fits a 16:9 window with side bars (got {contain})");
+            var stretch = FullscreenWindow.FitBackgroundRect(1000, 1000, 1920, 1080, VisualizerBackgroundFit.Stretch, 1, 0.5, 0.5);
+            check(Math.Abs(stretch.Width - 1920) < 0.5 && Math.Abs(stretch.Height - 1080) < 0.5, "stretched background fills the window");
+            var zoomed = FullscreenWindow.FitBackgroundRect(1000, 1000, 1920, 1080, VisualizerBackgroundFit.Contain, 2, 0.5, 0.5);
+            check(Math.Abs(zoomed.Width - 2160) < 0.5, "background zoom scales the picture");
+
+            // Sanitizers
+            check(VisualizerMediaStore.SanitizeFontFileName("font-abc.ttf") == "font-abc.ttf" &&
+                  VisualizerMediaStore.SanitizeFontFileName(@"..\x.ttf") == "" &&
+                  VisualizerMediaStore.SanitizeFontFileName("x.ttf#Arial") == "" &&
+                  VisualizerMediaStore.SanitizeFontFileName("x.exe") == "",
+                "font file names are sanitized");
+            check(VisualizerMediaStore.OptionalColor("#AABBCC") == "#AABBCC" && VisualizerMediaStore.OptionalColor("red") == "" &&
+                  VisualizerMediaStore.OptionalColor(null) == "",
+                "optional colors accept only hex");
+
+            var wild = new DesignProfile();
+            var w = wild.Visualizer;
+            w.BackgroundZoom = 99; w.BackgroundBlur = -4; w.BackgroundSpeed = 50; w.LyricsHeightPercent = 500;
+            w.LyricsLineHeight = 0; w.LyricsSpacing = -10; w.LyricsInactiveOpacity = 9; w.VeilWidth = 40;
+            w.VeilColor = "javascript"; w.CreditsColor = "#12345"; w.LyricsFontFile = @"C:\Windows\x.ttf";
+            w.LyricsWeight = "Heavy; drop"; w.CreditsSpeed = 0; w.BackgroundFocusX = -3;
+            var n = new DesignService(wild).Active.Visualizer;
+            check(n.BackgroundZoom == 3 && n.BackgroundBlur == 0 && n.BackgroundSpeed == 2 && n.LyricsHeightPercent == 90 &&
+                  n.LyricsLineHeight == 0.8 && n.LyricsSpacing == 0 && n.LyricsInactiveOpacity == 1 && n.VeilWidth == 3 &&
+                  n.VeilColor == "" && n.CreditsColor == "" && n.LyricsFontFile == "" && n.CreditsSpeed == 0.5 &&
+                  n.BackgroundFocusX == 0 && n.LyricsWeight != "Heavy; drop",
+                "visualizer options are clamped and sanitized");
+
+            // A font file travels inside the .glow package.
+            var systemFont = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf");
+            if (!File.Exists(systemFont))
+                systemFont = Directory.GetFiles(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "*.ttf").FirstOrDefault() ?? "";
+            string storedFont;
+            using (var fs = File.OpenRead(systemFont))
+                storedFont = VisualizerMediaStore.StoreFontAsync(fs, ".ttf").GetAwaiter().GetResult();
+            check(storedFont.StartsWith("font-", StringComparison.Ordinal) && VisualizerMediaStore.ResolveFont(storedFont) is not null,
+                "visualizer font file is stored hash-named");
+            var fakeFontRejected = false;
+            try
+            {
+                using var junk = new MemoryStream(Encoding.ASCII.GetBytes("MZ not a font at all"));
+                VisualizerMediaStore.StoreFontAsync(junk, ".ttf").GetAwaiter().GetResult();
+            }
+            catch (InvalidDataException) { fakeFontRejected = true; }
+            check(fakeFontRejected, "a file that is not a font is rejected");
+
+            var design = new DesignProfile { Name = "Options glow" };
+            var v = design.Visualizer;
+            v.Enabled = true;
+            v.BackgroundFit = VisualizerBackgroundFit.Contain; v.BackgroundZoom = 1.5; v.BackgroundFocusX = 0.2; v.BackgroundFocusY = 0.9;
+            v.BackgroundBlur = 6; v.BackgroundVignette = 0.4; v.BackgroundSpeed = 1.5; v.BackgroundBlurredBars = false;
+            v.LyricsFont = "Arial"; v.LyricsFontFile = storedFont; v.LyricsWeight = "Bold"; v.LyricsAlign = VisualizerTextAlign.Left;
+            v.LyricsCase = VisualizerTextCase.Upper; v.LyricsHeightPercent = 60; v.LyricsLineHeight = 1.5; v.LyricsSpacing = 40;
+            v.LyricsInactiveOpacity = 0.2; v.LyricsHighlightColor = "#FF00AA"; v.LyricsShadow = 0.3;
+            v.VeilOpacity = 0.8; v.VeilWidth = 1.7; v.VeilHeight = 0.6; v.VeilSoftness = 0.2; v.VeilColor = "#102030";
+            v.CreditsX = 0.5; v.CreditsY = 0.9; v.CreditsAlign = VisualizerTextAlign.Center; v.CreditsFormat = "{title}\\n{artist}";
+            v.CreditsColor = "#ABCDEF"; v.CreditsSpeed = 2; v.CreditsCase = VisualizerTextCase.Lower;
+            var package = Path.Combine(root, "options.glow");
+            GlowPackageService.ExportAsync(design, null, package).GetAwaiter().GetResult();
+            using (var zip = System.IO.Compression.ZipFile.OpenRead(package))
+                check(zip.Entries.Any(e => e.FullName == "font.ttf"), "glow package includes the font file");
+
+            VisualizerMediaStore.Directory = Path.Combine(root, "media-2");
+            var b = GlowPackageService.ImportAsync(package).GetAwaiter().GetResult().Profile.Visualizer;
+            check(b.BackgroundFit == VisualizerBackgroundFit.Contain && b.BackgroundZoom == 1.5 && b.BackgroundFocusX == 0.2 &&
+                  b.BackgroundFocusY == 0.9 && b.BackgroundBlur == 6 && b.BackgroundVignette == 0.4 && b.BackgroundSpeed == 1.5 &&
+                  !b.BackgroundBlurredBars && b.LyricsWeight == "Bold" && b.LyricsAlign == VisualizerTextAlign.Left &&
+                  b.LyricsCase == VisualizerTextCase.Upper && b.LyricsHeightPercent == 60 && b.LyricsLineHeight == 1.5 &&
+                  b.LyricsSpacing == 40 && b.LyricsInactiveOpacity == 0.2 && b.LyricsHighlightColor == "#FF00AA" &&
+                  b.LyricsShadow == 0.3 && b.VeilOpacity == 0.8 && b.VeilWidth == 1.7 && b.VeilHeight == 0.6 &&
+                  b.VeilSoftness == 0.2 && b.VeilColor == "#102030" && b.CreditsX == 0.5 && b.CreditsY == 0.9 &&
+                  b.CreditsAlign == VisualizerTextAlign.Center && b.CreditsFormat == "{title}\\n{artist}" &&
+                  b.CreditsColor == "#ABCDEF" && b.CreditsSpeed == 2 && b.CreditsCase == VisualizerTextCase.Lower,
+                "glow package round-trips every visualizer option");
+            check(b.LyricsFontFile.Length > 0 && VisualizerMediaStore.ResolveFont(b.LyricsFontFile) is not null && b.LyricsFont == "Arial",
+                "glow package brings the font file to another computer");
+
+            // Library: export, import, rename, duplicate, replace, copy out.
+            var library = new VisualizerLibraryService(Path.Combine(root, "visualizers"));
+            var shared = Path.Combine(root, "shared.glow");
+            var cleanName = VisualizerLibraryService.ExportAsync("Shared one", v, null, shared).GetAwaiter().GetResult();
+            var entry = library.ImportAsync(shared).GetAwaiter().GetResult();
+            check(cleanName == "Shared one" && entry.Name == "Shared one" && library.ListAsync().GetAwaiter().GetResult().Count == 1,
+                "visualizer library imports a shared .glow");
+            library.RenameAsync(entry.Id, "Renamed").GetAwaiter().GetResult();
+            check(library.ListAsync().GetAwaiter().GetResult().Single().Name == "Renamed", "visualizer library renames a preset");
+            var copy = library.DuplicateAsync(entry.Id, "Renamed (copy)").GetAwaiter().GetResult();
+            check(copy.Id != entry.Id && library.ListAsync().GetAwaiter().GetResult().Count == 2 &&
+                  library.LoadAsync(copy.Id).GetAwaiter().GetResult().LyricsAlign == VisualizerTextAlign.Left,
+                "visualizer library duplicates a preset");
+            var replacement = new DesignVisualizer { Enabled = true, LyricsAlign = VisualizerTextAlign.Right };
+            library.ReplaceAsync(copy.Id, replacement, null).GetAwaiter().GetResult();
+            check(library.LoadAsync(copy.Id).GetAwaiter().GetResult().LyricsAlign == VisualizerTextAlign.Right &&
+                  library.ListAsync().GetAwaiter().GetResult().Any(e => e.Id == copy.Id && e.Name == "Renamed (copy)"),
+                "visualizer library replaces a preset and keeps its name");
+            var outFile = Path.Combine(root, "out.glow");
+            library.CopyToAsync(entry.Id, outFile).GetAwaiter().GetResult();
+            check(library.ImportAsync(outFile).GetAwaiter().GetResult().Name == "Renamed", "an exported preset can be imported again");
+            File.WriteAllText(Path.Combine(root, "broken.glow"), "not a zip");
+            var brokenRejected = false;
+            try { library.ImportAsync(Path.Combine(root, "broken.glow")).GetAwaiter().GetResult(); }
+            catch (Exception) { brokenRejected = true; }
+            check(brokenRejected && library.ListAsync().GetAwaiter().GetResult().Count == 3,
+                "a broken .glow is rejected without touching the library");
+        }
+        catch (Exception ex)
+        {
+            check(false, "visualizer option checks threw: " + ex.GetType().Name + ": " + ex.Message);
+        }
+        finally
+        {
+            VisualizerMediaStore.Directory = previousMedia;
+            try { Directory.Delete(root, recursive: true); } catch { }
+        }
+    }
+
+    static void RunVisualizerChecks(Action<bool, string> check)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "glowline-selftest-" + Guid.NewGuid().ToString("N"));
+        var previousMedia = VisualizerMediaStore.Directory;
+        VisualizerMediaStore.Directory = Path.Combine(root, "media");
+        try
+        {
+            Directory.CreateDirectory(root);
+            var png = Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=");
+            var source = Path.Combine(root, "my background.png");
+            File.WriteAllBytes(source, png);
+            var stored = VisualizerMediaStore.ImportFileAsync(source).GetAwaiter().GetResult();
+            check(stored.StartsWith("bg-", StringComparison.Ordinal) && stored.EndsWith(".png", StringComparison.Ordinal) &&
+                  VisualizerMediaStore.Resolve(stored) is not null,
+                $"visualizer media store keeps a hash-named copy (got '{stored}')");
+            check(VisualizerMediaStore.ImportFileAsync(source).GetAwaiter().GetResult() == stored,
+                "visualizer media store de-duplicates the same file");
+
+            var design = new DesignProfile { Name = "Visualizer glow" };
+            design.Visualizer.Enabled = true;
+            design.Visualizer.BackgroundKind = VisualizerBackgroundKind.Image;
+            design.Visualizer.BackgroundFile = stored;
+            design.Visualizer.LyricsX = 0.25;
+            design.Visualizer.LyricsY = 0.75;
+            design.Visualizer.LyricsScale = 1.4;
+            design.Visualizer.ShowCredits = false;
+            design.Visualizer.CreditsAnimation = VisualizerCreditsAnimation.LettersLoop;
+            design.Visualizer.LyricsFont = "Georgia";
+            design.Visualizer.VerseTransition = VisualizerVerseTransition.Blur;
+            design.Visualizer.LyricsColorMode = VisualizerLyricsColorMode.Custom;
+            design.Visualizer.LyricsColor = "#FFD54F";
+            design.Visualizer.LyricsBackdrop = false;
+            var package = Path.Combine(root, "visualizer.glow");
+            GlowPackageService.ExportAsync(design, null, package).GetAwaiter().GetResult();
+
+            // Importing on "another computer": an empty media folder.
+            VisualizerMediaStore.Directory = Path.Combine(root, "media-2");
+            var back = GlowPackageService.ImportAsync(package).GetAwaiter().GetResult().Profile.Visualizer;
+            var resolved = VisualizerMediaStore.Resolve(back.BackgroundFile);
+            check(back.Enabled && back.BackgroundKind == VisualizerBackgroundKind.Image && resolved is not null &&
+                  // The picture is decoded and written again on import, so only its kind is compared, not its bytes.
+                  File.ReadAllBytes(resolved).AsSpan(0, 8).SequenceEqual(png.AsSpan(0, 8)) &&
+                  Math.Abs(back.LyricsX - 0.25) < 1e-9 && Math.Abs(back.LyricsY - 0.75) < 1e-9 &&
+                  Math.Abs(back.LyricsScale - 1.4) < 1e-9 && !back.ShowCredits &&
+                  back.CreditsAnimation == VisualizerCreditsAnimation.LettersLoop &&
+                  back.LyricsFont == "Georgia" && back.VerseTransition == VisualizerVerseTransition.Blur &&
+                  back.LyricsColorMode == VisualizerLyricsColorMode.Custom && back.LyricsColor == "#FFD54F" && !back.LyricsBackdrop,
+                "glow package carries the visualizer and its background file");
+
+            var listed = GlowPackageService.ImportAsync(package, includeBackground: false).GetAwaiter().GetResult();
+            check(listed.Profile.Visualizer.Enabled, "glow manifest-only import keeps the visualizer settings");
+
+            var sneaky = new DesignProfile();
+            sneaky.Visualizer.BackgroundFile = @"..\..\Windows\win.ini";
+            sneaky.Visualizer.BackgroundKind = VisualizerBackgroundKind.Image;
+            var normalized = new DesignService(sneaky).Active.Visualizer;
+            check(normalized.BackgroundFile.Length == 0 && normalized.BackgroundKind == VisualizerBackgroundKind.Color,
+                "visualizer background must be a bare file from the media folder");
+
+            using (var zip = System.IO.Compression.ZipFile.Open(Path.Combine(root, "two.glow"),
+                       System.IO.Compression.ZipArchiveMode.Create))
+            {
+                var manifest = zip.CreateEntry("manifest.json");
+                using (var w = new StreamWriter(manifest.Open()))
+                    w.Write("{\"format\":\"glowline.glow\",\"schemaVersion\":1,\"exportedAt\":\"x\",\"profile\":{}}");
+                foreach (var name in new[] { "background.png", "background.gif" })
+                    using (var s = zip.CreateEntry(name).Open()) s.Write(png);
+            }
+            var twoRejected = false;
+            try { GlowPackageService.ImportAsync(Path.Combine(root, "two.glow")).GetAwaiter().GetResult(); }
+            catch (InvalidDataException) { twoRejected = true; }
+            check(twoRejected, "glow package rejects more than one visualizer background");
+
+            var gifPath = Path.Combine(root, "two-frames.gif");
+            var encoder = new System.Windows.Media.Imaging.GifBitmapEncoder();
+            foreach (var color in new[] { System.Windows.Media.Colors.Red, System.Windows.Media.Colors.Blue })
+            {
+                var pixels = new byte[16 * 16 * 4];
+                for (var i = 0; i < pixels.Length; i += 4)
+                {
+                    pixels[i] = color.B; pixels[i + 1] = color.G; pixels[i + 2] = color.R; pixels[i + 3] = 255;
+                }
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(
+                    System.Windows.Media.Imaging.BitmapSource.Create(16, 16, 96, 96,
+                        System.Windows.Media.PixelFormats.Bgra32, null, pixels, 16 * 4)));
+            }
+            using (var gif = File.Create(gifPath)) encoder.Save(gif);
+            var frames = FullscreenWindow.DecodeGif(gifPath, CancellationToken.None);
+            check(frames.Count == 2 && frames.All(f => f.Frame.IsFrozen && f.Delay.TotalMilliseconds >= 20),
+                $"visualizer GIF decodes into frozen frames (got {frames.Count})");
+
+            // Library: save with the background, then load it on "another computer".
+            VisualizerMediaStore.Directory = Path.Combine(root, "media-lib");
+            VisualizerMediaStore.ImportFileAsync(source).GetAwaiter().GetResult();
+            var library = new VisualizerLibraryService(Path.Combine(root, "visualizers"));
+            var saved = library.SaveAsync("  My\u0007 night  ", design.Visualizer, png).GetAwaiter().GetResult();
+            var listedViz = library.ListAsync().GetAwaiter().GetResult();
+            check(listedViz.Count == 1 && listedViz[0].Name == "My night" && listedViz[0].PreviewPng is { Length: > 0 },
+                "visualizer library lists a saved visualizer with its name and preview");
+            VisualizerMediaStore.Directory = Path.Combine(root, "media-lib-2");
+            var loaded = library.LoadAsync(saved.Id).GetAwaiter().GetResult();
+            check(loaded.BackgroundKind == VisualizerBackgroundKind.Image && VisualizerMediaStore.Resolve(loaded.BackgroundFile) is not null &&
+                  loaded.LyricsFont == "Georgia" && loaded.VerseTransition == VisualizerVerseTransition.Blur && loaded.Enabled,
+                "visualizer library loads the preset with its background");
+            library.DeleteAsync(saved.Id).GetAwaiter().GetResult();
+            check(library.ListAsync().GetAwaiter().GetResult().Count == 0, "visualizer library deletes a preset");
+            var threwBadId = false;
+            try { library.LoadAsync("..\\x").GetAwaiter().GetResult(); } catch (ArgumentException) { threwBadId = true; }
+            check(threwBadId, "visualizer library rejects ids with paths");
+            var fresh = new DesignVisualizer();
+            check(fresh.LyricsColorMode == VisualizerLyricsColorMode.Auto && fresh.LyricsBackdrop,
+                "visualizer text color is automatic and the backdrop is on by default");
+            check(VisualizerMediaStore.SanitizeFontName("Georgia") == "Georgia" && VisualizerMediaStore.SanitizeFontName("a\\b") == "",
+                "visualizer font names are sanitized");
+        }
+        catch (Exception ex)
+        {
+            check(false, "visualizer checks threw: " + ex.Message);
+        }
+        finally
+        {
+            VisualizerMediaStore.Directory = previousMedia;
+            try { Directory.Delete(root, recursive: true); } catch { }
+        }
+    }
+
     public static int Run()
     {
         NativeMethods.AttachConsole(NativeMethods.ATTACH_PARENT_PROCESS);
@@ -186,7 +461,7 @@ internal static class SelfTest
             {
                 var testProfile = new DesignProfile { Name = "Test glow", Layout = DesignLayout.Karaoke };
                 var testPreview = Convert.FromBase64String(
-                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=");
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=");
                 GlowPackageService.ExportAsync(testProfile, testPreview, glowTestPath).GetAwaiter().GetResult();
                 var imported = GlowPackageService.ImportAsync(glowTestPath).GetAwaiter().GetResult();
                 Check(imported.Profile.Name == "Test glow" && imported.Profile.Layout == DesignLayout.Karaoke,
@@ -250,6 +525,11 @@ internal static class SelfTest
             {
                 try { File.Delete(glowTestPath); } catch { }
             }
+
+            RunVisualizerChecks(Check);
+        RunVisualizerOptionChecks(Check);
+            RunSecurityChecks(Check);
+
             var manifestJson = """
                 {
                   "schemaVersion": 1,

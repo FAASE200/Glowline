@@ -29,6 +29,8 @@ public partial class FullscreenWindow
         animate &= !App.Designs.Active.ReduceMotion;
         LinesLayer.Children.Clear();
         _blocks.Clear();
+        _lineActive.Clear();
+        _lineBlur.Clear();
         _heights.Clear();
         _tops.Clear();
         _wordLine = null;
@@ -85,6 +87,7 @@ public partial class FullscreenWindow
 
         ApplyCurrentLine(_lyrics.GetLineIndex(_lyrics.GetAdjustedPosition()));
         LayoutBlocks();
+        if (_visualizerActive) UpdateVisualizerVeil(animate: false);
         if (LayoutLog) Log.Write("layout rebuild " + DebugLayout());
         _scrollOffset = CenterTarget();
         ScrollTransform.Y = _scrollOffset;
@@ -124,7 +127,7 @@ public partial class FullscreenWindow
         if (index >= 0 && index < _blocks.Count)
         {
             var block = _blocks[index];
-            block.Effect = _centeredTheme ? _fusionGlow : _darkGlow;
+            block.Effect = App.LowResources ? null : _centeredTheme ? _fusionGlow : _darkGlow;
             var highlight = new WordHighlightLine(
                 block,
                 _wordDim,
@@ -134,7 +137,7 @@ public partial class FullscreenWindow
                 BackgroundColor = _backgroundVocal,
                 // Backing vocals used to light up in plain white, invisible on light backgrounds.
                 BackgroundBrightColor = _wordBright,
-                Style = MapWordAnimation(App.Designs.Active.Animations.WordAnimation),
+                Style = EffectiveWordStyle(App.Designs.Active.Animations.WordAnimation),
                 MotionStrength = Math.Clamp(App.Designs.Active.Animations.WordIntensity, 0, 1),
             };
             highlight.SetLine(EffectiveLine(_lines[index]));
@@ -147,6 +150,7 @@ public partial class FullscreenWindow
             UpdateBlockTops();
             AnimateVerseTransition();
         }
+        if (_visualizerActive) UpdateVisualizerVeil();
     }
 
     void AnimateVerseTransition()
@@ -157,7 +161,20 @@ public partial class FullscreenWindow
         _verseScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
         _verseShift.Y = 0;
         _verseScale.ScaleX = _verseScale.ScaleY = 1;
+        if (_verseBlur is not null)
+        {
+            _verseBlur.BeginAnimation(System.Windows.Media.Effects.BlurEffect.RadiusProperty, null);
+            LyricsCanvas.Effect = null;
+            _verseBlur = null;
+        }
+        if (_visualizerActive)
+        {
+            AnimateVisualizerVerseTransition(design);
+            return;
+        }
         if (design.ReduceMotion || design.Animations.VerseTransition == VerseTransition.None) return;
+        // The list already travels to the next verse; a lift on top of that would move it twice.
+        if (TimedScrollOn && design.Animations.VerseTransition is VerseTransition.Slide or VerseTransition.Roll) return;
 
         var duration = TimeSpan.FromMilliseconds(Math.Clamp(design.Animations.TransitionDurationMs, 80, 1200));
         var ease = CreateDesignEasing(design.Animations.Easing);
@@ -181,6 +198,64 @@ public partial class FullscreenWindow
         {
             LyricsCanvas.BeginAnimation(OpacityProperty,
                 new DoubleAnimation(0.86, 1, duration) { EasingFunction = ease });
+        }
+    }
+
+    System.Windows.Media.Effects.BlurEffect? _verseBlur;
+
+    /// <summary>Verse-to-verse motion while the visualizer is on (its own setting, not the design's).</summary>
+    void AnimateVisualizerVerseTransition(DesignProfile design)
+    {
+        var kind = Visualizer.VerseTransition;
+        if (design.ReduceMotion || kind == VisualizerVerseTransition.None) return;
+        // The list already travels to the next verse; the lift from below would move it twice.
+        if (TimedScrollOn && kind is VisualizerVerseTransition.Slide or VisualizerVerseTransition.Rise) return;
+        var duration = TimeSpan.FromMilliseconds(Math.Clamp(design.Animations.TransitionDurationMs, 200, 900));
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        switch (kind)
+        {
+            case VisualizerVerseTransition.Slide:
+                _verseShift.Y = 14;
+                _verseShift.BeginAnimation(TranslateTransform.YProperty,
+                    new DoubleAnimation(14, 0, duration) { EasingFunction = ease });
+                break;
+            case VisualizerVerseTransition.Rise:
+                // A taller lift with a soft fade: the lines float up into place.
+                _verseShift.Y = 38;
+                _verseShift.BeginAnimation(TranslateTransform.YProperty,
+                    new DoubleAnimation(38, 0, duration) { EasingFunction = new QuinticEase { EasingMode = EasingMode.EaseOut } });
+                LyricsCanvas.BeginAnimation(OpacityProperty, new DoubleAnimation(0.55, 1, duration) { EasingFunction = ease });
+                break;
+            case VisualizerVerseTransition.Scale:
+                _verseScale.ScaleX = _verseScale.ScaleY = 0.94;
+                _verseScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.94, 1, duration) { EasingFunction = ease });
+                _verseScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.94, 1, duration) { EasingFunction = ease });
+                break;
+            case VisualizerVerseTransition.Blur:
+            {
+                // The blur only lives for the transition, then the effect is removed
+                // so the lyrics are not re-rendered through it every frame.
+                var blur = new System.Windows.Media.Effects.BlurEffect
+                {
+                    Radius = 10,
+                    RenderingBias = System.Windows.Media.Effects.RenderingBias.Performance,
+                };
+                _verseBlur = blur;
+                LyricsCanvas.Effect = blur;
+                var anim = new DoubleAnimation(10, 0, duration) { EasingFunction = ease };
+                anim.Completed += (_, __) =>
+                {
+                    if (!ReferenceEquals(_verseBlur, blur)) return;
+                    LyricsCanvas.Effect = null;
+                    _verseBlur = null;
+                };
+                blur.BeginAnimation(System.Windows.Media.Effects.BlurEffect.RadiusProperty, anim);
+                LyricsCanvas.BeginAnimation(OpacityProperty, new DoubleAnimation(0.7, 1, duration) { EasingFunction = ease });
+                break;
+            }
+            default:
+                LyricsCanvas.BeginAnimation(OpacityProperty, new DoubleAnimation(0.7, 1, duration) { EasingFunction = ease });
+                break;
         }
     }
 
@@ -338,13 +413,204 @@ public partial class FullscreenWindow
         return position >= start && position < end;
     }
 
-    double CenterTarget()
+    double CenterTarget() => CenterTargetFor(_currentLine);
+
+    double CenterTargetFor(int index)
     {
-        var index = _currentLine;
         if (index < 0 && _lines.Count > 0) index = 0;
         if (index < 0 || index >= _tops.Count) return 0;
         return LyricsCanvas.ActualHeight / 2 - (_tops[index] + _heights[index] / 2) +
                App.Designs.Active.Lyrics.VerticalOffset;
+    }
+
+    /// <summary>
+    /// How long a glide runs before it is considered settled. The motion itself is a spring (Apple Music's feel):
+    /// a quick start and a long, soft settle with a barely visible overshoot; after this it is within a hundredth of a pixel.
+    /// </summary>
+    const double TimedScrollGlide = 0.9;
+
+    // The spring: natural frequency (rad/s) and damping ratio. 0.82 overshoots by about 1 % of the distance.
+    const double GlideSpringOmega = 11.5;
+    const double GlideSpringDamping = 0.82;
+
+    /// <summary>Each line below the current one sets off this much later than the one above it (Apple Music's cascade).</summary>
+    const double GlideStagger = 0.042;
+
+    /// <summary>The cascade only runs down this many lines; the rest move together with the last of them.</summary>
+    const int GlideStaggerLines = 5;
+
+    bool TimedScrollOn => _settings.Settings.TimedLyricScroll && !App.Designs.Active.ReduceMotion;
+
+    // The list holds still on the current verse. When the first word of the next one appears it starts to
+    // move, with the same soft push at the start as the soft stop at the end, and the lines below follow
+    // one after another, a few milliseconds apart.
+    bool _glideActive;
+    bool _glideSpread;
+    double _glideFrom;
+    DateTime _glideStart;
+
+    /// <summary>Step response of an underdamped spring: 0 at the start, 1 once settled. <paramref name="t"/> in seconds.</summary>
+    static double GlideSpring(double t)
+    {
+        if (t <= 0) return 0;
+        if (t >= TimedScrollGlide) return 1;
+        const double z = GlideSpringDamping;
+        const double w = GlideSpringOmega;
+        var wd = w * Math.Sqrt(1 - z * z);
+        return 1 - Math.Exp(-z * w * t) * (Math.Cos(wd * t) + z / Math.Sqrt(1 - z * z) * Math.Sin(wd * t));
+    }
+
+    void BeginGlide(DateTime now)
+    {
+        _glideFrom = _scrollOffset;
+        _glideStart = now;
+        _glideActive = true;
+    }
+
+    /// <summary>Moves the list one frame. Returns the new offset.</summary>
+    double StepScroll(DateTime now, double dt, bool intro, bool interlude, double target)
+    {
+        if (_glideActive && (intro || interlude || !TimedScrollOn)) _glideActive = false;
+        if (_glideActive)
+        {
+            var t = (now - _glideStart).TotalSeconds;
+            if (t >= TimedScrollGlide + GlideStagger * GlideStaggerLines)
+            {
+                _glideActive = false;
+                return target;
+            }
+            return _glideFrom + (target - _glideFrom) * GlideSpring(t);
+        }
+        var diff = target - _scrollOffset;
+        return _scrollOffset + (Math.Abs(diff) < 0.3 ? diff : diff * (1 - Math.Exp(-_scrollRate * dt)));
+    }
+
+    /// <summary>
+    /// The cascade: the list as a whole follows the current line, and every line below it is shifted back by
+    /// the little it is behind, so it arrives a moment later than the one above it.
+    /// </summary>
+    void ApplyGlideSpread(DateTime now, double target)
+    {
+        if (!_glideActive)
+        {
+            if (!_glideSpread) return;
+            _glideSpread = false;
+            for (var i = 0; i < _blocks.Count && i < _tops.Count; i++) Canvas.SetTop(_blocks[i], _tops[i]);
+            return;
+        }
+        _glideSpread = true;
+        var t = (now - _glideStart).TotalSeconds;
+        var distance = target - _glideFrom;
+        var lead = GlideSpring(t);
+        for (var i = 0; i < _blocks.Count && i < _tops.Count; i++)
+        {
+            var delay = i <= _currentLine ? 0 : GlideStagger * Math.Min(i - _currentLine, GlideStaggerLines);
+            var own = GlideSpring(t - delay);
+            Canvas.SetTop(_blocks[i], _tops[i] + distance * (own - lead));
+        }
+    }
+
+    // Apple Music style: the line being sung brightens and grows a little as it becomes current, and the one
+    // before it dims and settles back, both over ~0.3 s instead of switching in one frame.
+    const double LineActivityTime = 0.11;   // time constant of the ease (settles in about three of these)
+    const double InactiveLineScale = 0.96;
+
+    readonly List<double> _lineActive = new();
+
+    // Lines away from the current one are softly out of focus, more the farther they are (Apple Music).
+    const double BlurPerLine = 1.1;
+    const double MaxLineBlur = 4.5;
+    readonly List<double> _lineBlur = new();
+    readonly List<BlurEffect?> _lineBlurEffects = new();
+
+    bool LineBlurOn => TimedScrollOn && !App.LowResources && RenderOptions.ProcessRenderMode != System.Windows.Interop.RenderMode.SoftwareOnly &&
+                       (RenderCapability.Tier >> 16) >= 2;
+
+    /// <summary>Eases every line toward being current (1) or not (0). Returns whether lines are scaled.</summary>
+    bool StepLineActivity(double dt, bool intro)
+    {
+        var snap = App.Designs.Active.ReduceMotion;
+        if (_lineActive.Count != _blocks.Count)
+        {
+            _lineActive.Clear();
+        _lineBlur.Clear();
+            for (var i = 0; i < _blocks.Count; i++) _lineActive.Add(!intro && i == _currentLine ? 1 : 0);
+        }
+        if (_lineBlur.Count != _blocks.Count)
+        {
+            _lineBlur.Clear();
+            _lineBlurEffects.Clear();
+            for (var i = 0; i < _blocks.Count; i++)
+            {
+                _lineBlur.Add(0);
+                _lineBlurEffects.Add(null);
+            }
+        }
+        var k = snap ? 1 : 1 - Math.Exp(-dt / LineActivityTime);
+        var blurOn = LineBlurOn;
+        var focus = Math.Max(_currentLine, 0);
+        for (var i = 0; i < _lineActive.Count; i++)
+        {
+            var target = !intro && i == _currentLine ? 1.0 : 0.0;
+            var a = _lineActive[i];
+            if (a != target)
+            {
+                a += (target - a) * k;
+                if (Math.Abs(target - a) < 0.002) a = target;
+                _lineActive[i] = a;
+            }
+
+            var blurTarget = blurOn && !(i == _currentLine && !intro) ? Math.Min(MaxLineBlur, BlurPerLine * Math.Abs(i - focus)) : 0;
+            var b = _lineBlur[i];
+            if (b != blurTarget)
+            {
+                b += (blurTarget - b) * k;
+                if (Math.Abs(blurTarget - b) < 0.02) b = blurTarget;
+                _lineBlur[i] = b;
+            }
+        }
+        var emphasis = TimedScrollOn;
+        if (!emphasis && _linesScaled)
+        {
+            _linesScaled = false;
+            for (var i = 0; i < _blocks.Count; i++)
+            {
+                _blocks[i].RenderTransform = null;
+                if (_blocks[i].Effect is BlurEffect) _blocks[i].Effect = null;
+            }
+        }
+        _linesScaled |= emphasis;
+        return emphasis;
+    }
+
+    bool _linesScaled;
+
+    void ApplyLineEmphasis(int index, TextBlock block, double active)
+    {
+        // The current line keeps its own glow effect; the others get their blur (none when it is too small to see).
+        if (index != _currentLine && index < _lineBlur.Count)
+        {
+            var radius = _lineBlur[index];
+            if (radius >= 0.3)
+            {
+                var blur = _lineBlurEffects[index] ??= new BlurEffect { RenderingBias = RenderingBias.Performance };
+                if (Math.Abs(blur.Radius - radius) > 0.05) blur.Radius = radius;
+                if (!ReferenceEquals(block.Effect, blur)) block.Effect = blur;
+            }
+            else if (block.Effect is BlurEffect)
+            {
+                block.Effect = null;
+            }
+        }
+        var scale = InactiveLineScale + (1 - InactiveLineScale) * active;
+        if (block.RenderTransform is not ScaleTransform st)
+        {
+            st = new ScaleTransform();
+            block.RenderTransform = st;
+        }
+        var originX = block.TextAlignment switch { TextAlignment.Left => 0.0, TextAlignment.Right => 1.0, _ => 0.5 };
+        if (block.RenderTransformOrigin.X != originX) block.RenderTransformOrigin = new Point(originX, 0.5);
+        if (Math.Abs(st.ScaleX - scale) > 0.0004) st.ScaleX = st.ScaleY = scale;
     }
 
     void OnHostResized()
@@ -359,6 +625,7 @@ public partial class FullscreenWindow
         ScrollTransform.Y = _scrollOffset;
         _scrollInit = true;
         UpdateLightArtSize();
+        if (_visualizerActive) UpdateVisualizerVeil(animate: false);
     }
 }
 

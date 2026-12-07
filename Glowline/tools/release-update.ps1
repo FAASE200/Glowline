@@ -1,4 +1,5 @@
 param(
+    [string]$NotesPath,
     [switch]$SkipBuild,
     [switch]$DryRun
 )
@@ -86,17 +87,11 @@ try {
         'header = "User-Agent: Glowline-Updater"'
     ) | Set-Content -Path $configFile -Encoding ASCII
 
-    $notes = @"
-Glowline $version Alpha
-
-Windows x64 installer. This release starts the Glowline rebrand and moves updates to the public repository.
-
-- Renamed the visible app to Glowline.
-- Removed the Visualizer and the design editor.
-- Default interface palette is now black and white; album-art palette remains optional.
-- Public auto-updates now download and open this installer.
-- No portable EXE or Android APK is attached.
-"@
+    $notes = if ($NotesPath) {
+        [string](Get-Content -LiteralPath $NotesPath -Raw -Encoding UTF8)
+    } else {
+        "Glowline $version for Windows x64."
+    }
     $body = @{
         tag_name = $tag
         target_commitish = 'main'

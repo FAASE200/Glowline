@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Glowline installer window: the mark on a black panel, each page on white.
+     The pictures (setup-*.png) come from tools/installer-art.py.
+     WixBundleAction: 3 or 4 uninstall, 6 install, 7 modify, 8 repair. -->
+<Theme xmlns="http://wixtoolset.org/schemas/v4/thmutil" ImageFile="setup-background.png">
+  <!-- Colors are BBGGRR (blue first) without "#"; a font with no Background draws over the window
+       picture, so a label whose text changes needs one, or the old text stays behind. -->
+  <Font Id="0" Height="-13" Weight="400" Foreground="736E6E">Segoe UI</Font>
+  <Font Id="1" Height="-26" Weight="600" Foreground="F7F5F5">Segoe UI</Font>
+  <Font Id="2" Height="-13" Weight="400" Foreground="9D9898">Segoe UI</Font>
+  <Font Id="3" Height="-24" Weight="600" Foreground="1F1D1D">Segoe UI</Font>
+  <Font Id="4" Height="-12" Weight="600" Foreground="1F1D1D">Segoe UI</Font>
+  <Font Id="5" Height="-13" Weight="600" Foreground="FFFFFF">Segoe UI</Font>
+  <Font Id="6" Height="-13" Weight="600" Foreground="1F1D1D">Segoe UI</Font>
+  <Font Id="7" Height="-13" Weight="400" Foreground="1F1D1D">Segoe UI</Font>
+  <Font Id="8" Height="-13" Weight="600" Foreground="FF7A00" Background="FFFFFF">Segoe UI</Font>
+  <Font Id="9" Height="-12" Weight="400" Foreground="8B8686">Segoe UI</Font>
+  <Font Id="10" Height="-12" Weight="400" Foreground="736E6E">Segoe UI</Font>
+  <!-- Windows draws the check box and the folder box itself: they need the page color behind the text. -->
+  <Font Id="11" Height="-13" Weight="400" Foreground="1F1D1D" Background="FFFFFF">Segoe UI</Font>
+
+  <!-- WiX rejects a window as wide as its background; setup-background.png is 721 x 461. -->
+  <Window Width="720" Height="460" FontId="7" Caption="Glowline Setup"
+          SourceX="0" SourceY="0" HexStyle="100a0000">
+    <ImageControl X="32" Y="40" Width="44" Height="44" ImageFile="setup-mark.png" Visible="yes"/>
+    <Label X="32" Y="100" Width="180" Height="36" FontId="1" Visible="yes" DisablePrefix="yes">Glowline</Label>
+    <Label X="32" Y="138" Width="180" Height="40" FontId="2" Visible="yes" DisablePrefix="yes">Synced lyrics for the music you play.</Label>
+    <Label X="32" Y="-24" Width="180" Height="18" FontId="10" Visible="yes" DisablePrefix="yes">Version [WixBundleVersion]</Label>
+
+    <Page Name="Loading">
+      <Label X="272" Y="44" Width="-40" Height="36" FontId="3" DisablePrefix="yes">Getting ready</Label>
+      <Label X="272" Y="88" Width="-40" Height="40" FontId="0" DisablePrefix="yes">Checking this PC and any version of Glowline already on it.</Label>
+    </Page>
+
+    <Page Name="Install">
+      <Label X="272" Y="44" Width="-40" Height="36" FontId="3" DisablePrefix="yes">Install Glowline</Label>
+      <Label X="272" Y="88" Width="-40" Height="40" FontId="0" DisablePrefix="yes">Lyrics in time with whatever is playing, with a fullscreen view, translations and more.</Label>
+
+      <Checkbox Name="InstallForAllUsers" X="272" Y="150" Width="-40" Height="22" FontId="11" TabStop="yes">Install for everyone on this PC (needs administrator)</Checkbox>
+
+      <Label X="272" Y="192" Width="-40" Height="18" FontId="4" DisablePrefix="yes">Folder</Label>
+      <Editbox Name="InstallFolderUser" X="272" Y="215" Width="-136" Height="28" FontId="11" TabStop="yes" FileSystemAutoComplete="yes" VisibleCondition="InstallForAllUsers = 0"/>
+      <Button Name="BrowseUserFolder" X="-40" Y="214" Width="84" Height="30" FontId="6" TabStop="yes" VisibleCondition="InstallForAllUsers = 0">
+        <ButtonImage ImageFile="setup-button.png"/>
+        <ButtonHoverImage ImageFile="setup-button-hover.png"/>
+        <ButtonSelectedImage ImageFile="setup-button-hover.png"/>
+        <Text>Browse</Text>
+        <BrowseDirectoryAction VariableName="InstallFolderUser"/>
+      </Button>
+      <Editbox Name="InstallFolderMachine" X="272" Y="215" Width="-136" Height="28" FontId="11" TabStop="yes" FileSystemAutoComplete="yes" VisibleCondition="InstallForAllUsers &gt; 0"/>
+      <Button Name="BrowseMachineFolder" X="-40" Y="214" Width="84" Height="30" FontId="6" TabStop="yes" VisibleCondition="InstallForAllUsers &gt; 0">
+        <ButtonImage ImageFile="setup-button.png"/>
+        <ButtonHoverImage ImageFile="setup-button-hover.png"/>
+        <ButtonSelectedImage ImageFile="setup-button-hover.png"/>
+        <Text>Browse</Text>
+        <BrowseDirectoryAction VariableName="InstallFolderMachine"/>
+      </Button>
+
+      <Label X="272" Y="262" Width="-40" Height="36" FontId="9" DisablePrefix="yes">Adds shortcuts and keeps itself up to date. Windows 10 or 11, 64-bit, about 80 MB.</Label>
+
+      <Button Name="InstallCancelButton" X="-170" Y="-24" Width="110" Height="34" FontId="6" TabStop="yes">
+        <ButtonImage ImageFile="setup-button.png"/>
+        <ButtonHoverImage ImageFile="setup-button-hover.png"/>
+        <ButtonSelectedImage ImageFile="setup-button-hover.png"/>
+        <Text>Cancel</Text>
+        <CloseWindowAction/>
+      </Button>
+      <Button Name="InstallButton" X="-40" Y="-24" Width="120" Height="34" FontId="5" TabStop="yes">
+        <ButtonImage ImageFile="setup-button-primary.png"/>
+        <ButtonHoverImage ImageFile="setup-button-primary-hover.png"/>
+        <ButtonSelectedImage ImageFile="setup-button-primary-hover.png"/>
+        <Text>Install</Text>
+      </Button>
+    </Page>
+
+    <Page Name="Modify">
+      <Label X="272" Y="44" Width="-40" Height="36" FontId="3" DisablePrefix="yes">Glowline is installed</Label>
+      <Label X="272" Y="88" Width="-40" Height="40" FontId="0" DisablePrefix="yes">Repair it if something isn't working, or uninstall it from this PC.</Label>
+      <Button Name="ModifyCancelButton" X="-290" Y="-24" Width="110" Height="34" FontId="6" TabStop="yes">
+        <ButtonImage ImageFile="setup-button.png"/>
+        <ButtonHoverImage ImageFile="setup-button-hover.png"/>
+        <ButtonSelectedImage ImageFile="setup-button-hover.png"/>
+        <Text>Close</Text>
+        <CloseWindowAction/>
+      </Button>
+      <Button Name="RepairButton" X="-170" Y="-24" Width="110" Height="34" FontId="6" TabStop="yes" HideWhenDisabled="yes">
+        <ButtonImage ImageFile="setup-button.png"/>
+        <ButtonHoverImage ImageFile="setup-button-hover.png"/>
+        <ButtonSelectedImage ImageFile="setup-button-hover.png"/>
+        <Text>Repair</Text>
+      </Button>
+      <Button Name="UninstallButton" X="-40" Y="-24" Width="120" Height="34" FontId="5" TabStop="yes">
+        <ButtonImage ImageFile="setup-button-primary.png"/>
+        <ButtonHoverImage ImageFile="setup-button-primary-hover.png"/>
+        <ButtonSelectedImage ImageFile="setup-button-primary-hover.png"/>
+        <Text>Uninstall</Text>
+      </Button>
+    </Page>
+
+    <Page Name="Progress">
+      <Label X="272" Y="44" Width="-120" Height="36" FontId="3" DisablePrefix="yes">
+        <Text Condition="WixBundleAction = 3 OR WixBundleAction = 4">Uninstalling Glowline</Text>
+        <Text Condition="WixBundleAction = 8">Repairing Glowline</Text>
+        <Text Condition="WixBundleAction &lt;&gt; 3 AND WixBundleAction &lt;&gt; 4 AND WixBundleAction &lt;&gt; 8">Installing Glowline</Text>
+      </Label>
+      <Label Name="OverallProgressText" X="-40" Y="52" Width="70" Height="24" FontId="8" DisablePrefix="yes">0%</Label>
+      <Label X="272" Y="88" Width="-40" Height="40" FontId="0" DisablePrefix="yes">
+        <Text Condition="WixBundleAction = 3 OR WixBundleAction = 4">Removing the app and its shortcuts.</Text>
+        <Text Condition="WixBundleAction &lt;&gt; 3 AND WixBundleAction &lt;&gt; 4">This only takes a moment.</Text>
+      </Label>
+      <Progressbar Name="OverallCalculatedProgressbar" X="272" Y="146" Width="-40" Height="6" TabStop="no">
+        <ProgressbarImage ImageFile="setup-progress.png"/>
+      </Progressbar>
+      <Button Name="ProgressCancelButton" X="-40" Y="-24" Width="110" Height="34" FontId="6" TabStop="yes">
+        <ButtonImage ImageFile="setup-button.png"/>
+        <ButtonHoverImage ImageFile="setup-button-hover.png"/>
+        <ButtonSelectedImage ImageFile="setup-button-hover.png"/>
+        <Text>Cancel</Text>
+      </Button>
+    </Page>
+
+    <Page Name="Success">
+      <Label X="272" Y="44" Width="-40" Height="36" FontId="3" DisablePrefix="yes">
+        <Text Condition="WixBundleAction = 3 OR WixBundleAction = 4">Glowline was uninstalled</Text>
+        <Text Condition="WixBundleAction = 8">Glowline was repaired</Text>
+        <Text Condition="WixBundleAction &lt;&gt; 3 AND WixBundleAction &lt;&gt; 4 AND WixBundleAction &lt;&gt; 8">Glowline is ready</Text>
+      </Label>
+      <Label X="272" Y="88" Width="-40" Height="60" FontId="0" DisablePrefix="yes">
+        <Text Condition="WixBundleAction = 3 OR WixBundleAction = 4">The app and its shortcuts were removed from this PC. Your settings were kept, in case you install it again.</Text>
+        <Text Condition="WixBundleAction &lt;&gt; 3 AND WixBundleAction &lt;&gt; 4">Play a song and the lyrics show up in time. Glowline is also in the Start menu and on the desktop.</Text>
+      </Label>
+      <Label X="272" Y="160" Width="-40" Height="40" FontId="0" DisablePrefix="yes" VisibleCondition="WixStdBARestartRequired">Restart your PC to finish.</Label>
+      <Button Name="SuccessCloseButton" X="-170" Y="-24" Width="110" Height="34" FontId="6" TabStop="yes">
+        <ButtonImage ImageFile="setup-button.png"/>
+        <ButtonHoverImage ImageFile="setup-button-hover.png"/>
+        <ButtonSelectedImage ImageFile="setup-button-hover.png"/>
+        <Text>Close</Text>
+        <CloseWindowAction/>
+      </Button>
+      <Button Name="LaunchButton" X="-40" Y="-24" Width="120" Height="34" FontId="5" TabStop="yes" HideWhenDisabled="yes">
+        <ButtonImage ImageFile="setup-button-primary.png"/>
+        <ButtonHoverImage ImageFile="setup-button-primary-hover.png"/>
+        <ButtonSelectedImage ImageFile="setup-button-primary-hover.png"/>
+        <Text>Open Glowline</Text>
+      </Button>
+      <Button Name="SuccessRestartButton" X="-40" Y="-24" Width="120" Height="34" FontId="5" TabStop="yes" HideWhenDisabled="yes">
+        <ButtonImage ImageFile="setup-button-primary.png"/>
+        <ButtonHoverImage ImageFile="setup-button-primary-hover.png"/>
+        <ButtonSelectedImage ImageFile="setup-button-primary-hover.png"/>
+        <Text>Restart</Text>
+      </Button>
+    </Page>
+
+    <Page Name="Failure">
+      <Label X="272" Y="44" Width="-40" Height="36" FontId="3" DisablePrefix="yes">
+        <Text Condition="WixBundleAction = 3 OR WixBundleAction = 4">Glowline couldn't be uninstalled</Text>
+        <Text Condition="WixBundleAction = 8">Glowline couldn't be repaired</Text>
+        <Text Condition="WixBundleAction &lt;&gt; 3 AND WixBundleAction &lt;&gt; 4 AND WixBundleAction &lt;&gt; 8">Glowline couldn't be installed</Text>
+      </Label>
+      <Label X="272" Y="88" Width="-40" Height="40" FontId="0" DisablePrefix="yes">Nothing was changed. Close this window and try again.</Label>
+      <Hypertext Name="FailureMessageText" X="272" Y="136" Width="-40" Height="100" FontId="7" TabStop="yes" HideWhenDisabled="yes"/>
+      <Hypertext Name="FailureLogFileLink" X="272" Y="246" Width="-40" Height="24" FontId="7" TabStop="yes" HideWhenDisabled="yes">&lt;a href="#"&gt;Open the setup log&lt;/a&gt;</Hypertext>
+      <Button Name="FailureCloseButton" X="-40" Y="-24" Width="110" Height="34" FontId="6" TabStop="yes">
+        <ButtonImage ImageFile="setup-button.png"/>
+        <ButtonHoverImage ImageFile="setup-button-hover.png"/>
+        <ButtonSelectedImage ImageFile="setup-button-hover.png"/>
+        <Text>Close</Text>
+        <CloseWindowAction/>
+      </Button>
+      <Button Name="FailureRestartButton" X="-170" Y="-24" Width="110" Height="34" FontId="6" TabStop="yes" HideWhenDisabled="yes">
+        <ButtonImage ImageFile="setup-button.png"/>
+        <ButtonHoverImage ImageFile="setup-button-hover.png"/>
+        <ButtonSelectedImage ImageFile="setup-button-hover.png"/>
+        <Text>Restart</Text>
+      </Button>
+    </Page>
+
+    <Page Name="Help">
+      <Label X="272" Y="44" Width="-40" Height="36" FontId="3" DisablePrefix="yes">Glowline Setup</Label>
+      <Label X="272" Y="88" Width="-40" Height="120" FontId="0" DisablePrefix="yes">Run it to install, repair or uninstall Glowline. /quiet installs without showing this window; /uninstall removes the app.</Label>
+      <Button Name="HelpCloseButton" X="-40" Y="-24" Width="110" Height="34" FontId="6" TabStop="yes">
+        <ButtonImage ImageFile="setup-button.png"/>
+        <ButtonHoverImage ImageFile="setup-button-hover.png"/>
+        <ButtonSelectedImage ImageFile="setup-button-hover.png"/>
+        <Text>Close</Text>
+        <CloseWindowAction/>
+      </Button>
+    </Page>
+  </Window>
+</Theme>

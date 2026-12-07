@@ -13,8 +13,8 @@ namespace Glowline.Services;
 /// Shows the song that's playing on your Discord profile ("Listening to ...").
 /// Talks to the Discord app on the same computer through its local pipe
 /// (discord-ipc-N); it doesn't use the internet or ask you to sign in.
-/// Discord rate-limits status changes, so only the song, artist and time
-/// are sent, not every line.
+/// Discord rate-limits status changes, so with lyrics on each status carries
+/// the lyrics up to the next change instead of a single line.
 /// </summary>
 public sealed class DiscordPresence : IDisposable
 {
@@ -25,6 +25,15 @@ public sealed class DiscordPresence : IDisposable
     public const string ClientId = "1575888637562982603";
 
     public static bool IsConfigured => ClientId.Length > 0;
+
+    /// <summary>Discord accepts about 5 status changes every 20 s, so one goes out at most this often.</summary>
+    static readonly TimeSpan SendInterval = TimeSpan.FromSeconds(4);
+
+    /// <summary>How much of the song one status covers: the wait between sends plus Discord's own delay in showing it.</summary>
+    public const double UpdateSeconds = 4.5;
+
+    /// <summary>Discord's limit for a line of text in the status.</summary>
+    const int MaxText = 128;
 
     readonly SemaphoreSlim _gate = new(1, 1);
     NamedPipeClientStream? _pipe;
@@ -63,7 +72,7 @@ public sealed class DiscordPresence : IDisposable
         {
             // Discord accepts at most ~5 updates every 20 s: wait between sends
             // and only send the latest pending state.
-            var wait = TimeSpan.FromSeconds(4) - (DateTime.UtcNow - _lastSent);
+            var wait = SendInterval - (DateTime.UtcNow - _lastSent);
             if (wait > TimeSpan.Zero) await Task.Delay(wait).ConfigureAwait(false);
             var snapshot = Interlocked.Exchange(ref _pending, null);
             if (snapshot is null || !_enabled) return;
@@ -103,31 +112,35 @@ public sealed class DiscordPresence : IDisposable
                 // Discord application's name, so the player goes in the line below.
                 var badge = s.Player.Length > 0 ? $"{s.Player} · Glowline" : "Glowline";
                 var artist = s.Artist.Length > 0 ? s.Artist : "Glowline";
-                // With lyrics on, the line goes where the artist was and the artist
-                // moves to the cover's hover text.
-                var line = ShowLyrics && s.HasLyrics ? s.Line.Trim() : "";
-                var hover = line.Length > 0
-                    ? (s.Album.Length > 0 ? $"{artist} — {s.Album}" : artist)
-                    : (s.Album.Length > 0 ? s.Album : s.Title);
+                // With lyrics on, the lyrics take both lines under the title (the second
+                // line is the cover's text); the artist only shows between verses.
+                var lyrics = ShowLyrics && s.HasLyrics ? s.DiscordLyrics.Trim() : "";
+                var (first, rest) = SplitText(lyrics);
+                var coverText = lyrics.Length > 0 ? rest : s.Album.Length > 0 ? s.Album : s.Title;
+                var assets = new System.Collections.Generic.Dictionary<string, string>();
+                // The song's cover when it has a public address, with the Glowline
+                // icon as a small badge; otherwise just the Glowline icon.
+                if (IsUsableImageUrl(s.CoverUrl))
+                {
+                    assets["large_image"] = s.CoverUrl;
+                    assets["small_image"] = "glowline";
+                    assets["small_text"] = Clip(badge);
+                }
+                else
+                {
+                    assets["large_image"] = "glowline";
+                    if (lyrics.Length == 0) coverText = s.Album.Length > 0 ? s.Album : badge;
+                }
+                if (coverText.Length > 0) assets["large_text"] = Clip(coverText);
                 activity = new
                 {
                     type = 2, // "Listening to"
                     details = Clip(s.Title),
-                    state = Clip(line.Length > 0 ? line : artist),
+                    state = Clip(lyrics.Length > 0 ? first : artist),
                     timestamps = end is null
                         ? (object)new { start = start.ToUnixTimeMilliseconds() }
                         : new { start = start.ToUnixTimeMilliseconds(), end = end.Value },
-                    // The song's cover when it has a public address, with the Glowline
-                    // icon as a small badge; otherwise just the Glowline icon.
-                    assets = IsUsableImageUrl(s.CoverUrl)
-                        ? (object)new
-                        {
-                            large_image = s.CoverUrl,
-                            large_text = Clip(hover),
-                            small_image = "glowline",
-                            small_text = Clip(badge),
-                        }
-                        : new { large_image = "glowline", large_text = Clip(line.Length > 0 ? hover : s.Album.Length > 0 ? s.Album : badge) },
+                    assets,
                 };
             }
 
@@ -244,7 +257,17 @@ public sealed class DiscordPresence : IDisposable
         url.Length is > 0 and <= 256 &&
         Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;
 
-    static string Clip(string text) => text.Length <= 120 ? (text.Length < 2 ? text + "  " : text) : text[..117] + "...";
+    static string Clip(string text) => text.Length <= MaxText ? (text.Length < 2 ? text + "  " : text) : text[..(MaxText - 1)].TrimEnd() + "…";
+
+    /// <summary>Splits text over the two lines of the status, at a space so no word is cut in half.</summary>
+    internal static (string First, string Second) SplitText(string text)
+    {
+        text = text.Trim();
+        if (text.Length <= MaxText) return (text, "");
+        var cut = text.LastIndexOf(' ', MaxText);
+        if (cut < MaxText / 2) cut = MaxText;
+        return (text[..cut].TrimEnd(), text[cut..].Trim());
+    }
 
     void Close()
     {

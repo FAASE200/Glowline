@@ -55,27 +55,34 @@ static class TranslationTests
     }
 }
 
-static class MyMemoryTests
+static class LineTranslationTests
 {
-    static System.Text.Json.JsonElement Parse(string json) =>
-        System.Text.Json.JsonDocument.Parse(json).RootElement;
-
     [Test]
-    static void ReadsTheTranslatedText()
+    static void EachLineKeepsItsTranslationAndLanguage()
     {
-        var (text, detected) = TranslationService.ParseMyMemory(Parse(
-            """{"responseData":{"translatedText":"Te quiero &amp; mucho"},"quotaFinished":false,"responseStatus":200}"""));
-        Assert.Equal("Te quiero & mucho", text);
-        Assert.Null(detected);
+        var lines = TranslationService.ParseLines("""[["te amo","ko"],["siempre aquí","en"]]""", 2);
+        Assert.Equal("te amo", lines[0].Text);
+        Assert.Equal("ko", lines[0].Detected);
+        Assert.Equal("siempre aquí", lines[1].Text);
+        Assert.Equal("en", lines[1].Detected);
     }
 
     [Test]
-    static void QuotaAndErrorsAreRejected()
+    static void PlainEntriesAndASingleLineAreRead()
     {
-        Assert.Throws<ExternalDataException>(() => TranslationService.ParseMyMemory(Parse(
-            """{"responseData":{"translatedText":"x"},"quotaFinished":true,"responseStatus":200}""")));
-        Assert.Throws<ExternalDataException>(() => TranslationService.ParseMyMemory(Parse(
-            """{"responseData":{"translatedText":"x"},"responseStatus":"403"}""")));
-        Assert.Throws<ExternalDataException>(() => TranslationService.ParseMyMemory(Parse("{}")));
+        var plain = TranslationService.ParseLines("""["uno","dos"]""", 2);
+        Assert.Equal("dos", plain[1].Text);
+        Assert.Null(plain[1].Detected);
+        var single = TranslationService.ParseLines("""["hola","en"]""", 1);
+        Assert.Equal("hola", single[0].Text);
+        Assert.Equal("en", single[0].Detected);
+    }
+
+    [Test]
+    static void AMissingLineIsRejectedRatherThanShifted()
+    {
+        Assert.Throws<ExternalDataException>(() => TranslationService.ParseLines("""[["uno","en"]]""", 2));
+        Assert.Throws<ExternalDataException>(() => TranslationService.ParseLines("{}", 1));
+        Assert.Throws<ExternalDataException>(() => TranslationService.ParseLines("""[1,2]""", 2));
     }
 }

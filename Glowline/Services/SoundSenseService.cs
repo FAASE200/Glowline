@@ -3,21 +3,19 @@ using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using Glowline.Localization;
+using Glowline.Models;
 using NAudio.Wave;
 
 namespace Glowline.Services;
 
 public sealed class SoundSenseService : IDisposable
 {
-    const int HistorySize = 500;
-    const int HistoryHz = 100;
+    const int HistoryHz = TempoEstimator.Rate;
     static readonly bool SoundLog = Environment.GetEnvironmentVariable("GLOWLINE_SOUND_LOG") == "1";
 
     readonly object _gate = new();
-    readonly float[] _history = new float[HistorySize];
-    // The BPM autocorrelator runs every 2 s; reusing the buffer avoids
-    // allocating a new double[] on every pass.
-    readonly double[] _bpmScratch = new double[HistorySize];
+    // Tempo from the onsets of the last 8 s, re-estimated every second.
+    readonly TempoEstimator _tempo = new();
 
     WasapiLoopbackCapture? _capture;
     bool _enabled;
@@ -46,8 +44,12 @@ public sealed class SoundSenseService : IDisposable
     float _midPeak;
     float _treblePeak;
     float _energyPeak;
-    int _historyIndex;
-    int _historyCount;
+    // One reading is exactly 10 ms of audio, even when the device hands over buffers of other sizes.
+    double _accSum;
+    double _accBass;
+    double _accMid;
+    double _accTreble;
+    int _accCount;
     int _sampleRate;
     int _channels;
     int _bytesPerSample;
@@ -57,6 +59,10 @@ public sealed class SoundSenseService : IDisposable
     long _diagAt;
     int _diagBeats;
     float _diagMaxRatio;
+    readonly SpectrumAnalyzer _spectrum = new();
+    readonly float[] _rawBands = new float[SpectrumAnalyzer.Bands];
+    readonly float[] _bands = new float[SpectrumAnalyzer.Bands];
+    long _lastFftAt;
 
     public double Bpm
     {
@@ -97,6 +103,19 @@ public sealed class SoundSenseService : IDisposable
             var ms = (Stopwatch.GetTimestamp() - last) * 1000.0 / Stopwatch.Frequency;
             if (ms < 0 || ms > 1400) return 0;
             return (float)Math.Exp(-ms / 170.0);
+        }
+    }
+
+    /// <summary>Seconds since the last beat heard, or infinity when there is no beat to follow.</summary>
+    public double SecondsSinceBeat
+    {
+        get
+        {
+            if (_disposedFlag) return double.PositiveInfinity;
+            lock (_gate) if (!_enabled || _bpm < 20 || !HasSignalLocked()) return double.PositiveInfinity;
+            var last = Interlocked.Read(ref _lastBeatAt);
+            if (last == 0) return double.PositiveInfinity;
+            return (Stopwatch.GetTimestamp() - last) / (double)Stopwatch.Frequency;
         }
     }
 
@@ -248,39 +267,75 @@ public sealed class SoundSenseService : IDisposable
         if (frames <= 0) return;
 
         var buffer = e.Buffer;
-        for (var offset = 0; offset < frames; offset += _chunkFrames)
+        for (var frame = 0; frame < frames; frame++)
         {
-            var count = Math.Min(_chunkFrames, frames - offset);
-            double sum = 0;
-            double bassSum = 0;
-            double midSum = 0;
-            double trebleSum = 0;
-            for (var i = 0; i < count; i++)
+            double sample = 0;
+            for (var ch = 0; ch < _channels; ch++)
+                sample += ReadSample(buffer, (frame * _channels + ch) * _bytesPerSample);
+            sample /= _channels;
+            _spectrum.Push((float)sample);
+            _accSum += sample * sample;
+            _lp1 += (sample - _lp1) * _bassAlpha;
+            _lp2 += (_lp1 - _lp2) * _bassAlpha;
+            _accBass += _lp2 * _lp2;
+            _bandLow += (sample - _bandLow) * _bandLowAlpha;
+            _bandMid += (sample - _bandMid) * _bandMidAlpha;
+            var mid = _bandMid - _bandLow;
+            var treble = sample - _bandMid;
+            _accMid += mid * mid;
+            _accTreble += treble * treble;
+            if (++_accCount < _chunkFrames) continue;
+            var count = (double)_accCount;
+            ProcessChunk((float)Math.Sqrt(_accSum / count), (float)Math.Sqrt(_accBass / count),
+                (float)Math.Sqrt(_accMid / count), (float)Math.Sqrt(_accTreble / count));
+            _accSum = _accBass = _accMid = _accTreble = 0;
+            _accCount = 0;
+        }
+        UpdateSpectrum();
+    }
+
+    void UpdateSpectrum()
+    {
+        var now = Stopwatch.GetTimestamp();
+        if (now - _lastFftAt < Stopwatch.Frequency / 70) return;
+        _lastFftAt = now;
+        _spectrum.Compute(_sampleRate, _rawBands);
+        lock (_gate)
+        {
+            if (!_enabled) return;
+            for (var i = 0; i < _bands.Length; i++)
             {
-                double sample = 0;
-                var frame = offset + i;
-                for (var ch = 0; ch < _channels; ch++)
-                    sample += ReadSample(buffer, (frame * _channels + ch) * _bytesPerSample);
-                sample /= _channels;
-                sum += sample * sample;
-                _lp1 += (sample - _lp1) * _bassAlpha;
-                _lp2 += (_lp1 - _lp2) * _bassAlpha;
-                bassSum += _lp2 * _lp2;
-                _bandLow += (sample - _bandLow) * _bandLowAlpha;
-                _bandMid += (sample - _bandMid) * _bandMidAlpha;
-                var mid = _bandMid - _bandLow;
-                var treble = sample - _bandMid;
-                midSum += mid * mid;
-                trebleSum += treble * treble;
+                var target = _rawBands[i];
+                var current = _bands[i];
+                _bands[i] = current + (target - current) * (target > current ? 0.6f : 0.16f);
             }
-            var safeCount = Math.Max(1, count);
-            var rms = (float)Math.Sqrt(sum / safeCount);
-            var bassRms = (float)Math.Sqrt(bassSum / safeCount);
-            var midRms = (float)Math.Sqrt(midSum / safeCount);
-            var trebleRms = (float)Math.Sqrt(trebleSum / safeCount);
-            ProcessChunk(rms, bassRms, midRms, trebleRms);
         }
     }
+
+    /// <summary>Copies the current frequency bands (0..1, low to high). Returns how many were written; 0 when nothing is playing.</summary>
+    public int CopyBands(Span<float> destination)
+    {
+        if (_disposedFlag)
+        {
+            destination.Clear();
+            return 0;
+        }
+        lock (_gate)
+        {
+            if (!_enabled || !HasSignalLocked())
+            {
+                destination.Clear();
+                return 0;
+            }
+            var count = Math.Min(destination.Length, _bands.Length);
+            _bands.AsSpan(0, count).CopyTo(destination);
+            destination[count..].Clear();
+            return count;
+        }
+    }
+
+    /// <summary>The music right now, in the form the scene's reactions read it.</summary>
+    public AudioFrame Frame(double time) => new(BassLevel, MidLevel, TrebleLevel, EnergyLevel, Beat, Bpm, time);
 
     double ReadSample(byte[] buffer, int index)
     {
@@ -320,7 +375,7 @@ public sealed class SoundSenseService : IDisposable
 
             var minGap = _bpm >= 20 ? 60000.0 / _bpm * 0.55 : 140.0;
             var sinceBeat = (now - Interlocked.Read(ref _lastBeatAt)) * 1000.0 / Stopwatch.Frequency;
-            if (_historyCount >= HistoryHz * 2 &&
+            if (_tempo.Seconds >= 2 &&
                 _fastBass > _slowBass * 1.35f && _fastBass > 0.0025f && _slowBass > 0.0005f &&
                 sinceBeat > minGap)
             {
@@ -342,14 +397,15 @@ public sealed class SoundSenseService : IDisposable
                 }
             }
 
-            _history[_historyIndex] = rms;
-            _historyIndex = (_historyIndex + 1) % HistorySize;
-            if (_historyCount < HistorySize) _historyCount++;
-
-            if (_historyCount >= HistoryHz * 2 && now - _lastBpmAt >= Stopwatch.Frequency * 2)
+            _tempo.Push(rms, bassRms);
+            if (now - _lastBpmAt >= Stopwatch.Frequency)
             {
                 _lastBpmAt = now;
-                UpdateBpmLocked();
+                if (_tempo.Update())
+                {
+                    _bpm = (float)_tempo.Bpm;
+                    Log.Write($"SoundSense: {_bpm:F1} BPM (confidence {_tempo.Confidence:F2})");
+                }
             }
         }
     }
@@ -384,60 +440,6 @@ public sealed class SoundSenseService : IDisposable
     static float SmoothLevel(float current, float target) =>
         current + (target - current) * (target > current ? 0.38f : 0.075f);
 
-    void UpdateBpmLocked()
-    {
-        var n = Math.Min(_historyCount, HistoryHz * 9 / 2);
-        if (n < HistoryHz) return;
-
-        var samples = _bpmScratch;
-        var sum = 0.0;
-        for (var i = 0; i < n; i++)
-        {
-            var index = (_historyIndex - n + i + HistorySize * 2) % HistorySize;
-            var v = _history[index];
-            samples[i] = v;
-            sum += v;
-        }
-        var mean = sum / n;
-        var energy = 0.0;
-        for (var i = 0; i < n; i++)
-        {
-            samples[i] -= mean;
-            energy += samples[i] * samples[i];
-        }
-        energy /= n;
-        if (energy < 1e-9) return;
-
-        var minLag = (int)(HistoryHz * 0.30);
-        var maxLag = (int)(HistoryHz * 1.05);
-        var best = double.MinValue;
-        var bestLag = 0;
-        for (var lag = minLag; lag <= maxLag; lag++)
-        {
-            double acc = 0;
-            var count = n - lag;
-            if (count < HistoryHz) continue;
-            for (var i = lag; i < n; i++) acc += samples[i] * samples[i - lag];
-            acc /= count;
-            if (acc > best)
-            {
-                best = acc;
-                bestLag = lag;
-            }
-        }
-
-        if (bestLag == 0) return;
-        var confidence = best / energy;
-        if (confidence < 0.10) return;
-
-        var bpm = 60.0 * HistoryHz / bestLag;
-        while (bpm < 70) bpm *= 2;
-        while (bpm > 180) bpm /= 2;
-
-        _bpm = _bpm <= 0 ? (float)bpm : (float)(_bpm * 0.62 + bpm * 0.38);
-        Log.Write($"SoundSense: {_bpm:F0} BPM (lag {bestLag}, conf {confidence:F2})");
-    }
-
     bool HasSignalLocked()
     {
         var last = Interlocked.Read(ref _lastSignalAt);
@@ -465,12 +467,14 @@ public sealed class SoundSenseService : IDisposable
         _diagAt = 0;
         _diagBeats = 0;
         _diagMaxRatio = 0;
-        _historyIndex = 0;
-        _historyCount = 0;
+        _accSum = _accBass = _accMid = _accTreble = 0;
+        _accCount = 0;
+        _tempo.Reset();
         _lastBpmAt = 0;
         Interlocked.Exchange(ref _lastSignalAt, 0);
         Interlocked.Exchange(ref _lastBeatAt, 0);
-        Array.Clear(_history);
+        Array.Clear(_bands);
+        _spectrum.Clear();
     }
 
     public void Dispose()

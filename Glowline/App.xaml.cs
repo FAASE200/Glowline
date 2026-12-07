@@ -38,9 +38,31 @@ public partial class App : Application
     public static GlobalHotkeyService? Hotkeys { get; private set; }
     public static NowPlayingHub? NowPlaying { get; private set; }
 
+    /// <summary>Low resources mode: blur, glow, particles, SoundSense and animated covers stay off and the frame rate is capped.</summary>
+    public static bool LowResources => Settings?.Settings.LowResourceMode == true;
+
+    public static bool SoundSenseOn => Settings.Settings.SoundSenseEnabled && !LowResources;
+
+    public static bool AnimatedCoversOn => Settings.Settings.AnimatedCoversEnabled && !LowResources;
+
+    public static event Action? LowResourcesChanged;
+
+    public static void SetLowResources(bool on)
+    {
+        if (Settings.Settings.LowResourceMode == on) return;
+        Settings.Settings.LowResourceMode = on;
+        Settings.Settings.LowResourceModeDecided = true;
+        Settings.ScheduleSave();
+        Log.Write($"low resources mode {(on ? "on" : "off")}");
+        SoundSense?.SetEnabled(SoundSenseOn);
+        LowResourcesChanged?.Invoke();
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // Avoid blocking gen2 collections while lyrics animate; the app's heap is small.
+        System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
         var dataDirOverride = Environment.GetEnvironmentVariable("GLOWLINE_DATA_DIR");
         if (!string.IsNullOrWhiteSpace(dataDirOverride))
             StoragePaths.DataDirectory = dataDirOverride;
@@ -75,6 +97,9 @@ public partial class App : Application
             _mutex = new Mutex(true, "Glowline_SingleInstance", out var createdNew);
             if (!createdNew)
             {
+                // Started by double-clicking a .glow file while Glowline is running: hand the file over.
+                var requested = GlowFileAssociation.FromArguments(e.Args);
+                if (requested is not null) GlowOpenRequests.Post(requested);
                 for (var i = 0; i < 20; i++)
                 {
                     try
@@ -104,7 +129,12 @@ public partial class App : Application
                     while (_showEvent.WaitOne())
                     {
                         if (IsExiting) break;
-                        Dispatcher.BeginInvoke(new Action(ShowPrimaryWindow));
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            ShowPrimaryWindow();
+                            foreach (var file in GlowOpenRequests.TakeAll())
+                                if (Primary is { } window) _ = window.OpenGlowFileAsync(file);
+                        }));
                     }
                 }
                 catch
@@ -116,6 +146,12 @@ public partial class App : Application
             };
             _showThread.Start();
         }
+
+        // A short loading screen, unless this is a tool run (probes, snapshots) or a quiet start with Windows.
+        var toolRun = e.Args.Any(a => a.StartsWith("--", StringComparison.Ordinal) &&
+            !a.Equals("--soft", StringComparison.OrdinalIgnoreCase) && !a.Equals("--hard", StringComparison.OrdinalIgnoreCase));
+        if (!SnapshotMode && !seekProbe && !toolRun) SplashScreen.Show();
+        var openOnStart = GlowFileAssociation.FromArguments(e.Args);
 
         DispatcherUnhandledException += (_, args) =>
         {
@@ -148,7 +184,23 @@ public partial class App : Application
         }
         if (migrated) Settings.Save();
 
+        if (Settings.IsFirstRun && !SnapshotMode)
+        {
+            // A new install speaks the language Windows is set to, when Glowline has it.
+            Settings.Settings.Language = Loc.FromCulture(System.Globalization.CultureInfo.CurrentUICulture);
+            Settings.ScheduleSave();
+            Log.Write($"language: {Settings.Settings.Language} from Windows ({System.Globalization.CultureInfo.CurrentUICulture.Name})");
+        }
         Loc.SetLanguage(Settings.Settings.Language);
+        if (!Settings.Settings.LowResourceModeDecided && !SnapshotMode)
+        {
+            // First launch: pick the mode that suits this computer. The user can change it in the settings.
+            Settings.Settings.LowResourceMode = DeviceProfile.IsLowEnd(out var device);
+            Settings.Settings.LowResourceModeDecided = true;
+            Settings.ScheduleSave();
+            Log.Write($"low resources mode {(Settings.Settings.LowResourceMode ? "on" : "off")} for this device ({device})");
+        }
+        UiMotion.Register();
         var qaLanguage = Environment.GetEnvironmentVariable("GLOWLINE_QA_LANG");
         if (!string.IsNullOrWhiteSpace(qaLanguage))
         {
@@ -157,6 +209,7 @@ public partial class App : Application
             if (option is not null) Loc.SetLanguage(option.Language);
         }
         Designs = new DesignService(Settings.Settings.ActiveDesign);
+        GlowPackageService.ConfirmImport = ImportConsent.Ask;
         _restoreDesignOnExit = SnapshotMode;
         _originalDesign = Settings.Settings.ActiveDesign is null
             ? null
@@ -184,7 +237,7 @@ public partial class App : Application
         Media.SnapshotChanged += Lyrics.OnSnapshot;
 
         SoundSense = new SoundSenseService();
-        if (!SnapshotMode && Settings.Settings.SoundSenseEnabled)
+        if (!SnapshotMode && SoundSenseOn)
             SoundSense.SetEnabled(true);
 
         var coverProbe = GetArgValue(e.Args, "--coverprobe");
@@ -241,12 +294,47 @@ public partial class App : Application
 
         Primary = new FullscreenWindow(Settings, Media, Lyrics, CoverArt, AnimatedCover);
         Primary.OpenPrimary();
+        SplashScreen.Close();
+        if (!SnapshotMode) ScheduleOnboarding();
+        if (!SnapshotMode)
+        {
+            GlowFileAssociation.EnsureRegistered();
+            if (openOnStart is not null) _ = Primary.OpenGlowFileAsync(openOnStart);
+        }
         _ = InitMediaAsync();
         Updates.StartAutoChecks();
         StartExtras();
     }
 
-    // 0.9.40 extras: global shortcuts, mini lyrics, OBS and Discord.
+    /// <summary>
+    /// New installs get the tour. Updates get the What's new card once; people coming from a
+    /// 0.x version also get the tour once, people already on 1.x don't.
+    /// </summary>
+    void ScheduleOnboarding()
+    {
+        var s = Settings.Settings;
+        var current = UpdateService.CurrentVersion;
+        var fresh = Settings.IsFirstRun;
+        Version.TryParse(s.LastRunVersion, out var last);
+        // Before 1.0.0 the last version wasn't recorded: an existing settings file means 0.x.
+        var fromZero = !fresh && (last is null || last.Major == 0);
+        var updated = !fresh && (last is null || last < current);
+        var tutorial = !s.TutorialDone && (fresh || fromZero);
+        if (!fresh && !fromZero) s.TutorialDone = true;
+        s.LastRunVersion = UpdateService.CurrentVersionText;
+        Settings.ScheduleSave();
+        Log.Write($"onboarding: last={(last?.ToString(3) ?? "none")} fresh={fresh} whatsNew={updated} tour={tutorial}");
+        if (!updated && !tutorial) return;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+        timer.Tick += (_, __) =>
+        {
+            timer.Stop();
+            Primary?.StartOnboarding(updated, tutorial);
+        };
+        timer.Start();
+    }
+
+    // 0.9.40 extras: global shortcuts, OBS and Discord.
     // Each one fails on its own without affecting the rest of the app.
     void StartExtras()
     {
@@ -270,14 +358,6 @@ public partial class App : Application
             Log.Write("integrations: " + ex.Message);
         }
 
-        try
-        {
-            MiniLyricsWindow.Sync();
-        }
-        catch (Exception ex)
-        {
-            Log.Write("mini lyrics: " + ex.Message);
-        }
         MainWindowRef?.RefreshExtrasUi();
     }
 
@@ -618,10 +698,6 @@ public partial class App : Application
             SnapshotWindow(MainWindowRef, Path.Combine(dir, "main-updates.png"), Color.FromRgb(0x0A, 0x0A, 0x0C));
             MainWindowRef.DebugHideUpdateNotes();
 
-            MainWindowRef.DebugScrollToDesigner();
-            await Task.Delay(350);
-            SnapshotWindow(MainWindowRef, Path.Combine(dir, "main-designer.png"), Color.FromRgb(0x0A, 0x0A, 0x0C));
-
             Lyrics.OnSnapshot(Fake(59));
             await Task.Delay(700);
             SnapshotWindow(fullscreen, Path.Combine(dir, "fullscreen-background.png"), Colors.Black);
@@ -809,6 +885,311 @@ public partial class App : Application
             Settings.Settings.AnimatedCoversEnabled = animatedSetting;
             await Task.Delay(350);
             Log.Write("cover size reverted: " + fullscreen.DebugCoverSides());
+
+            // GLOWLINE_QA_SCENE=1 captures the builder: layers, the dock, the inspector and the sound reactions.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_SCENE") == "1")
+            {
+                fullscreen.DebugSetVisualizer(true, "", editing: true);
+                await Task.Delay(500);
+                fullscreen.DebugBuildScene();
+                await Task.Delay(700);
+                Log.Write("scene: " + fullscreen.DebugScene());
+                SnapshotWindow(fullscreen, Path.Combine(dir, "scene-edit.png"), Colors.Black);
+                var sceneFailures = await fullscreen.DebugSceneChecksAsync();
+                Log.Write(sceneFailures.Count == 0 ? "SCENE-QA OK" : "SCENE-QA FAIL: " + string.Join(" | ", sceneFailures));
+                var overlaps = await fullscreen.DebugOverlapChecksAsync();
+                Log.Write(overlaps.Count == 0 ? "OVERLAP-QA OK" : "OVERLAP-QA FAIL: " + string.Join(" | ", overlaps));
+                fullscreen.DebugSelectLayer(1);
+                await Task.Delay(400);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "scene-edit-text.png"), Colors.Black);
+                fullscreen.DebugScrollDock(fullscreen.DebugDockExtent());
+                await Task.Delay(300);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "scene-edit-text-bottom.png"), Colors.Black);
+                fullscreen.DebugSelectLayer(2);
+                await Task.Delay(300);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "scene-edit-shape.png"), Colors.Black);
+                fullscreen.DebugDockTab(1);
+                await Task.Delay(300);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "scene-tab.png"), Colors.Black);
+                fullscreen.DebugDockTab(0);
+                fullscreen.DebugNudgeSelected(-0.05, 0.02);
+                fullscreen.DebugUndo();
+                await Task.Delay(300);
+                fullscreen.DebugSetVisualizer(true, null, editing: false);
+                await Task.Delay(700);
+                Log.Write("scene (play): " + fullscreen.DebugScene());
+                SnapshotWindow(fullscreen, Path.Combine(dir, "scene-play.png"), Colors.Black);
+                fullscreen.DebugSetVisualizer(false, null, editing: false);
+                await Task.Delay(500);
+                Log.Write("scene (off): " + fullscreen.DebugScene());
+            }
+
+            // GLOWLINE_QA_STYLES=1 captures the quick menu, the advanced menu and the builder in each theme.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_STYLES") == "1")
+            {
+                var previousTheme = Settings.Settings.InterfaceTheme;
+                foreach (var theme in new[] { InterfaceTheme.Light, InterfaceTheme.Dark })
+                {
+                    Settings.Settings.InterfaceTheme = theme;
+                    ThemePaletteService.SetInterfaceTheme(theme);
+                    MainWindowRef!.ApplyInterfaceThemeSettings();
+                    fullscreen.ApplyInterfaceTheme();
+                    await Task.Delay(500);
+                    var tag = theme.ToString().ToLowerInvariant();
+                    var ground = theme == InterfaceTheme.Light ? Colors.White : Colors.Black;
+                    MainWindowRef.Height = 1400;
+                    MainWindowRef.UpdateLayout();
+                    foreach (var page in MainWindowRef.DebugPageNames())
+                    {
+                        MainWindowRef.DebugShowPage(page);
+                        await Task.Delay(450);
+                        SnapshotWindow(MainWindowRef, Path.Combine(dir, $"style-{tag}-{page.ToLowerInvariant()}.png"), ground);
+                    }
+                    MainWindowRef.DebugSearch("letra");
+                    await Task.Delay(350);
+                    SnapshotWindow(MainWindowRef, Path.Combine(dir, $"style-{tag}-search.png"), ground);
+                    MainWindowRef.DebugSearch("");
+                    MainWindowRef.DebugShowPage("PagePlayback");
+                    MainWindowRef.Height = 780;
+                    MainWindowRef.UpdateLayout();
+                    await Task.Delay(400);
+                    SnapshotWindow(MainWindowRef, Path.Combine(dir, $"style-{tag}-advanced.png"), ground);
+                    MainWindowRef.Height = 840;
+                    fullscreen.DebugSetSettingsPanel(true);
+                    await Task.Delay(400);
+                    SnapshotWindow(fullscreen, Path.Combine(dir, $"style-{tag}-quick.png"), ground);
+                    fullscreen.DebugSetSettingsPanel(false);
+                    fullscreen.DebugSetVisualizer(true, "", editing: true);
+                    await Task.Delay(500);
+                    fullscreen.DebugBuildScene();
+                    fullscreen.DebugSelectLayer(1);
+                    await Task.Delay(700);
+                    SnapshotWindow(fullscreen, Path.Combine(dir, $"style-{tag}-builder.png"), ground);
+                    foreach (var menu in new[] { "background", "lyrics", "credits" })
+                    {
+                        // GLOWLINE_QA_MENU_BG names a background file already in the visualizer media folder.
+                        fullscreen.DebugSetVisualizer(true, Environment.GetEnvironmentVariable("GLOWLINE_QA_MENU_BG"), editing: true, menu: menu);
+                        await Task.Delay(600);
+                        SnapshotWindow(fullscreen, Path.Combine(dir, $"style-{tag}-menu-{menu}.png"), ground);
+                    }
+                    // A saved design, so the next quick menu shows a card beside the default one.
+                    await fullscreen.DebugEnsureSavedDesignAsync("Neon");
+                    fullscreen.DebugSetVisualizer(false, null, editing: false);
+                    await Task.Delay(400);
+                }
+                Settings.Settings.InterfaceTheme = previousTheme;
+                ThemePaletteService.SetInterfaceTheme(previousTheme);
+                MainWindowRef!.ApplyInterfaceThemeSettings();
+                fullscreen.ApplyInterfaceTheme();
+            }
+
+            // GLOWLINE_QA_RUN=1 captures Glow Run: the start card, a run in progress and the end.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_RUN") == "1")
+            {
+                fullscreen.OpenGlowRun();
+                await Task.Delay(1200);
+                if (GlowRunWindow.Current is { } run)
+                {
+                    SnapshotWindow(run, Path.Combine(dir, "run-ready.png"), Colors.Black);
+                    run.DebugPlay(26.3);
+                    await Task.Delay(300);
+                    SnapshotWindow(run, Path.Combine(dir, "run-playing.png"), Colors.Black);
+                    run.DebugPlay(0.12);
+                    await Task.Delay(300);
+                    SnapshotWindow(run, Path.Combine(dir, "run-playing-2.png"), Colors.Black);
+                    run.DebugLose();
+                    await Task.Delay(300);
+                    SnapshotWindow(run, Path.Combine(dir, "run-over.png"), Colors.Black);
+                    run.Close();
+                }
+            }
+
+            // GLOWLINE_QA_SHARE=1 captures the share sheet (three lines picked) in both themes, and the image it makes.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_SHARE") == "1")
+            {
+                var previousTheme = Settings.Settings.InterfaceTheme;
+                foreach (var theme in new[] { InterfaceTheme.Light, InterfaceTheme.Dark })
+                {
+                    ThemePaletteService.SetInterfaceTheme(theme);
+                    fullscreen.ShareLine(6);
+                    await Task.Delay(1500);
+                    if (ShareSheetWindow.Current is { } sheet)
+                    {
+                        sheet.DebugPick(7);
+                        sheet.DebugPick(8);
+                        await Task.Delay(700);
+                        SnapshotWindow(sheet, Path.Combine(dir, $"share-sheet-{theme.ToString().ToLowerInvariant()}.png"), Colors.Gray);
+                        if (theme == InterfaceTheme.Dark) sheet.DebugSaveImage(Path.Combine(dir, "share-image.png"));
+                        sheet.Close();
+                    }
+                }
+                ThemePaletteService.SetInterfaceTheme(previousTheme);
+            }
+
+            // GLOWLINE_QA_TOUR=1 captures every step of both tours, the What's new card and a new design.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_TOUR") == "1")
+            {
+                fullscreen.DebugWhatsNew(true);
+                await Task.Delay(600);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "tour-whatsnew.png"), Colors.Black);
+                fullscreen.DebugWhatsNew(false);
+                for (var step = 0; step < 7; step++)
+                {
+                    fullscreen.DebugTour("app", step);
+                    await Task.Delay(900);
+                    SnapshotWindow(fullscreen, Path.Combine(dir, $"tour-app-{step + 1}.png"), Colors.Black);
+                }
+                fullscreen.DebugCloseTour();
+                fullscreen.DebugSetVisualizer(true, "", editing: true);
+                await Task.Delay(900);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "tour-new-design.png"), Colors.Black);
+                for (var step = 0; step < 7; step++)
+                {
+                    fullscreen.DebugTour("design", step);
+                    await Task.Delay(900);
+                    SnapshotWindow(fullscreen, Path.Combine(dir, $"tour-design-{step + 1}.png"), Colors.Black);
+                }
+                fullscreen.DebugCloseTour();
+                fullscreen.DebugSetVisualizer(false, null, editing: false);
+                await Task.Delay(400);
+            }
+
+            // GLOWLINE_QA_VISUALIZER=<image, GIF or video> also captures the visualizer mode.
+            var qaVisualizer = Environment.GetEnvironmentVariable("GLOWLINE_QA_VISUALIZER");
+            if (!string.IsNullOrWhiteSpace(qaVisualizer))
+            {
+                string? stored = null;
+                if (File.Exists(qaVisualizer))
+                    stored = await VisualizerMediaStore.ImportFileAsync(qaVisualizer);
+                fullscreen.DebugSetVisualizer(true, stored ?? "", editing: false);
+                await Task.Delay(1500);
+                Log.Write("visualizer: " + fullscreen.DebugVisualizer());
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer.png"), Colors.Black);
+                Log.Write("visualizer contrast (auto): " + fullscreen.DebugContrast());
+                // Readability on its own: white text forced, then with and without the backdrop.
+                fullscreen.DebugSetLyricsInk(VisualizerLyricsColorMode.White, backdrop: false);
+                await Task.Delay(300);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-white-nobackdrop.png"), Colors.Black);
+                fullscreen.DebugSetLyricsInk(VisualizerLyricsColorMode.White, backdrop: true);
+                await Task.Delay(300);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-white-backdrop.png"), Colors.Black);
+                fullscreen.DebugSetLyricsInk(VisualizerLyricsColorMode.Auto, backdrop: true);
+                await Task.Delay(300);
+                // A frame from the middle of the letter-by-letter credits animation.
+                Log.Write("visualizer credits letters: " + fullscreen.DebugCreditLetters(0.45));
+                await Task.Delay(200);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-credits-letters.png"), Colors.Black);
+                fullscreen.DebugCreditLetters(1);
+                fullscreen.DebugSetVisualizer(true, null, editing: true);
+                await Task.Delay(400);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-edit.png"), Colors.Black);
+                foreach (var menu in new[] { "background", "lyrics", "credits" })
+                {
+                    fullscreen.DebugSetVisualizer(true, null, editing: true, menu: menu);
+                    await Task.Delay(350);
+                    SnapshotWindow(fullscreen, Path.Combine(dir, $"visualizer-menu-{menu}.png"), Colors.Black);
+                }
+                // Library: save the current look, then show the library menu with its card.
+                await fullscreen.DebugSaveVisualizerAsync("QA visualizer");
+                fullscreen.DebugSetVisualizer(true, null, editing: true, menu: "library");
+                await Task.Delay(600);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-menu-library.png"), Colors.Black);
+                fullscreen.DebugSetVisualizer(true, null, editing: false);
+                fullscreen.DebugMoveVisualizerLyrics(0.3, 0.7);
+                await Task.Delay(400);
+                Log.Write("visualizer moved: " + fullscreen.DebugVisualizer());
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-moved.png"), Colors.Black);
+                fullscreen.DebugSetVisualizer(true, "", editing: false);
+                await Task.Delay(400);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-color.png"), Colors.Black);
+                var libraryCount = await fullscreen.DebugApplyFirstLibraryVisualizerAsync();
+                await Task.Delay(900);
+                Log.Write($"visualizer library applied ({libraryCount} saved): " + fullscreen.DebugVisualizer());
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-library-applied.png"), Colors.Black);
+
+                // GLOWLINE_QA_SQUARE=<square picture>: how a 1:1 background fits a 16:9 window.
+                var qaSquare = Environment.GetEnvironmentVariable("GLOWLINE_QA_SQUARE");
+                if (!string.IsNullOrWhiteSpace(qaSquare) && File.Exists(qaSquare))
+                {
+                    var square = await VisualizerMediaStore.ImportFileAsync(qaSquare);
+                    fullscreen.DebugSetVisualizer(true, square, editing: false);
+                    foreach (var fit in new[] { VisualizerBackgroundFit.Cover, VisualizerBackgroundFit.Contain, VisualizerBackgroundFit.Stretch })
+                    {
+                        fullscreen.DebugEditVisualizer(v => { v.BackgroundFit = fit; v.BackgroundZoom = 1; v.BackgroundFocusX = 0.5; v.BackgroundFocusY = 0.5; });
+                        await Task.Delay(900);
+                        SnapshotWindow(fullscreen, Path.Combine(dir, $"visualizer-square-{fit.ToString().ToLowerInvariant()}.png"), Colors.Black);
+                    }
+                    fullscreen.DebugEditVisualizer(v => { v.BackgroundFit = VisualizerBackgroundFit.Contain; v.BackgroundBlurredBars = false; v.BackgroundColor = "#1B2A3A"; });
+                    await Task.Delay(600);
+                    SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-square-contain-color.png"), Colors.Black);
+                    fullscreen.DebugEditVisualizer(v => { v.BackgroundFit = VisualizerBackgroundFit.Cover; v.BackgroundBlurredBars = true; v.BackgroundZoom = 1.4; v.BackgroundFocusY = 0.15; v.BackgroundVignette = 0.6; });
+                    await Task.Delay(600);
+                    SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-square-framed.png"), Colors.Black);
+                }
+
+                // GLOWLINE_QA_FONT=<.ttf/.otf>: the user's own font with custom colors and layout.
+                var qaFont = Environment.GetEnvironmentVariable("GLOWLINE_QA_FONT");
+                if (!string.IsNullOrWhiteSpace(qaFont) && File.Exists(qaFont))
+                {
+                    var fontOk = await fullscreen.DebugImportFontAsync(qaFont);
+                    fullscreen.DebugEditVisualizer(v =>
+                    {
+                        v.LyricsColorMode = VisualizerLyricsColorMode.Custom;
+                        v.LyricsColor = "#FFE7B3";
+                        v.LyricsHighlightColor = "#FF8A3D";
+                        v.LyricsAlign = VisualizerTextAlign.Left;
+                        v.LyricsX = 0.08;
+                        v.VeilWidth = 1.6;
+                        v.VeilColor = "#2A0E3A";
+                        v.CreditsX = 0.5;
+                        v.CreditsY = 0.93;
+                        v.CreditsAlign = VisualizerTextAlign.Center;
+                        v.CreditsFormat = "{title}\\n{artist}";
+                        v.CreditsColor = "#FFD27A";
+                    });
+                    await Task.Delay(1500);
+                    Log.Write($"visualizer custom font ({fontOk}): " + fullscreen.DebugVisualizer());
+                    SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-custom-font.png"), Colors.Black);
+                }
+
+                // Every option of each menu, unfolded and scrolled.
+                foreach (var menu in new[] { "background", "lyrics", "credits" })
+                {
+                    fullscreen.DebugSetVisualizer(true, null, editing: true, menu: menu);
+                    await Task.Delay(300);
+                    fullscreen.DebugExpandVisualizerOptions();
+                    await Task.Delay(300);
+                    var extent = fullscreen.DebugVisualizerMenuExtent();
+                    for (var page = 0; page < 4; page++)
+                    {
+                        fullscreen.DebugScrollVisualizerMenu(page * 520);
+                        await Task.Delay(150);
+                        SnapshotWindow(fullscreen, Path.Combine(dir, $"visualizer-menu-{menu}-all-{page + 1}.png"), Colors.Black);
+                        if ((page + 1) * 520 >= extent - 400) break;
+                    }
+                }
+
+                // A small window: everything stays proportional and centered.
+                fullscreen.DebugSetVisualizer(true, null, editing: false);
+                var (oldW, oldH) = (fullscreen.Width, fullscreen.Height);
+                fullscreen.Width = 980;
+                fullscreen.Height = 690;
+                await Task.Delay(1200);
+                Log.Write("visualizer small: " + fullscreen.DebugVisualizer());
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-small.png"), Colors.Black);
+                fullscreen.DebugSetVisualizer(true, null, editing: true, menu: "lyrics");
+                await Task.Delay(500);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-small-menu.png"), Colors.Black);
+                fullscreen.DebugSetVisualizer(true, null, editing: false);
+                fullscreen.Width = oldW;
+                fullscreen.Height = oldH;
+                await Task.Delay(500);
+
+                fullscreen.DebugSetVisualizer(false, null, editing: false);
+                await Task.Delay(900);
+                Log.Write("visualizer off: " + fullscreen.DebugVisualizer() + " | " + fullscreen.DebugState());
+                SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-off.png"), Colors.Black);
+            }
 
             fullscreen.CloseForSnapshot();
         }

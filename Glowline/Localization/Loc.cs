@@ -40,6 +40,21 @@ public sealed class Loc : INotifyPropertyChanged
     };
 
     public static AppLanguage Current { get; private set; } = AppLanguage.English;
+
+    /// <summary>The app language closest to a Windows display language; English when Glowline doesn't have it.</summary>
+    public static AppLanguage FromCulture(CultureInfo culture) => culture.TwoLetterISOLanguageName switch
+    {
+        "es" => AppLanguage.Spanish,
+        "pt" => AppLanguage.PortugueseBrazil,
+        "fr" => AppLanguage.French,
+        "de" => AppLanguage.German,
+        "it" => AppLanguage.Italian,
+        "ja" => AppLanguage.Japanese,
+        "ko" => AppLanguage.Korean,
+        "zh" => AppLanguage.ChineseSimplified,
+        "ru" => AppLanguage.Russian,
+        _ => AppLanguage.English,
+    };
     public static CultureInfo Culture { get; private set; } = new("en-US");
 
     public string this[string key] => Get(Current, key);

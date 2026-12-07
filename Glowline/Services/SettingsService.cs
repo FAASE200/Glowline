@@ -33,6 +33,9 @@ public sealed class SettingsService : IAppSettingsStore
 
     public AppSettings Settings { get; private set; } = new();
 
+    /// <summary>No settings file existed when Glowline started: a fresh install.</summary>
+    public bool IsFirstRun { get; private set; } = true;
+
     public SettingsService()
     {
         try
@@ -41,6 +44,7 @@ public sealed class SettingsService : IAppSettingsStore
             Directory.CreateDirectory(CacheDir);
             if (File.Exists(_path))
             {
+                IsFirstRun = false;
                 var loaded = TryLoad();
                 if (loaded is not null)
                 {
@@ -239,8 +243,6 @@ public sealed class SettingsService : IAppSettingsStore
         }
 
         if (s.ObsOverlayPort is < 1024 or > 65535) s.ObsOverlayPort = 7531;
-        if (s.MiniLyricsLeft is { } left && !double.IsFinite(left)) s.MiniLyricsLeft = null;
-        if (s.MiniLyricsTop is { } top && !double.IsFinite(top)) s.MiniLyricsTop = null;
     }
 
     static string CleanSetting(string? value, int maxLength, string fallback)

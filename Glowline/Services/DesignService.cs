@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using Glowline.Models;
 
@@ -125,7 +127,85 @@ public sealed class DesignService
         profile.Animations.TransitionDurationMs = Clamp(profile.Animations.TransitionDurationMs, 0, 2000, 300);
         profile.Animations.WordIntensity = Clamp(profile.Animations.WordIntensity, 0, 1, 0.65);
         profile.Animations.CoverIntensity = Clamp(profile.Animations.CoverIntensity, 0, 2, 0.5);
+
+        NormalizeVisualizer(profile);
     }
+
+    static void NormalizeVisualizer(DesignProfile profile)
+    {
+        var v = profile.Visualizer ??= new DesignVisualizer();
+        if (!Enum.IsDefined(v.BackgroundKind)) v.BackgroundKind = VisualizerBackgroundKind.Color;
+        v.BackgroundColor = VisualizerMediaStore.IsHexColor(v.BackgroundColor) ? v.BackgroundColor : "#101018";
+        // Only a bare file name from the media folder is accepted: a hand-edited
+        // settings file must not be able to point the visualizer anywhere else.
+        var file = VisualizerMediaStore.SanitizeFileName(v.BackgroundFile);
+        v.BackgroundFile = file;
+        if (file.Length == 0) v.BackgroundKind = VisualizerBackgroundKind.Color;
+        else if (VisualizerMediaStore.KindForFile(file) is { } kind) v.BackgroundKind = kind;
+        v.BackgroundDim = Clamp(v.BackgroundDim, 0, 0.85, 0.3);
+        v.CreditsSize = Clamp(v.CreditsSize, 12, 48, 22);
+        if (!Enum.IsDefined(v.CreditsAnimation)) v.CreditsAnimation = VisualizerCreditsAnimation.Letters;
+        v.LyricsX = Clamp(v.LyricsX, 0, 1, 0.5);
+        v.LyricsY = Clamp(v.LyricsY, 0, 1, 0.55);
+        v.LyricsWidthPercent = Clamp(v.LyricsWidthPercent, 25, 95, 64);
+        v.LyricsScale = Clamp(v.LyricsScale, 0.6, 1.8, 1);
+        v.LyricsFont = VisualizerMediaStore.SanitizeFontName(v.LyricsFont);
+        if (!Enum.IsDefined(v.VerseTransition)) v.VerseTransition = VisualizerVerseTransition.Rise;
+        if (!Enum.IsDefined(v.LyricsColorMode)) v.LyricsColorMode = VisualizerLyricsColorMode.Auto;
+        v.LyricsColor = VisualizerMediaStore.IsHexColor(v.LyricsColor) ? v.LyricsColor : "#FFFFFF";
+        if (!Enum.IsDefined(v.BackgroundFit)) v.BackgroundFit = VisualizerBackgroundFit.Cover;
+        v.BackgroundZoom = Clamp(v.BackgroundZoom, 1, 3, 1);
+        v.BackgroundFocusX = Clamp(v.BackgroundFocusX, 0, 1, 0.5);
+        v.BackgroundFocusY = Clamp(v.BackgroundFocusY, 0, 1, 0.5);
+        v.BackgroundBlur = Clamp(v.BackgroundBlur, 0, 30, 0);
+        v.BackgroundVignette = Clamp(v.BackgroundVignette, 0, 1, 0);
+        v.BackgroundSpeed = Clamp(v.BackgroundSpeed, 0.25, 2, 1);
+        v.LyricsFontFile = VisualizerMediaStore.SanitizeFontFileName(v.LyricsFontFile);
+        v.LyricsWeight = VisualizerMediaStore.SanitizeFontWeight(v.LyricsWeight);
+        if (!Enum.IsDefined(v.LyricsAlign)) v.LyricsAlign = VisualizerTextAlign.Center;
+        if (!Enum.IsDefined(v.LyricsCase)) v.LyricsCase = VisualizerTextCase.Normal;
+        v.LyricsHeightPercent = Clamp(v.LyricsHeightPercent, 20, 90, 48);
+        v.LyricsLineHeight = Clamp(v.LyricsLineHeight, 0.8, 2, 1.2);
+        v.LyricsSpacing = Clamp(v.LyricsSpacing, 0, 80, 24);
+        v.LyricsInactiveOpacity = Clamp(v.LyricsInactiveOpacity, 0.05, 1, 0.42);
+        v.LyricsHighlightColor = VisualizerMediaStore.OptionalColor(v.LyricsHighlightColor);
+        v.LyricsShadow = Clamp(v.LyricsShadow, 0, 1, 0.6);
+        v.VeilOpacity = Clamp(v.VeilOpacity, 0.05, 1, 0.55);
+        v.VeilWidth = Clamp(v.VeilWidth, 0.2, 3, 1);
+        v.VeilHeight = Clamp(v.VeilHeight, 0.2, 3, 1);
+        v.VeilSoftness = Clamp(v.VeilSoftness, 0, 1, 0.6);
+        v.VeilColor = VisualizerMediaStore.OptionalColor(v.VeilColor);
+        v.CreditsX = Clamp(v.CreditsX, 0, 1, 0.035);
+        v.CreditsY = Clamp(v.CreditsY, 0, 1, 0.05);
+        if (!Enum.IsDefined(v.CreditsAlign)) v.CreditsAlign = VisualizerTextAlign.Left;
+        v.CreditsFormat = VisualizerMediaStore.SanitizeCreditsFormat(v.CreditsFormat);
+        v.CreditsColor = VisualizerMediaStore.OptionalColor(v.CreditsColor);
+        v.CreditsSpeed = Clamp(v.CreditsSpeed, 0.5, 2.5, 1);
+        if (!Enum.IsDefined(v.CreditsCase)) v.CreditsCase = VisualizerTextCase.Normal;
+        v.LyricsOrder = Clamp(v.LyricsOrder, -1000, 1000, 0);
+        v.CreditsOrder = Clamp(v.CreditsOrder, -1000, 1000, 1);
+        NormalizeLayers(v);
+    }
+
+    /// <summary>Keeps only layers the renderer can draw, with every value in range and every picture a bare media-folder file.</summary>
+    internal static void NormalizeLayers(DesignVisualizer v)
+    {
+        var kept = new List<SceneLayer>();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var layer in (v.Layers ?? new List<SceneLayer>()).Where(l => l is not null).Take(SceneLimits.MaxLayers))
+        {
+            if (!layer.Normalize(VisualizerMediaStore.IsHexColor, IsLayerAsset, VisualizerMediaStore.SanitizeFontName)) continue;
+            if (!ids.Add(layer.Id)) layer.Id = SceneLayer.NewId();
+            kept.Add(layer);
+        }
+        v.Layers = kept;
+    }
+
+    /// <summary>A layer picture is "" or a bare image or GIF file from the media folder (never a video).</summary>
+    internal static bool IsLayerAsset(string? name) =>
+        string.IsNullOrEmpty(name) ||
+        (VisualizerMediaStore.SanitizeFileName(name) == name &&
+         VisualizerMediaStore.KindForFile(name) is VisualizerBackgroundKind.Image or VisualizerBackgroundKind.Gif);
 
     static double SanitizeArtworkSize(double value) =>
         double.IsFinite(value) ? Math.Clamp(value, 10, 60) : 26;

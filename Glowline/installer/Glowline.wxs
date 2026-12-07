@@ -44,6 +44,11 @@
                 Target="[INSTALLFOLDER]Glowline.exe"
                 WorkingDirectory="INSTALLFOLDER"
                 Icon="AppIcon" />
+      <!-- A double click on a .glow file opens it in Glowline (HKCR is per-user in a per-user install). -->
+      <RegistryValue Root="HKCR" Key=".glow" Value="Glowline.Visualizer" Type="string" />
+      <RegistryValue Root="HKCR" Key="Glowline.Visualizer" Value="Glowline visualizer" Type="string" />
+      <RegistryValue Root="HKCR" Key="Glowline.Visualizer\DefaultIcon" Value="[INSTALLFOLDER]Glowline.exe,0" Type="string" />
+      <RegistryValue Root="HKCR" Key="Glowline.Visualizer\shell\open\command" Value="&quot;[INSTALLFOLDER]Glowline.exe&quot; &quot;%1&quot;" Type="string" />
     </Component>
 
     <Component Id="CommonDesktopComponent" Directory="CommonDesktopFolder" Guid="*" Condition="ALLUSERS = 1">

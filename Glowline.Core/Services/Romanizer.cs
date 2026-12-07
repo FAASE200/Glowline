@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Glowline.Localization;
 
 namespace Glowline.Services;
 
@@ -17,6 +18,27 @@ public static class Romanizer
     /// Returns the romanization, or an empty string if the line has no
     /// script that can be romanized (or is Japanese with kanji).
     /// </summary>
+    /// <summary>
+    /// The automatic mode: romanizes only an alphabet a reader of <paramref name="reader"/> doesn't
+    /// already read. A Korean reader sees Hangul as it is, a Japanese reader kana, a Russian reader Cyrillic.
+    /// </summary>
+    public static string RomanizeFor(string? text, AppLanguage reader)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        foreach (var ch in text)
+        {
+            var native = reader switch
+            {
+                AppLanguage.Korean => IsHangulSyllable(ch) || IsHangulJamo(ch),
+                AppLanguage.Japanese => IsKana(ch),
+                AppLanguage.Russian => IsCyrillic(ch),
+                _ => false,
+            };
+            if (native) return "";
+        }
+        return Romanize(text);
+    }
+
     public static string Romanize(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return "";
