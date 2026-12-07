@@ -85,7 +85,8 @@ public partial class FullscreenWindow
         var v = Visualizer;
 
         VisualizerVignette.Opacity = Math.Clamp(v.BackgroundVignette, 0, 1);
-        var blur = Math.Clamp(v.BackgroundBlur, 0, 30) * VisualizerViewportScale();
+        // A full-screen blur over a playing video is the heaviest effect there is.
+        var blur = App.LowResources ? 0 : Math.Clamp(v.BackgroundBlur, 0, 30) * VisualizerViewportScale();
         if (blur >= 0.5)
         {
             if (VisualizerMediaCanvas.Effect is not BlurEffect effect)

@@ -445,7 +445,7 @@ public partial class FullscreenWindow
             {
                 _settings.Settings.SoundSenseEnabled = on;
                 _settings.ScheduleSave();
-                App.SoundSense?.SetEnabled(on);
+                App.SoundSense?.SetEnabled(on && !App.LowResources);
                 App.MainWindowRef?.RefreshSettingsUi();
             }, "SceneListenTip");
         host.Children.Add(VizHint("SceneListenTip"));

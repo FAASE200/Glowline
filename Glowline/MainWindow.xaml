@@ -48,39 +48,9 @@
         <SolidColorBrush x:Key="ButtonBorder" Color="#23FFFFFF"/>
         <SolidColorBrush x:Key="SliderThumb" Color="#F4F4F6"/>
 
-        <Style x:Key="Section" TargetType="Border">
-            <Setter Property="Background" Value="{DynamicResource SectionFill}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
-            <Setter Property="BorderThickness" Value="{DynamicResource UiSectionBorder}"/>
-            <Setter Property="Padding" Value="{DynamicResource UiSectionPadding}"/>
-            <Setter Property="Margin" Value="{DynamicResource UiSectionMargin}"/>
-            <Setter Property="CornerRadius" Value="{DynamicResource UiRadiusSection}"/>
-        </Style>
 
-        <Style x:Key="SectionTitle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
-            <Setter Property="Typography.Capitals" Value="{DynamicResource UiCapitals}"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-        </Style>
 
-        <Style x:Key="SectionNumber" TargetType="TextBlock">
-            <Setter Property="Visibility" Value="{DynamicResource UiSectionNumberVisibility}"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
-            <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI"/>
-            <Setter Property="Width" Value="26"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-        </Style>
 
-        <Style x:Key="RailLabel" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="MaxWidth" Value="112"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-        </Style>
 
         <Style x:Key="Rule" TargetType="Border">
             <Setter Property="Height" Value="1"/>
@@ -141,66 +111,8 @@
             <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
         </Style>
 
-        <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Padding" Value="9,4"/>
-            <Setter Property="FontSize" Value="11.5"/>
-            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
-        </Style>
 
-        <Style x:Key="LinkButton" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <TextBlock Text="{TemplateBinding Content}"
-                                   Foreground="{TemplateBinding Foreground}"
-                                   FontSize="11.5"
-                                   TextDecorations="Underline"/>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
 
-        <Style x:Key="IndexButton" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="0,5"/>
-            <Setter Property="HorizontalContentAlignment" Value="Left"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Grid>
-                            <Border x:Name="Bd" CornerRadius="{DynamicResource UiRadiusButton}" Background="{DynamicResource Hover}" Opacity="0"/>
-                            <Border x:Name="Bar" Width="2" Background="{DynamicResource Accent}" HorizontalAlignment="Left" Opacity="0"/>
-                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Opacity" Value="1"/>
-                                <Setter TargetName="Bar" Property="Opacity" Value="1"/>
-                                <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Opacity" Value="1"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
 
         <Style TargetType="CheckBox">
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
@@ -1730,16 +1642,26 @@
                             <TextBlock Text="{loc:T PageSystem}" Style="{StaticResource PageTitle}"/>
                             <TextBlock Text="{loc:T PageSystemSub}" Style="{StaticResource PageSubtitle}"/>
 
+                            <TextBlock Text="{loc:T GroupPerformance}" Style="{StaticResource GroupHeader}"/>
+                            <Border Style="{StaticResource Group}">
+                                <StackPanel Style="{StaticResource GroupRows}">
+                                    <controls:SettingRow x:Name="LowResourceRow" Icon="&#xEC48;" Title="{loc:T LowResourceMode}" Description="{loc:T LowResourceModeHint}">
+                                        <CheckBox x:Name="LowResourceCheck" Style="{StaticResource RowSwitch}"
+                                                  Checked="LowResource_Changed" Unchecked="LowResource_Changed"/>
+                                    </controls:SettingRow>
+                                    <controls:SettingRow Icon="&#xE7F8;" Title="{loc:T SoftwareRendering}" Description="{loc:T SoftwareRenderingHint}">
+                                        <CheckBox x:Name="SoftwareRenderCheck" Style="{StaticResource RowSwitch}"
+                                                  Checked="SoftwareRender_Changed" Unchecked="SoftwareRender_Changed"/>
+                                    </controls:SettingRow>
+                                </StackPanel>
+                            </Border>
+
                             <TextBlock Text="{loc:T GroupStartup}" Style="{StaticResource GroupHeader}"/>
                             <Border Style="{StaticResource Group}">
                                 <StackPanel Style="{StaticResource GroupRows}">
                                     <controls:SettingRow Icon="&#xE7E8;" Title="{loc:T StartWithWindows}">
                                         <CheckBox x:Name="StartWithWindowsCheck" Style="{StaticResource RowSwitch}"
                                                   Checked="Startup_Changed" Unchecked="Startup_Changed"/>
-                                    </controls:SettingRow>
-                                    <controls:SettingRow Icon="&#xE7F8;" Title="{loc:T SoftwareRendering}" Description="{loc:T SoftwareRenderingHint}">
-                                        <CheckBox x:Name="SoftwareRenderCheck" Style="{StaticResource RowSwitch}"
-                                                  Checked="SoftwareRender_Changed" Unchecked="SoftwareRender_Changed"/>
                                     </controls:SettingRow>
                                 </StackPanel>
                             </Border>

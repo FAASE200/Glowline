@@ -157,7 +157,7 @@ public partial class FullscreenWindow
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
-        return $"Visualizer {count + 1}";
+        return Loc.F("DesignNameNumber", count + 1);
     }
 
     FrameworkElement CreateLibraryCard(VisualizerLibraryEntry entry)
@@ -468,7 +468,8 @@ public partial class FullscreenWindow
         {
             var preview = CaptureVisualizerPreview();
             var name = VisualizerLibraryService.CleanName(VisualizerLibraryName.Text);
-            await _visualizerLibrary.SaveAsync(name, Visualizer, preview);
+            var saved = await _visualizerLibrary.SaveAsync(name, Visualizer, preview);
+            SetActiveDesignId(saved.Id);
             Log.Write($"visualizer library: saved '{name}' preview={(preview?.Length ?? 0)} bytes");
             VisualizerLibraryName.Text = "";
             await RefreshVisualizerLibraryAsync();
@@ -493,7 +494,10 @@ public partial class FullscreenWindow
         {
             var saved = await _visualizerLibrary.LoadAsync(entry.Id);
             Visualizer.CopyFrom(saved);
+            var wasEnabled = Visualizer.Enabled;
             Visualizer.Enabled = true;
+            SetActiveDesignId(entry.Id);
+            if (!wasEnabled) OnDesignChanged();
             Log.Write($"visualizer library: applied '{entry.Name}' ({Visualizer.BackgroundKind})");
             ReapplyWholeVisualizer();
         }

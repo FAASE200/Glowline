@@ -654,7 +654,7 @@ public partial class FullscreenWindow
                 Log.Write("scene picture size: " + ex.Message);
             }
             var layer = AddSceneLayer(SceneLayerKind.Image, stored, aspect);
-            if (layer is not null) layer.Name = System.IO.Path.GetFileNameWithoutExtension(path) is { Length: > 0 } n ? Clip(n, 40) : layer.Name;
+            if (layer is not null) layer.Name = System.IO.Path.GetFileNameWithoutExtension(path) is { Length: > 0 } n ? Shorten(n, 40) : layer.Name;
             return layer is not null;
         }
         catch (Exception ex)
@@ -665,5 +665,5 @@ public partial class FullscreenWindow
         }
     }
 
-    static string Clip(string text, int max) => text.Length <= max ? text : text[..max];
+    static string Shorten(string text, int max) => text.Length <= max ? text : text[..max];
 }

@@ -127,19 +127,7 @@
             <Setter Property="Typography.Capitals" Value="{DynamicResource UiCapitals}"/>
         </Style>
 
-        <Style x:Key="SettingsSectionNumber" TargetType="TextBlock">
-            <Setter Property="Visibility" Value="{DynamicResource UiSectionNumberVisibility}"/>
-            <Setter Property="FontSize" Value="10.5"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="{DynamicResource SettingsAccent}"/>
-            <Setter Property="Width" Value="24"/>
-        </Style>
 
-        <Style x:Key="SettingsDivider" TargetType="Border">
-            <Setter Property="Height" Value="1"/>
-            <Setter Property="Background" Value="{DynamicResource SettingsLine}"/>
-            <Setter Property="Margin" Value="0,18,0,14"/>
-        </Style>
 
         <Style x:Key="SettingsSwitch" TargetType="CheckBox">
             <Setter Property="Cursor" Value="Hand"/>
@@ -465,6 +453,35 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="{DynamicResource UiRadiusSection}"/>
             <Setter Property="Margin" Value="0,0,0,16"/>
+        </Style>
+
+        <Style x:Key="QuickDesignCard" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Root" Background="Transparent" RenderTransformOrigin="0.5,0.5">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Opacity" Value="0.86"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Root" Property="Opacity" Value="0.86"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Root" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <ScaleTransform ScaleX="0.97" ScaleY="0.97"/>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style x:Key="QuickGroupHeader" TargetType="TextBlock">
@@ -1088,6 +1105,22 @@
                             <Style TargetType="ScrollBar" BasedOn="{StaticResource SettingsScrollBar}"/>
                         </ScrollViewer.Resources>
                         <StackPanel Margin="0,0,4,0">
+                            <TextBlock Text="{loc:T SettingsSectionVisualizer}" Style="{StaticResource QuickGroupHeader}"/>
+                            <Border Style="{StaticResource QuickGroup}">
+                                <StackPanel Margin="12,12,12,12">
+                                    <!-- Filled in code: the default look first, then every saved design, each with its picture. -->
+                                    <UniformGrid x:Name="QuickDesignsList" Columns="2" Margin="-5,-5,-5,5"/>
+                                    <Button x:Name="SettingsEditVisualizerButton" HorizontalAlignment="Stretch" Padding="12,8" Margin="0,4,0,0"
+                                            Style="{StaticResource SettingsAction}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE70F;" FontFamily="{StaticResource IconFont}" FontSize="12"
+                                                       VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="SettingsEditVisualizerText" Text="{loc:T VisualizerEdit}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+
                             <TextBlock Text="{loc:T SettingsSectionPlayback}" Style="{StaticResource QuickGroupHeader}"/>
                             <Border Style="{StaticResource QuickGroup}">
                                 <StackPanel>
@@ -1160,26 +1193,6 @@
                                         <controls:SettingRow.Below>
                                             <Slider x:Name="SettingsFontSlider" Minimum="70" Maximum="160" Value="100"
                                                     Style="{StaticResource SettingsSlider}" AutomationProperties.Name="{loc:T Size}"/>
-                                        </controls:SettingRow.Below>
-                                    </controls:SettingRow>
-                                </StackPanel>
-                            </Border>
-
-                            <TextBlock Text="{loc:T SettingsSectionVisualizer}" Style="{StaticResource QuickGroupHeader}"/>
-                            <Border Style="{StaticResource QuickGroup}">
-                                <StackPanel>
-                                    <controls:SettingRow Icon="&#xE7F4;" Title="{loc:T VisualizerMode}" Description="{loc:T VisualizerModeSub}">
-                                        <CheckBox x:Name="SettingsVisualizerCheck" Style="{StaticResource SettingsSwitch}"
-                                                  AutomationProperties.Name="{loc:T VisualizerMode}"/>
-                                        <controls:SettingRow.Below>
-                                            <Button x:Name="SettingsEditVisualizerButton" HorizontalAlignment="Stretch" Padding="12,8"
-                                                    Style="{StaticResource SettingsAction}">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="&#xE70F;" FontFamily="{StaticResource IconFont}" FontSize="12"
-                                                               VerticalAlignment="Center"/>
-                                                    <TextBlock Text="{loc:T VisualizerEdit}" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                                                </StackPanel>
-                                            </Button>
                                         </controls:SettingRow.Below>
                                     </controls:SettingRow>
                                 </StackPanel>

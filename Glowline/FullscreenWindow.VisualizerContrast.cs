@@ -138,7 +138,7 @@ public partial class FullscreenWindow
         MeasureVisualizerContrast(force: true);
         if (_contrastTimer is null)
         {
-            _contrastTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
+            _contrastTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(App.LowResources ? 3 : 1) };
             _contrastTimer.Tick += (_, __) => MeasureVisualizerContrast(force: false);
         }
         if (!_contrastTimer.IsEnabled) _contrastTimer.Start();

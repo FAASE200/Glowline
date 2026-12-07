@@ -113,7 +113,7 @@ public partial class FullscreenWindow : Window
     double _appliedDesignSpacing = -1;
     DesignAlignment _appliedDesignAlignment = (DesignAlignment)(-1);
     LyricAnimation _appliedDesignWordAnimation = (LyricAnimation)(-1);
-    string _appliedVisualizerKey = "";
+    VisualizerStyle _appliedVisualizerKey;
     int _appliedDesignWordMs = -1;
     double _appliedDesignWordIntensity = -1;
     bool _appliedDesignReduceMotion;
@@ -198,6 +198,7 @@ public partial class FullscreenWindow : Window
         _lyrics.Changed += OnLyricsChanged;
         _media.SnapshotChanged += OnSnapshot;
         App.Designs.ActiveChanged += OnDesignChanged;
+        App.LowResourcesChanged += OnLowResourcesChanged;
         // While any Rendering handler is attached WPF redraws at the monitor's
         // refresh rate, so the frame loop is only attached while it is visible.
         IsVisibleChanged += (_, __) => SyncFrameLoop();
@@ -229,6 +230,7 @@ public partial class FullscreenWindow : Window
             _lyrics.Changed -= OnLyricsChanged;
             _media.SnapshotChanged -= OnSnapshot;
             App.Designs.ActiveChanged -= OnDesignChanged;
+            App.LowResourcesChanged -= OnLowResourcesChanged;
             ThemePaletteService.Changed -= OnThemePaletteChanged;
             InterfaceStyleService.Changed -= OnInterfaceStyleChanged;
             _idleTimer.Stop();
@@ -483,7 +485,7 @@ public partial class FullscreenWindow : Window
             animations.WordDurationMs == _appliedDesignWordMs &&
             Math.Abs(animations.WordIntensity - _appliedDesignWordIntensity) < 0.001 &&
             design.ReduceMotion == _appliedDesignReduceMotion &&
-            string.Equals(VisualizerStyleKey(), _appliedVisualizerKey, StringComparison.Ordinal) &&
+            VisualizerStyleKey() == _appliedVisualizerKey &&
             string.Equals(s.LyricsFontFamily, _appliedFont, StringComparison.Ordinal) &&
             string.Equals(s.LyricsFontWeight, _appliedWeight, StringComparison.Ordinal) &&
             Math.Abs(scale - _appliedScale) < 0.001 &&
@@ -561,7 +563,7 @@ public partial class FullscreenWindow : Window
         if (_wordLine is not null)
         {
             _wordLine.FadeTime = _wordFade;
-            _wordLine.Style = MapWordAnimation(design.Animations.WordAnimation);
+            _wordLine.Style = EffectiveWordStyle(design.Animations.WordAnimation);
             _wordLine.MotionStrength = Math.Clamp(design.Animations.WordIntensity, 0, 1);
         }
         if (_blocks.Count > 0)
@@ -901,6 +903,9 @@ public partial class FullscreenWindow : Window
             (now - _lastFrame).TotalMilliseconds < 33)
             return;
 
+        // Low resources: 60 fps is plenty for lyrics, and high refresh screens no longer double the work.
+        if (App.LowResources && (now - _lastFrame).TotalMilliseconds < 15.5) return;
+
         // Paused: nothing moves much, so there's no need to run at monitor speed.
         if (!_lyrics.IsPlaying && (now - _lastFrame).TotalMilliseconds < 50) return;
 
@@ -910,7 +915,7 @@ public partial class FullscreenWindow : Window
 
         ApplySoundSense(dt);
         ApplyCoverMotion(dt);
-        DesignParticles.Update(dt, App.SoundSense?.Beat ?? 0);
+        if (!App.LowResources) DesignParticles.Update(dt, App.SoundSense?.Beat ?? 0);
         ApplyTextStyle(false);
         UpdateScene(dt);
 
@@ -1012,7 +1017,7 @@ public partial class FullscreenWindow : Window
     {
         var s = _settings.Settings;
         var design = App.Designs.Active;
-        var enabled = s.SoundSenseEnabled && design.Background.BeatReactive && !design.ReduceMotion;
+        var enabled = App.SoundSenseOn && design.Background.BeatReactive && !design.ReduceMotion;
         var intensity = enabled ? Math.Clamp(s.SoundSenseIntensity, 0, 1) : 0;
 
         void ResetVisuals()
@@ -1054,7 +1059,13 @@ public partial class FullscreenWindow : Window
     {
         var pos = Math.Max(0, _lyrics.GetDisplayPosition());
         var duration = _lyrics.Track?.DurationSeconds ?? _media.LastSnapshot?.DurationSeconds;
-        var durationText = duration is > 0 ? FormatClock(duration.Value) : "--:--";
+        var durationSeconds = duration is > 0 ? (int)duration.Value : -1;
+        if (durationSeconds != _durationTextSeconds)
+        {
+            _durationTextSeconds = durationSeconds;
+            _durationText = durationSeconds >= 0 ? FormatClock(duration!.Value) : "--:--";
+        }
+        var durationText = _durationText;
 
         var darkWidth = ProgressTrack.ActualWidth;
         if (darkWidth > 1)
@@ -1082,6 +1093,9 @@ public partial class FullscreenWindow : Window
             LightPosText.Text = text;
         }
     }
+
+    int _durationTextSeconds = int.MinValue;
+    string _durationText = "--:--";
 
     static string FormatClock(double seconds) =>
         TimeSpan.FromSeconds(seconds).ToString(seconds >= 3600 ? @"h\:mm\:ss" : @"m\:ss");

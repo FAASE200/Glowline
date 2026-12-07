@@ -127,7 +127,7 @@ public partial class FullscreenWindow
         if (index >= 0 && index < _blocks.Count)
         {
             var block = _blocks[index];
-            block.Effect = _centeredTheme ? _fusionGlow : _darkGlow;
+            block.Effect = App.LowResources ? null : _centeredTheme ? _fusionGlow : _darkGlow;
             var highlight = new WordHighlightLine(
                 block,
                 _wordDim,
@@ -137,7 +137,7 @@ public partial class FullscreenWindow
                 BackgroundColor = _backgroundVocal,
                 // Backing vocals used to light up in plain white, invisible on light backgrounds.
                 BackgroundBrightColor = _wordBright,
-                Style = MapWordAnimation(App.Designs.Active.Animations.WordAnimation),
+                Style = EffectiveWordStyle(App.Designs.Active.Animations.WordAnimation),
                 MotionStrength = Math.Clamp(App.Designs.Active.Animations.WordIntensity, 0, 1),
             };
             highlight.SetLine(EffectiveLine(_lines[index]));
@@ -523,7 +523,7 @@ public partial class FullscreenWindow
     readonly List<double> _lineBlur = new();
     readonly List<BlurEffect?> _lineBlurEffects = new();
 
-    bool LineBlurOn => TimedScrollOn && RenderOptions.ProcessRenderMode != System.Windows.Interop.RenderMode.SoftwareOnly &&
+    bool LineBlurOn => TimedScrollOn && !App.LowResources && RenderOptions.ProcessRenderMode != System.Windows.Interop.RenderMode.SoftwareOnly &&
                        (RenderCapability.Tier >> 16) >= 2;
 
     /// <summary>Eases every line toward being current (1) or not (0). Returns whether lines are scaled.</summary>

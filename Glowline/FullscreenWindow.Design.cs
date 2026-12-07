@@ -35,6 +35,23 @@ public partial class FullscreenWindow
         if (_settingsPanelOpen) LoadSettingsPanel();
     }
 
+    /// <summary>Low resources mode was switched: rebuild the effects with or without the heavy parts.</summary>
+    void OnLowResourcesChanged()
+    {
+        if (!_isOpen) return;
+        if (_currentLine >= 0 && _currentLine < _blocks.Count)
+        {
+            // The current line is built again on the next frame, with the right word style and glow.
+            SetBlockPlain(_currentLine);
+            _blocks[_currentLine].Effect = null;
+            _currentLine = int.MinValue;
+        }
+        if (_contrastTimer is not null) _contrastTimer.Interval = TimeSpan.FromSeconds(App.LowResources ? 3 : 1);
+        OnDesignChanged();
+        ApplyAnimatedCoverSetting();
+        if (_visualizerActive) LayoutVisualizerBackground();
+    }
+
     void ApplyDesignProfile()
     {
         var design = App.Designs.Active;
@@ -217,7 +234,7 @@ public partial class FullscreenWindow
         DarkCoverMask.CornerRadius = new CornerRadius(fusion ? 0 : a.CornerRadius);
         DarkCoverMask.BorderThickness = new Thickness(fusion ? 2 : a.BorderThickness);
         DarkCoverMask.BorderBrush = new SolidColorBrush(fusion ? _fusionBackground : _customAccent);
-        var shadow = fusion || a.ShadowOpacity <= 0
+        var shadow = fusion || a.ShadowOpacity <= 0 || App.LowResources
             ? null
             : new DropShadowEffect
             {
@@ -228,7 +245,7 @@ public partial class FullscreenWindow
                 RenderingBias = RenderingBias.Performance,
             };
         LightCoverBorder.Effect = shadow;
-        DarkCoverBorder.Effect = a.Fusion || a.ShadowOpacity <= 0
+        DarkCoverBorder.Effect = a.Fusion || a.ShadowOpacity <= 0 || App.LowResources
             ? null
             : new DropShadowEffect
             {
@@ -266,7 +283,7 @@ public partial class FullscreenWindow
         DesignParticles.Kind = design.Background.Particles;
         DesignParticles.Intensity = design.Background.ParticleIntensity;
         DesignParticles.ReducedMotion = design.ReduceMotion;
-        if (design.Background.Particles == ParticleKind.None || design.Visualizer.Enabled) DesignParticles.Stop();
+        if (design.Background.Particles == ParticleKind.None || design.Visualizer.Enabled || App.LowResources) DesignParticles.Stop();
         else DesignParticles.Start();
     }
 
@@ -334,7 +351,11 @@ public partial class FullscreenWindow
     }
 
     static WordAnimationStyle MapWordAnimation(LyricAnimation animation) =>
-        (WordAnimationStyle)Enum.Parse(typeof(WordAnimationStyle), animation.ToString());
+        Enum.TryParse<WordAnimationStyle>(animation.ToString(), out var style) ? style : WordAnimationStyle.Fade;
+
+    /// <summary>Word motion builds one element per word; in low resources mode the plain fade keeps each line a single text run.</summary>
+    static WordAnimationStyle EffectiveWordStyle(LyricAnimation animation) =>
+        App.LowResources ? WordAnimationStyle.Fade : MapWordAnimation(animation);
 
     static FontWeight MapFontWeight(string weight) => weight switch
     {

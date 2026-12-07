@@ -62,16 +62,18 @@ public partial class FullscreenWindow
     // ------------------------------------------------------------------
     // Style values used by the lyrics renderer
 
-    /// <summary>Everything about the visualizer that changes how the lyric lines are built.</summary>
-    string VisualizerStyleKey()
+    /// <summary>Everything about the design that changes how the lyric lines are built.</summary>
+    /// <remarks>A value type, so the per-frame "did the style change?" check allocates nothing.</remarks>
+    readonly record struct VisualizerStyle(string Font, string FontFile, string Weight, VisualizerTextAlign Align,
+        VisualizerTextCase Case, double Scale, double LineHeight, double Spacing, double Viewport);
+
+    VisualizerStyle VisualizerStyleKey()
     {
-        if (!_visualizerActive) return "";
+        if (!_visualizerActive) return default;
         var v = Visualizer;
-        return string.Join("|", v.LyricsFont, v.LyricsFontFile, v.LyricsWeight, v.LyricsAlign, v.LyricsCase,
-            v.LyricsScale.ToString("0.###", CultureInfo.InvariantCulture),
-            v.LyricsLineHeight.ToString("0.###", CultureInfo.InvariantCulture),
-            v.LyricsSpacing.ToString("0.###", CultureInfo.InvariantCulture),
-            VisualizerViewportScale().ToString("0.###", CultureInfo.InvariantCulture));
+        return new VisualizerStyle(v.LyricsFont, v.LyricsFontFile, v.LyricsWeight, v.LyricsAlign, v.LyricsCase,
+            Math.Round(v.LyricsScale, 3), Math.Round(v.LyricsLineHeight, 3), Math.Round(v.LyricsSpacing, 3),
+            Math.Round(VisualizerViewportScale(), 3));
     }
 
     /// <summary>The visualizer's own font, or null when the design's font applies.</summary>

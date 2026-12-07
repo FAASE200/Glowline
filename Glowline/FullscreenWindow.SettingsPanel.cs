@@ -90,6 +90,12 @@ public partial class FullscreenWindow
         var s = _settings.Settings;
         SettingsAnimatedCheck.IsChecked = s.AnimatedCoversEnabled;
         SettingsSoundSenseCheck.IsChecked = s.SoundSenseEnabled;
+        foreach (var check in new[] { SettingsSoundSenseCheck, SettingsAnimatedCheck })
+        {
+            check.IsEnabled = !App.LowResources;
+            check.ToolTip = App.LowResources ? Loc.T("LowResourceBlocked") : null;
+            ToolTipService.SetShowOnDisabled(check, true);
+        }
         SettingsSourceLrcmux.IsChecked = s.LyricsSource == LyricSource.Lrcmux;
         SettingsSourceLyricsPlus.IsChecked = s.LyricsSource == LyricSource.LyricsPlus;
         SettingsSourceLrclib.IsChecked = s.LyricsSource == LyricSource.Lrclib;
@@ -113,7 +119,7 @@ public partial class FullscreenWindow
         SettingsAnimatedCoverSizeText.Text = $"{(int)artwork.AnimatedSizePercent}%";
         SettingsFullscreenRadio.IsChecked = !_windowed;
         SettingsWindowedRadio.IsChecked = _windowed;
-        SettingsVisualizerCheck.IsChecked = App.Designs.Active.Visualizer.Enabled;
+        _ = RefreshQuickDesignsAsync();
         _loadingSettingsPanel = false;
     }
 
@@ -139,7 +145,7 @@ public partial class FullscreenWindow
         var on = SettingsSoundSenseCheck.IsChecked == true;
         _settings.Settings.SoundSenseEnabled = on;
         _settings.ScheduleSave();
-        App.SoundSense?.SetEnabled(on);
+        App.SoundSense?.SetEnabled(on && !App.LowResources);
         App.MainWindowRef?.RefreshSettingsUi();
     }
 

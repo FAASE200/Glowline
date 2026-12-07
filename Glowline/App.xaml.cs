@@ -38,9 +38,31 @@ public partial class App : Application
     public static GlobalHotkeyService? Hotkeys { get; private set; }
     public static NowPlayingHub? NowPlaying { get; private set; }
 
+    /// <summary>Low resources mode: blur, glow, particles, SoundSense and animated covers stay off and the frame rate is capped.</summary>
+    public static bool LowResources => Settings?.Settings.LowResourceMode == true;
+
+    public static bool SoundSenseOn => Settings.Settings.SoundSenseEnabled && !LowResources;
+
+    public static bool AnimatedCoversOn => Settings.Settings.AnimatedCoversEnabled && !LowResources;
+
+    public static event Action? LowResourcesChanged;
+
+    public static void SetLowResources(bool on)
+    {
+        if (Settings.Settings.LowResourceMode == on) return;
+        Settings.Settings.LowResourceMode = on;
+        Settings.Settings.LowResourceModeDecided = true;
+        Settings.ScheduleSave();
+        Log.Write($"low resources mode {(on ? "on" : "off")}");
+        SoundSense?.SetEnabled(SoundSenseOn);
+        LowResourcesChanged?.Invoke();
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // Avoid blocking gen2 collections while lyrics animate; the app's heap is small.
+        System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
         var dataDirOverride = Environment.GetEnvironmentVariable("GLOWLINE_DATA_DIR");
         if (!string.IsNullOrWhiteSpace(dataDirOverride))
             StoragePaths.DataDirectory = dataDirOverride;
@@ -170,6 +192,14 @@ public partial class App : Application
             Settings.Settings.InterfaceStyle = InterfaceStyle.Apple;
             Settings.ScheduleSave();
         }
+        if (!Settings.Settings.LowResourceModeDecided && !SnapshotMode)
+        {
+            // First launch: pick the mode that suits this computer. The user can change it in the settings.
+            Settings.Settings.LowResourceMode = DeviceProfile.IsLowEnd(out var device);
+            Settings.Settings.LowResourceModeDecided = true;
+            Settings.ScheduleSave();
+            Log.Write($"low resources mode {(Settings.Settings.LowResourceMode ? "on" : "off")} for this device ({device})");
+        }
         InterfaceStyleService.Apply(Settings.Settings.InterfaceStyle);
         UiMotion.Register();
         var qaLanguage = Environment.GetEnvironmentVariable("GLOWLINE_QA_LANG");
@@ -208,7 +238,7 @@ public partial class App : Application
         Media.SnapshotChanged += Lyrics.OnSnapshot;
 
         SoundSense = new SoundSenseService();
-        if (!SnapshotMode && Settings.Settings.SoundSenseEnabled)
+        if (!SnapshotMode && SoundSenseOn)
             SoundSense.SetEnabled(true);
 
         var coverProbe = GetArgValue(e.Args, "--coverprobe");
@@ -933,6 +963,8 @@ public partial class App : Application
                         await Task.Delay(600);
                         SnapshotWindow(fullscreen, Path.Combine(dir, $"style-{tag}-menu-{menu}.png"), ground);
                     }
+                    // A saved design, so the next quick menu shows a card beside the default one.
+                    await fullscreen.DebugEnsureSavedDesignAsync("Neon");
                     fullscreen.DebugSetVisualizer(false, null, editing: false);
                     await Task.Delay(400);
                 }

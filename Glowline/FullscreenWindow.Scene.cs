@@ -313,7 +313,7 @@ public partial class FullscreenWindow
                 if (animate)
                 {
                     var frames = DecodeGif(path, cts.Token);
-                    if (frames.Count > 0) return (Frames: frames, First: (BitmapSource)frames[0].Frame);
+                    if (frames.Count > 0) return (Frames: frames, First: (BitmapSource?)frames[0].Frame);
                 }
                 var bmp = new BitmapImage();
                 bmp.BeginInit();
@@ -322,7 +322,7 @@ public partial class FullscreenWindow
                 bmp.UriSource = new Uri(path);
                 bmp.EndInit();
                 bmp.Freeze();
-                return (Frames: (List<(BitmapSource Frame, TimeSpan Delay)>?)null, First: (BitmapSource)bmp);
+                return (Frames: (List<(BitmapSource Frame, TimeSpan Delay)>?)null, First: (BitmapSource?)bmp);
             }
             catch (Exception ex)
             {
@@ -473,7 +473,7 @@ public partial class FullscreenWindow
         var design = App.Designs.Active;
         var calm = design.ReduceMotion;
         var sense = App.SoundSense;
-        var live = _settings.Settings.SoundSenseEnabled && sense is not null && !calm;
+        var live = App.SoundSenseOn && sense is not null && !calm;
 
         var frame = AudioFrame.Silence(_sceneTime);
         var bands = _sceneBands.AsSpan();
@@ -485,7 +485,7 @@ public partial class FullscreenWindow
         }
         var hasSignal = haveBands || frame.Energy > 0.01f;
         _sceneDemo = false;
-        if (!calm && !hasSignal && (_visualizerEditing && _sceneDemoForced || _visualizerEditing && !_settings.Settings.SoundSenseEnabled || _sceneDemoForced))
+        if (!calm && !hasSignal && (_visualizerEditing && _sceneDemoForced || _visualizerEditing && !App.SoundSenseOn || _sceneDemoForced))
         {
             frame = DemoFrame(_sceneTime);
             FillDemoBands(_sceneTime, bands);
@@ -559,7 +559,8 @@ public partial class FullscreenWindow
         item.Move.Y = (pose.OffsetY + sy) * h;
         item.Root.Opacity = Math.Clamp(l.Opacity + pose.OpacityAdd, 0, 1);
 
-        var blur = Math.Clamp(l.Blur + pose.Blur, 0, SceneLimits.MaxBlur);
+        var low = App.LowResources;
+        var blur = low ? 0 : Math.Clamp(l.Blur + pose.Blur, 0, SceneLimits.MaxBlur);
         if (blur > 0.2)
         {
             if (item.Blur is null) item.Blur = new BlurEffect { RenderingBias = RenderingBias.Performance };
@@ -571,8 +572,8 @@ public partial class FullscreenWindow
             item.Root.Effect = null;
         }
 
-        var shadow = l.ShadowOpacity;
-        var glow = pose.Glow;
+        var shadow = low ? 0 : l.ShadowOpacity;
+        var glow = low ? 0 : pose.Glow;
         if (shadow > 0.01 || glow > 0.01)
         {
             item.Glow ??= new DropShadowEffect { ShadowDepth = 0, RenderingBias = RenderingBias.Performance };

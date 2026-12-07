@@ -85,8 +85,6 @@ public partial class FullscreenWindow
             if (!Visualizer.Enabled) SetVisualizerEnabled(true);
             BeginVisualizerEditing();
         };
-        SettingsVisualizerCheck.Checked += (_, __) => OnVisualizerSwitch(true);
-        SettingsVisualizerCheck.Unchecked += (_, __) => OnVisualizerSwitch(false);
         VisualizerDoneButton.Click += (_, __) => EndVisualizerEditing();
         VisualizerBackgroundButton.Click += (_, __) =>
             OpenVisualizerMenu(VisualizerMenuKind.Background, VisualizerEditBar);
@@ -233,17 +231,6 @@ public partial class FullscreenWindow
         ApplyVisualizerBackdrop();
         StartVisualizerContrast();
         SyncVisualizerPlayback();
-    }
-
-    void OnVisualizerSwitch(bool on)
-    {
-        if (_loadingSettingsPanel) return;
-        SetVisualizerEnabled(on);
-        if (on)
-        {
-            CloseSettingsPanel();
-            BeginVisualizerEditing();
-        }
     }
 
     void SetVisualizerEnabled(bool on)

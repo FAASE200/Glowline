@@ -250,7 +250,7 @@ public partial class FullscreenWindow
     void UpdateLightArtSize(bool animate = false)
     {
         var design = App.Designs.Active;
-        var animated = _animatedReady && _settings.Settings.AnimatedCoversEnabled;
+        var animated = _animatedReady && App.AnimatedCoversOn;
         var sizePercent = animated ? design.Artwork.AnimatedSizePercent : design.Artwork.SizePercent;
         var side = ScaledCoverSide(ActualWidth, ActualHeight, sizePercent, light: true);
         var darkSide = ScaledCoverSide(ActualWidth, ActualHeight, sizePercent, light: false);

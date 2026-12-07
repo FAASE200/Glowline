@@ -169,7 +169,7 @@ public partial class MainWindow : Window
             if (!IsVisible) return;
             UpdatePositionText();
             UpdateSoundSenseUi();
-            if (_settings.Settings.SoundSenseEnabled) App.SoundSense?.EnsureStarted();
+            if (App.SoundSenseOn) App.SoundSense?.EnsureStarted();
         };
         _uiTimer.Start();
 
@@ -614,13 +614,6 @@ public partial class MainWindow : Window
 
     public void DebugScrollToDesigner() => Reveal(DesignerCard);
 
-    void JumpToSection_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: string name }) return;
-        if (FindName(name) is FrameworkElement target)
-            Reveal(target);
-    }
-
     void LoadSettingsIntoUi()
     {
         var s = _settings.Settings;
@@ -657,6 +650,8 @@ public partial class MainWindow : Window
 
         StartWithWindowsCheck.IsChecked = Autostart.IsEnabled();
         SoftwareRenderCheck.IsChecked = s.SoftwareRendering;
+        LowResourceCheck.IsChecked = s.LowResourceMode;
+        ApplyLowResourceUi();
         CoverPaletteCheck.IsChecked = s.CoverPaletteEnabled;
         ThemeLightRadio.IsChecked = s.InterfaceTheme == InterfaceTheme.Light;
         ThemeDarkRadio.IsChecked = s.InterfaceTheme == InterfaceTheme.Dark;
@@ -986,7 +981,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            var bmp = DecodeArt(bytes);
+            var bmp = await Task.Run(() => DecodeArt(bytes));
             if (key != _artKey) return;
             if (bmp is null)
             {
@@ -1264,7 +1259,7 @@ public partial class MainWindow : Window
         var on = SoundSenseCheck.IsChecked == true;
         _settings.Settings.SoundSenseEnabled = on;
         _settings.ScheduleSave();
-        App.SoundSense?.SetEnabled(on);
+        App.SoundSense?.SetEnabled(on && !App.LowResources);
         UpdateSoundSenseUi();
     }
 
@@ -1523,6 +1518,26 @@ public partial class MainWindow : Window
         if (_loading) return;
         var enabled = StartWithWindowsCheck.IsChecked == true;
         Autostart.Set(enabled);
+    }
+
+    void LowResource_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        App.SetLowResources(LowResourceCheck.IsChecked == true);
+        ApplyLowResourceUi();
+    }
+
+    /// <summary>Features the low resources mode keeps off can't be switched on while it is active.</summary>
+    void ApplyLowResourceUi()
+    {
+        var low = App.LowResources;
+        var note = low ? Loc.T("LowResourceBlocked") : null;
+        foreach (var check in new[] { SoundSenseCheck, AnimatedCoverCheck })
+        {
+            check.IsEnabled = !low;
+            check.ToolTip = note;
+            ToolTipService.SetShowOnDisabled(check, true);
+        }
     }
 
     void SoftwareRender_Changed(object sender, RoutedEventArgs e)

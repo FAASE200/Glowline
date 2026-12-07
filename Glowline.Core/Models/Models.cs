@@ -182,4 +182,12 @@ public sealed class AppSettings
     public int ShareStyle { get; set; }
     /// <summary>Shape of the share image: 0 portrait 4:5, 1 story 9:16, 2 square 1:1.</summary>
     public int ShareFormat { get; set; }
+
+    // ---- 1.0.0 ----
+    /// <summary>Turns off the heavy effects (blur, glow, particles, SoundSense, animated covers) and caps the frame rate.</summary>
+    public bool LowResourceMode { get; set; }
+    /// <summary>Whether the low resources mode was already chosen for this computer (on the first launch, or by the user).</summary>
+    public bool LowResourceModeDecided { get; set; }
+    /// <summary>The saved design (from the designs library) that is in use; empty for the default look.</summary>
+    public string ActiveDesignId { get; set; } = "";
 }
