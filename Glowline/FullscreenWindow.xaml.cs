@@ -661,7 +661,7 @@ public partial class FullscreenWindow : Window
 
     void HideChrome()
     {
-        if (!_isOpen || _settingsPanelOpen || _visualizerEditing) return;
+        if (!_isOpen || _settingsPanelOpen || _visualizerEditing || TourActive) return;
         _chromeHidden = true;
         ChromeLayer.IsEnabled = false;
         var anim = new DoubleAnimation(ChromeLayer.Opacity, 0, TimeSpan.FromMilliseconds(320))

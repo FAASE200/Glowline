@@ -33,6 +33,9 @@ public sealed class SettingsService : IAppSettingsStore
 
     public AppSettings Settings { get; private set; } = new();
 
+    /// <summary>No settings file existed when Glowline started: a fresh install.</summary>
+    public bool IsFirstRun { get; private set; } = true;
+
     public SettingsService()
     {
         try
@@ -41,6 +44,7 @@ public sealed class SettingsService : IAppSettingsStore
             Directory.CreateDirectory(CacheDir);
             if (File.Exists(_path))
             {
+                IsFirstRun = false;
                 var loaded = TryLoad();
                 if (loaded is not null)
                 {

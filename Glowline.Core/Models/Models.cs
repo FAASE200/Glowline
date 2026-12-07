@@ -190,4 +190,10 @@ public sealed class AppSettings
     public bool LowResourceModeDecided { get; set; }
     /// <summary>The saved design (from the designs library) that is in use; empty for the default look.</summary>
     public string ActiveDesignId { get; set; } = "";
+    /// <summary>The version that ran last time ("" before 1.0.0): decides the tour and the What's new card.</summary>
+    public string LastRunVersion { get; set; } = "";
+    /// <summary>The guided tour of the app was shown (finished or skipped).</summary>
+    public bool TutorialDone { get; set; }
+    /// <summary>The tour of the design editor was shown.</summary>
+    public bool DesignTutorialDone { get; set; }
 }

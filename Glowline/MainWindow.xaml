@@ -1663,6 +1663,9 @@
                                         <CheckBox x:Name="StartWithWindowsCheck" Style="{StaticResource RowSwitch}"
                                                   Checked="Startup_Changed" Unchecked="Startup_Changed"/>
                                     </controls:SettingRow>
+                                    <controls:SettingRow Icon="&#xE897;" Title="{loc:T TourReplay}" Description="{loc:T TourReplayHint}">
+                                        <Button Content="{loc:T TourReplayButton}" Style="{StaticResource RowButton}" Click="ReplayTour_Click"/>
+                                    </controls:SettingRow>
                                 </StackPanel>
                             </Border>
 
@@ -1722,7 +1725,7 @@
                                 </StackPanel>
                             </Border>
 
-                            <TextBlock Text="{loc:T DiagnosticsTitle}" Style="{StaticResource GroupHeader}"/>
+                            <TextBlock x:Name="DiagnosticsHeader" Text="{loc:T DiagnosticsTitle}" Style="{StaticResource GroupHeader}"/>
                             <Border x:Name="SectionDiagnostics" Style="{StaticResource Group}" Padding="16,12">
                                 <Expander x:Name="DiagExpander" Style="{StaticResource DiagExpanderStyle}">
                                     <Expander.Header>

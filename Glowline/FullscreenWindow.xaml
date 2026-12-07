@@ -1106,7 +1106,7 @@
                         </ScrollViewer.Resources>
                         <StackPanel Margin="0,0,4,0">
                             <TextBlock Text="{loc:T SettingsSectionVisualizer}" Style="{StaticResource QuickGroupHeader}"/>
-                            <Border Style="{StaticResource QuickGroup}">
+                            <Border x:Name="QuickDesignsGroup" Style="{StaticResource QuickGroup}">
                                 <StackPanel Margin="12,12,12,12">
                                     <!-- Filled in code: the default look first, then every saved design, each with its picture. -->
                                     <UniformGrid x:Name="QuickDesignsList" Columns="2" Margin="-5,-5,-5,5"/>

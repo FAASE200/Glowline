@@ -149,6 +149,11 @@ public partial class MainWindow : Window
         Loaded += (_, __) => Dispatcher.BeginInvoke(
             new Action(FitToCurrentMonitor), DispatcherPriority.Loaded);
         PathInfo.Text = Loc.F("DataPathFormat", SettingsService.DataDir);
+        if (!ShowDiagnostics)
+        {
+            DiagnosticsHeader.Visibility = Visibility.Collapsed;
+            SectionDiagnostics.Visibility = Visibility.Collapsed;
+        }
         LoadSettingsIntoUi();
         UpdateCaptionGlyphs();
         RefreshDesignerUi();
@@ -1134,8 +1139,12 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>The SMTC log was a tool for the 0.x test versions; release versions leave it out.</summary>
+    static bool ShowDiagnostics => UpdateService.CurrentVersion.Major == 0;
+
     void AppendDiag(SessionSnapshot snap)
     {
+        if (!ShowDiagnostics) return;
         var age = (DateTimeOffset.Now - snap.TimelineLastUpdated).TotalSeconds;
         var disp = _lyrics.GetDisplayPosition();
         var dur = snap.DurationSeconds is { } d ? d.ToString("F1") : "-";
@@ -1430,6 +1439,13 @@ public partial class MainWindow : Window
     void AutoLyrics_Click(object sender, RoutedEventArgs e) => _lyrics.ClearManualOverride();
 
     void Fullscreen_Click(object sender, RoutedEventArgs e) => OpenFullscreen();
+
+    void ReplayTour_Click(object sender, RoutedEventArgs e)
+    {
+        OpenFullscreen();
+        App.Primary?.Dispatcher.BeginInvoke(new Action(() => App.Primary?.StartAppTour()),
+            System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+    }
 
     void Prev_Click(object sender, RoutedEventArgs e) => _ = _media.SkipPreviousAsync();
 

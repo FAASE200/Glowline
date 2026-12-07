@@ -818,6 +818,8 @@ public partial class FullscreenWindow
         VisualizerEditBar.BeginAnimation(OpacityProperty,
             new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)));
         WakeChrome();
+        if (!_settings.Settings.DesignTutorialDone && !App.SnapshotMode && !TourActive)
+            Dispatcher.BeginInvoke(new Action(StartDesignTour), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
     void EndVisualizerEditing(bool persist = true)

@@ -296,6 +296,7 @@ public partial class App : Application
         Primary = new FullscreenWindow(Settings, Media, Lyrics, CoverArt, AnimatedCover);
         Primary.OpenPrimary();
         SplashScreen.Close();
+        if (!SnapshotMode) ScheduleOnboarding();
         if (!SnapshotMode)
         {
             GlowFileAssociation.EnsureRegistered();
@@ -304,6 +305,34 @@ public partial class App : Application
         _ = InitMediaAsync();
         Updates.StartAutoChecks();
         StartExtras();
+    }
+
+    /// <summary>
+    /// New installs get the tour. Updates get the What's new card once; people coming from a
+    /// 0.x version also get the tour once, people already on 1.x don't.
+    /// </summary>
+    void ScheduleOnboarding()
+    {
+        var s = Settings.Settings;
+        var current = UpdateService.CurrentVersion;
+        var fresh = Settings.IsFirstRun;
+        Version.TryParse(s.LastRunVersion, out var last);
+        // Before 1.0.0 the last version wasn't recorded: an existing settings file means 0.x.
+        var fromZero = !fresh && (last is null || last.Major == 0);
+        var updated = !fresh && (last is null || last < current);
+        var tutorial = !s.TutorialDone && (fresh || fromZero);
+        if (!fresh && !fromZero) s.TutorialDone = true;
+        s.LastRunVersion = UpdateService.CurrentVersionText;
+        Settings.ScheduleSave();
+        Log.Write($"onboarding: last={(last?.ToString(3) ?? "none")} fresh={fresh} whatsNew={updated} tour={tutorial}");
+        if (!updated && !tutorial) return;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+        timer.Tick += (_, __) =>
+        {
+            timer.Stop();
+            Primary?.StartOnboarding(updated, tutorial);
+        };
+        timer.Start();
     }
 
     // 0.9.40 extras: global shortcuts, mini lyrics, OBS and Discord.
@@ -974,6 +1003,34 @@ public partial class App : Application
                 InterfaceStyleService.Apply(previousStyle);
                 MainWindowRef!.ApplyInterfaceThemeSettings();
                 fullscreen.ApplyInterfaceTheme();
+            }
+
+            // GLOWLINE_QA_TOUR=1 captures every step of both tours, the What's new card and a new design.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_TOUR") == "1")
+            {
+                fullscreen.DebugWhatsNew(true);
+                await Task.Delay(600);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "tour-whatsnew.png"), Colors.Black);
+                fullscreen.DebugWhatsNew(false);
+                for (var step = 0; step < 7; step++)
+                {
+                    fullscreen.DebugTour("app", step);
+                    await Task.Delay(900);
+                    SnapshotWindow(fullscreen, Path.Combine(dir, $"tour-app-{step + 1}.png"), Colors.Black);
+                }
+                fullscreen.DebugCloseTour();
+                fullscreen.DebugSetVisualizer(true, "", editing: true);
+                await Task.Delay(900);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "tour-new-design.png"), Colors.Black);
+                for (var step = 0; step < 7; step++)
+                {
+                    fullscreen.DebugTour("design", step);
+                    await Task.Delay(900);
+                    SnapshotWindow(fullscreen, Path.Combine(dir, $"tour-design-{step + 1}.png"), Colors.Black);
+                }
+                fullscreen.DebugCloseTour();
+                fullscreen.DebugSetVisualizer(false, null, editing: false);
+                await Task.Delay(400);
             }
 
             // GLOWLINE_QA_VISUALIZER=<image, GIF or video> also captures the visualizer mode.
