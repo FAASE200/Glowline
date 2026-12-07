@@ -184,6 +184,13 @@ public partial class App : Application
         }
         if (migrated) Settings.Save();
 
+        if (Settings.IsFirstRun && !SnapshotMode)
+        {
+            // A new install speaks the language Windows is set to, when Glowline has it.
+            Settings.Settings.Language = Loc.FromCulture(System.Globalization.CultureInfo.CurrentUICulture);
+            Settings.ScheduleSave();
+            Log.Write($"language: {Settings.Settings.Language} from Windows ({System.Globalization.CultureInfo.CurrentUICulture.Name})");
+        }
         Loc.SetLanguage(Settings.Settings.Language);
         // The interface renewal: everyone moves to the Apple look once; the old styles stay in the selector.
         if (Settings.Settings.InterfaceRevision < 1)
