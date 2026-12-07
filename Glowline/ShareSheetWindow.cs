@@ -175,7 +175,7 @@ public sealed class ShareSheetWindow : Window
         Grid.SetRow(footer, 2);
         layout.Children.Add(footer);
 
-        _previewTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(120) };
+        _previewTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(60) };
         _previewTimer.Tick += (_, __) =>
         {
             _previewTimer.Stop();
@@ -344,23 +344,38 @@ public sealed class ShareSheetWindow : Window
     IReadOnlyList<LrcLine> Selection() =>
         _start < 0 ? Array.Empty<LrcLine>() : _lines.GetRange(_start, _end - _start + 1);
 
+    /// <summary>
+    /// The preview is drawn small, so picking a line stays instant; the full-size image is
+    /// only made when it is copied, saved or shared.
+    /// </summary>
     void RenderPreview()
     {
-        var settings = App.Settings.Settings;
+        _image = null;
         try
         {
-            _image = _start < 0
-                ? null
-                : ShareCardService.Render(Selection(), _track, _cover, _accent,
-                    (ShareCardService.CardStyle)Math.Clamp(settings.ShareStyle, 0, 2),
-                    (ShareCardService.CardFormat)Math.Clamp(settings.ShareFormat, 0, 2));
+            _preview.Source = _start < 0 ? null : RenderImage(PreviewScale());
         }
         catch (Exception ex)
         {
             Log.Write("share preview: " + ex.Message);
-            _image = null;
+            _preview.Source = null;
         }
-        _preview.Source = _image;
+    }
+
+    BitmapSource RenderImage(double scale)
+    {
+        var settings = App.Settings.Settings;
+        var format = (ShareCardService.CardFormat)Math.Clamp(settings.ShareFormat, 0, 2);
+        return ShareCardService.Render(Selection(), _track, _cover, _accent,
+            (ShareCardService.CardStyle)Math.Clamp(settings.ShareStyle, 0, 2), format, scale);
+    }
+
+    /// <summary>Just enough pixels for the preview box on this screen.</summary>
+    double PreviewScale()
+    {
+        var dpi = VisualTreeHelper.GetDpi(this).DpiScaleY;
+        var (_, height) = ShareCardService.SizeOf((ShareCardService.CardFormat)Math.Clamp(App.Settings.Settings.ShareFormat, 0, 2));
+        return Math.Min(1, _preview.Height * dpi / height);
     }
 
     BitmapSource? ReadyImage()
@@ -374,6 +389,17 @@ public sealed class ShareSheetWindow : Window
         {
             _previewTimer.Stop();
             RenderPreview();
+        }
+        if (_image is null)
+        {
+            try
+            {
+                _image = RenderImage(1);
+            }
+            catch (Exception ex)
+            {
+                Log.Write("share image: " + ex.Message);
+            }
         }
         if (_image is null) _status.Text = Loc.T("ShareFailed");
         return _image;

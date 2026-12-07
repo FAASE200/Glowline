@@ -27,8 +27,11 @@ public partial class FullscreenWindow
         ["1.0.0"] = new[]
         {
             ("", "WhatsNew100Settings"),
+            ("", "WhatsNew100Share"),
+            ("", "WhatsNew100Language"),
             ("", "WhatsNew100Designs"),
             ("", "WhatsNew100Smooth"),
+            ("", "WhatsNew100Discord"),
             ("", "WhatsNew100LowResources"),
             ("", "WhatsNew100SoundSense"),
             ("", "WhatsNew100Tour"),

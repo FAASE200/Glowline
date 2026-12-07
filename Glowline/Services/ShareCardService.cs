@@ -71,7 +71,7 @@ public static class ShareCardService
     }
 
     public static BitmapSource Render(IReadOnlyList<LrcLine> lines, TrackInfo track, BitmapSource? cover, Color accent,
-        CardStyle style = CardStyle.Cover, CardFormat format = CardFormat.Story)
+        CardStyle style = CardStyle.Cover, CardFormat format = CardFormat.Story, double scale = 1)
     {
         var (width, height) = SizeOf(format);
         var light = style == CardStyle.Light;
@@ -173,7 +173,10 @@ public static class ShareCardService
         root.Arrange(new Rect(0, 0, width, height));
         root.UpdateLayout();
 
-        var target = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        // A smaller scale draws the same layout with fewer pixels (the live preview); 1 is the shared image.
+        scale = Math.Clamp(scale, 0.1, 1);
+        var target = new RenderTargetBitmap((int)Math.Round(width * scale), (int)Math.Round(height * scale),
+            96 * scale, 96 * scale, PixelFormats.Pbgra32);
         target.Render(root);
         target.Freeze();
         return target;
