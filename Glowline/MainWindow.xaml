@@ -584,6 +584,15 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <!-- A TextBlock set as the tip's content looks its styles up through the ToolTip (its logical
+                 parent), not through the template's ContentPresenter: the wrap style has to live here or
+                 the text stays on one line and the border's MaxWidth cuts it off. -->
+            <Style.Resources>
+                <Style TargetType="TextBlock">
+                    <Setter Property="TextWrapping" Value="Wrap"/>
+                    <Setter Property="LineHeight" Value="17"/>
+                </Style>
+            </Style.Resources>
         </Style>
 
         <Style TargetType="controls:SettingRow">
@@ -1156,6 +1165,21 @@
                                             </Button>
                                         </StackPanel>
                                     </controls:SettingRow>
+                                    <controls:SettingRow Icon="&#xE71D;" Description="{loc:T DescAppOffset}">
+                                        <controls:SettingRow.Title>
+                                            <TextBlock x:Name="AppOffsetText" Text="{loc:T AppOffsetZero}"/>
+                                        </controls:SettingRow.Title>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Content="{loc:T OffsetMinus025}" Style="{StaticResource RowButton}"
+                                                    Click="AppOffsetMinus_Click" Margin="0,0,6,0"/>
+                                            <Button Content="{loc:T OffsetPlus025}" Style="{StaticResource RowButton}"
+                                                    Click="AppOffsetPlus_Click" Margin="0,0,6,0"/>
+                                            <Button Style="{StaticResource RowButton}" Click="AppOffsetReset_Click"
+                                                    ToolTip="{loc:T OffsetReset}" AutomationProperties.Name="{loc:T OffsetReset}">
+                                                <TextBlock Text="&#xE777;" FontFamily="{StaticResource IconFont}" FontSize="12"/>
+                                            </Button>
+                                        </StackPanel>
+                                    </controls:SettingRow>
                                 </StackPanel>
                             </Border>
                             <TextBlock Style="{StaticResource GroupNote}">
@@ -1503,6 +1527,7 @@
                                                       Checked="Obs_Changed" Unchecked="Obs_Changed"/>
                                         </StackPanel>
                                         <controls:SettingRow.Below>
+                                          <StackPanel>
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*"/>
@@ -1519,6 +1544,15 @@
                                                     </StackPanel>
                                                 </Button>
                                             </Grid>
+                                            <controls:OverlayDesignPicker x:Name="ObsDesignPicker" Count="3" Margin="0,12,0,0"/>
+                                          </StackPanel>
+                                        </controls:SettingRow.Below>
+                                    </controls:SettingRow>
+                                    <controls:SettingRow Icon="&#xE8A7;" Title="{loc:T FloatingOverlay}" Description="{loc:T FloatingOverlayHint}">
+                                        <CheckBox x:Name="FloatingCheck" Style="{StaticResource RowSwitch}"
+                                                  Checked="Floating_Changed" Unchecked="Floating_Changed"/>
+                                        <controls:SettingRow.Below>
+                                            <controls:OverlayDesignPicker x:Name="FloatingDesignPicker"/>
                                         </controls:SettingRow.Below>
                                     </controls:SettingRow>
                                     <controls:SettingRow Icon="&#xE8BD;" Title="{loc:T DiscordPresence}">
@@ -1547,6 +1581,9 @@
                                     <controls:SettingRow x:Name="LowResourceRow" Icon="&#xEC48;" Title="{loc:T LowResourceMode}" Description="{loc:T LowResourceModeHint}">
                                         <CheckBox x:Name="LowResourceCheck" Style="{StaticResource RowSwitch}"
                                                   Checked="LowResource_Changed" Unchecked="LowResource_Changed"/>
+                                    </controls:SettingRow>
+                                    <controls:SettingRow x:Name="FrameRateRow" Icon="&#xE916;" Title="{loc:T FrameRateLimit}" Description="{loc:T FrameRateLimitHint}">
+                                        <ComboBox x:Name="FrameRateCombo" Width="220" SelectionChanged="FrameRateCombo_Changed"/>
                                     </controls:SettingRow>
                                     <controls:SettingRow Icon="&#xE7F8;" Title="{loc:T SoftwareRendering}" Description="{loc:T SoftwareRenderingHint}">
                                         <CheckBox x:Name="SoftwareRenderCheck" Style="{StaticResource RowSwitch}"

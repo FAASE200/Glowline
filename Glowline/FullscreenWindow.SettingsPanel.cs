@@ -273,7 +273,6 @@ public partial class FullscreenWindow
 
     void ApplyQuickPalette(ThemePalette palette)
     {
-        palette = ThemePalette.Standard(palette);
         var glass = _settings?.Settings.InterfaceGlassEnabled == true;
         SetQuickPaletteBrush("SettingsPaper", palette.Paper);
         SetQuickPaletteBrush("SettingsInk", palette.Ink);
@@ -295,9 +294,9 @@ public partial class FullscreenWindow
         SetQuickPaletteBrush("SettingsGlassFillActive", palette.GlassFillActive);
         SetQuickPaletteBrush("SettingsOverlayHover", palette.OverlayHover);
         SetQuickPaletteBrush("SettingsOnAccent", palette.OnAccent);
-        SetQuickPaletteBrush("SettingsSegActive", palette.SegmentActive ?? palette.Thumb);
+        SetQuickPaletteBrush("SettingsSegActive", palette.SegmentFill);
         SetQuickPaletteBrush("SettingsSegActiveBorder", Colors.Transparent);
-        SetQuickPaletteBrush("SettingsSegActiveInk", palette.Ink);
+        SetQuickPaletteBrush("SettingsSegActiveInk", palette.SegmentInk);
         SetQuickPaletteBrush("SettingsSwitchOn", palette.SwitchOn ?? palette.Accent);
         SetQuickPaletteBrush("SettingsSliderThumb", palette.SliderThumb ?? palette.Accent);
         // Cards of rows, as in the settings window.

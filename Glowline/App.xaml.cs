@@ -358,6 +358,15 @@ public partial class App : Application
             Log.Write("integrations: " + ex.Message);
         }
 
+        try
+        {
+            FloatingOverlayWindow.Sync();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("floating overlay: " + ex.Message);
+        }
+
         MainWindowRef?.RefreshExtrasUi();
     }
 

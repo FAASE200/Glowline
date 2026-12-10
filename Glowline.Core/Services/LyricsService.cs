@@ -583,12 +583,42 @@ public sealed class LyricsService
             var s = _settings.Settings;
             var total = s.GlobalOffsetMs;
             if (Track is not null && s.PerTrackOffsetMs.TryGetValue(Track.Key, out var v)) total += v;
+            total += GetAppOffsetMs();
             return total;
         }
     }
 
     public int GetTrackOffsetMs() =>
         Track is not null && _settings.Settings.PerTrackOffsetMs.TryGetValue(Track.Key, out var v) ? v : 0;
+
+    // Null-safe like LineOffsets: Android loads settings without the Windows normalization.
+    Dictionary<string, int> AppOffsets =>
+        _settings.Settings.PerAppOffsetMs ??= new Dictionary<string, int>();
+
+    /// <summary>Offset kept for the app that is playing now (its source app id).</summary>
+    public int GetAppOffsetMs() =>
+        Track is { SourceAppId.Length: > 0 } track && AppOffsets.TryGetValue(track.SourceAppId, out var v) ? v : 0;
+
+    public void AdjustAppOffset(int deltaMs)
+    {
+        if (Track is not { SourceAppId.Length: > 0 } track) return;
+        var dict = AppOffsets;
+        var value = Math.Clamp((dict.TryGetValue(track.SourceAppId, out var v) ? v : 0) + deltaMs,
+            -MaxAppOffsetMs, MaxAppOffsetMs);
+        if (value == 0) dict.Remove(track.SourceAppId);
+        else dict[track.SourceAppId] = value;
+        _settings.ScheduleSave();
+        Changed?.Invoke();
+    }
+
+    public void ResetAppOffset()
+    {
+        if (Track is not { SourceAppId.Length: > 0 } track) return;
+        if (AppOffsets.Remove(track.SourceAppId)) _settings.ScheduleSave();
+        Changed?.Invoke();
+    }
+
+    const int MaxAppOffsetMs = 60_000;
 
     public bool HasManualOverride =>
         Track is not null && (_settings.Settings.ManualOverrides.ContainsKey(Track.Key) ||

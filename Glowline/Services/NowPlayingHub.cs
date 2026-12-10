@@ -30,7 +30,10 @@ public sealed class NowPlayingHub : IDisposable
         string Player = "",
         string Translation = "",
         DateTimeOffset CapturedAt = default,
-        string DiscordLyrics = "");
+        string DiscordLyrics = "",
+        double LyricsPosition = 0,
+        string LyricsKey = "",
+        int OverlayDesign = 1);
 
     readonly DispatcherTimer _timer;
     readonly OverlayServer _overlay = new();
@@ -42,6 +45,12 @@ public sealed class NowPlayingHub : IDisposable
     long _coverVersion;
     Snapshot? _last;
     bool _discordLyrics;
+    bool _overlayOn;
+    int _overlayDesign = 1;
+    System.Collections.Generic.IReadOnlyList<LrcLine>? _overlayLines;
+    string _overlayTrackKey = "";
+    int _overlayVersion;
+    string _overlayKey = "";
 
     public NowPlayingHub()
     {
@@ -57,6 +66,10 @@ public sealed class NowPlayingHub : IDisposable
     public void Apply(AppSettings settings)
     {
         _overlay.SetEnabled(settings.ObsOverlayEnabled, settings.ObsOverlayPort);
+        _overlayOn = settings.ObsOverlayEnabled;
+        _overlayDesign = OverlayDesigns.Clamp(settings.ObsOverlayDesign, OverlayDesigns.ObsCount);
+        _last = null;
+        if (!_overlayOn) _overlayLines = null;
         var discordWasEnabled = _discord.IsEnabled;
         if (_discordLyrics != settings.DiscordShowLyrics)
         {
@@ -85,7 +98,8 @@ public sealed class NowPlayingHub : IDisposable
         var track = lyrics.Track;
         if (track is null)
         {
-            Publish(new Snapshot("", "", "", "", false, 0, null, "", "", "", false, _coverVersion));
+            if (_overlayOn) PublishOverlayLyrics("", Array.Empty<LrcLine>());
+            Publish(new Snapshot("", "", "", "", false, 0, null, "", "", "", false, _coverVersion, OverlayDesign: _overlayDesign));
             return;
         }
 
@@ -94,8 +108,11 @@ public sealed class NowPlayingHub : IDisposable
         string line = "", romanized = "", translation = "", next = "", discordLyrics = "";
         var hasLyrics = lyrics.State == LyricsState.Synced && lyrics.Lines.Count > 0;
         var position = lyrics.GetDisplayPosition();
+        var lyricsPosition = 0.0;
+        if (_overlayOn) PublishOverlayLyrics(track.Key, hasLyrics ? lyrics.Lines : Array.Empty<LrcLine>());
         if (hasLyrics)
         {
+            lyricsPosition = lyrics.GetAdjustedPosition();
             var lines = lyrics.Lines;
             var index = lyrics.GetLineIndex(lyrics.GetAdjustedPosition());
             if (index >= 0)
@@ -110,7 +127,28 @@ public sealed class NowPlayingHub : IDisposable
 
         Publish(new Snapshot(track.Key, track.Title, track.Artist, track.Album, lyrics.IsPlaying,
             position, track.DurationSeconds, line, romanized, next, hasLyrics, _coverVersion, _coverUrl,
-            PlayerNames.Friendly(track.SourceAppId), translation, DateTimeOffset.UtcNow, discordLyrics));
+            PlayerNames.Friendly(track.SourceAppId), translation, DateTimeOffset.UtcNow, discordLyrics,
+            lyricsPosition, hasLyrics && _overlayOn ? _overlayKey : "", _overlayDesign));
+    }
+
+    /// <summary>
+    /// The page of the overlay animates the lyrics by itself, so the whole list goes out once per song (or whenever the
+    /// lines change: a translation arriving, a per-line shift) and only the position keeps flowing.
+    /// </summary>
+    void PublishOverlayLyrics(string trackKey, System.Collections.Generic.IReadOnlyList<LrcLine> lines)
+    {
+        if (ReferenceEquals(lines, _overlayLines) && trackKey == _overlayTrackKey) return;
+        _overlayLines = lines;
+        _overlayTrackKey = trackKey;
+        if (lines.Count == 0 || trackKey.Length == 0)
+        {
+            _overlayKey = "";
+            _overlay.SetLyrics("", OverlayLyricsJson.Empty);
+            return;
+        }
+        _overlayKey = $"{trackKey}#{++_overlayVersion}";
+        var backing = App.Designs.Active.Lyrics.ShowBackingVocals;
+        _overlay.SetLyrics(_overlayKey, OverlayLyricsJson.Build(_overlayKey, lines, backing));
     }
 
     /// <summary>
@@ -204,6 +242,12 @@ public sealed class NowPlayingHub : IDisposable
             next = snapshot.Next,
             hasLyrics = snapshot.HasLyrics,
             cover = snapshot.CoverVersion,
+            // For the overlay page's own clock: the position of the lyrics (offsets included) as of the moment
+            // `at` (Unix milliseconds; the page runs on this same computer), and which list of lines belongs to it.
+            lp = Math.Round(snapshot.LyricsPosition, 3),
+            at = snapshot.CapturedAt == default ? 0 : snapshot.CapturedAt.ToUnixTimeMilliseconds(),
+            lk = snapshot.LyricsKey,
+            design = snapshot.OverlayDesign,
         });
     }
 

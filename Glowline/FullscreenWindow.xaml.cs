@@ -91,6 +91,7 @@ public partial class FullscreenWindow : Window
     bool _coverSizeAnimating;
 
     DateTime _lastFrame = DateTime.MinValue;
+    DateTime _frameDue = DateTime.MinValue;
     bool _frameHooked;
     DateTime _lastClockUi = DateTime.MinValue;
 
@@ -156,6 +157,7 @@ public partial class FullscreenWindow : Window
         _cover = cover;
         _animated = animated;
         InitializeComponent();
+
         ThemePaletteService.Changed += OnThemePaletteChanged;
         ApplyQuickPalette(ThemePaletteService.Current);
         LightLayout.Background = _fusionBrush;
@@ -591,6 +593,8 @@ public partial class FullscreenWindow : Window
 
     void OnKeyDown(object sender, KeyEventArgs e)
     {
+        // Glow Run owns the keyboard while it is open: the arrows must not move the lyrics' offset behind it.
+        if (GlowRunWindow.Current is not null) return;
         // Typing a name in the visualizer library: keys belong to the text box.
         if (Keyboard.FocusedElement is System.Windows.Controls.TextBox && e.Key != Key.Escape) return;
         if (HandleSceneKey(e))
@@ -905,6 +909,17 @@ public partial class FullscreenWindow : Window
         // Paused: nothing moves much, so there's no need to run at monitor speed.
         if (!_lyrics.IsPlaying && (now - _lastFrame).TotalMilliseconds < 50) return;
 
+        // The user's frame rate limit (automatic = half of a fast screen's refresh rate: every property the lyrics
+        // change makes WPF compose the whole view again, so on 120-240 Hz screens the full rate doubles the work).
+        var frameMs = FrameRate.IntervalMs(App.Settings.Settings.FrameRateLimit);
+        if (frameMs > 0)
+        {
+            // Due times advance by a fixed step, so the average rate is exact even when it is not a divisor of the refresh rate.
+            if ((now - _frameDue).TotalMilliseconds < -FrameRate.RefreshMs) return;
+            _frameDue = _frameDue.AddMilliseconds(frameMs);
+            if ((now - _frameDue).TotalMilliseconds > frameMs) _frameDue = now.AddMilliseconds(frameMs);
+        }
+
         var dt = (now - _lastFrame).TotalSeconds;
         _lastFrame = now;
         if (dt <= 0 || dt > 0.25) dt = 0.016;
@@ -992,6 +1007,7 @@ public partial class FullscreenWindow : Window
                     var distance = Math.Abs(center - hostHeight / 2);
                     var fade = Math.Clamp(1 - distance / (hostHeight * 0.42), 0, 1);
                     var active = _lineActive[i];
+                    if (i == _currentLine && !intro) _wordLine?.SetEntry(active, inactiveOpacity);
                     var opacity = (inactiveOpacity + (1 - inactiveOpacity) * active) * fade;
                     if (emphasis) ApplyLineEmphasis(i, block, active);
                     if (!intro && i == _hoverLine && i != _currentLine)
@@ -1095,4 +1111,21 @@ public partial class FullscreenWindow : Window
 
     static string FormatClock(double seconds) =>
         TimeSpan.FromSeconds(seconds).ToString(seconds >= 3600 ? @"h\:mm\:ss" : @"m\:ss");
+}
+
+/// <summary>How often the full-screen view updates itself: the user's limit against the refresh rate of the main screen.</summary>
+static class FrameRate
+{
+    static readonly int Hz = Math.Max(30, Glowline.Services.NativeMethods.PrimaryRefreshRate());
+
+    /// <summary>Milliseconds between two refreshes of the main screen.</summary>
+    public static readonly double RefreshMs = 1000.0 / Hz;
+
+    /// <summary>Milliseconds between two frames for a limit setting (0 = automatic, -1 = none); 0 means every refresh.</summary>
+    public static double IntervalMs(int limit)
+    {
+        var cap = limit == 0 ? (Hz >= 100 ? Hz / 2 : 0) : limit;
+        // At or above the screen's own rate there is nothing to skip.
+        return cap < 24 || cap >= Hz - 1 ? 0 : 1000.0 / cap;
+    }
 }

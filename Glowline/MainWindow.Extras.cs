@@ -21,6 +21,27 @@ public partial class MainWindow
         RomanizationOffRadio.IsChecked = s.Romanization == RomanizationMode.Off;
         HotkeysCheck.IsChecked = s.GlobalHotkeysEnabled;
         ObsCheck.IsChecked = s.ObsOverlayEnabled;
+        ObsDesignPicker.Design = s.ObsOverlayDesign;
+        ObsDesignPicker.Reveal(s.ObsOverlayEnabled, _revealAnimated);
+        FloatingCheck.IsChecked = s.FloatingOverlayEnabled;
+        FloatingDesignPicker.Design = s.FloatingOverlayDesign;
+        FloatingDesignPicker.Reveal(s.FloatingOverlayEnabled, _revealAnimated);
+        if (!_overlayPickersWired)
+        {
+            _overlayPickersWired = true;
+            ObsDesignPicker.DesignChanged += n =>
+            {
+                _settings.Settings.ObsOverlayDesign = n;
+                _settings.ScheduleSave();
+                App.NowPlaying?.Apply(_settings.Settings);
+            };
+            FloatingDesignPicker.DesignChanged += n =>
+            {
+                _settings.Settings.FloatingOverlayDesign = n;
+                _settings.ScheduleSave();
+                FloatingOverlayWindow.Sync();
+            };
+        }
         DiscordCheck.IsChecked = s.DiscordPresenceEnabled && DiscordPresence.IsConfigured;
         DiscordCheck.IsEnabled = DiscordPresence.IsConfigured;
         DiscordLyricsCheck.IsChecked = s.DiscordShowLyrics;
@@ -126,7 +147,22 @@ public partial class MainWindow
         _settings.Settings.ObsOverlayEnabled = ObsCheck.IsChecked == true;
         _settings.ScheduleSave();
         App.NowPlaying?.Apply(_settings.Settings);
+        _revealAnimated = true;
         RefreshExtrasUi();
+        _revealAnimated = false;
+    }
+
+    bool _overlayPickersWired, _revealAnimated;
+
+    void Floating_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _settings.Settings.FloatingOverlayEnabled = FloatingCheck.IsChecked == true;
+        _settings.ScheduleSave();
+        FloatingOverlayWindow.Sync();
+        _revealAnimated = true;
+        RefreshExtrasUi();
+        _revealAnimated = false;
     }
 
     void ObsCopy_Click(object sender, RoutedEventArgs e)

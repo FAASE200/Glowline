@@ -198,6 +198,74 @@ static class TimelineSmootherTests
         // The player still reports the old position: it is ignored.
         Assert.Near(60.5, smoother.Update(10.5, playing: true, t0, t0.AddSeconds(0.5), "a"));
     }
+
+    /// <summary>
+    /// Plays a track for <paramref name="seconds"/> as a player would report it to Windows: a report every
+    /// <paramref name="interval"/> seconds, its position cut down to whole seconds (or exact, if
+    /// <paramref name="whole"/> is false). Returns the error of the smoother's position (seen minus real)
+    /// for every frame, with the time of that frame.
+    /// </summary>
+    static List<(double Time, double Error)> Report(double interval, double seconds, bool whole,
+        Func<double, double>? realPosition = null)
+    {
+        var real = realPosition ?? (t => t);
+        var smoother = new TimelineSmoother();
+        var t0 = DateTimeOffset.UnixEpoch.AddSeconds(1_800_000_000);
+        var errors = new List<(double, double)>();
+        for (var t = 0.0; t <= seconds; t += 1.0 / 60)
+        {
+            var reportAt = Math.Floor(t / interval) * interval;
+            var position = real(reportAt);
+            var raw = whole ? Math.Floor(position) : position;
+            var shown = smoother.Update(raw, playing: true, t0.AddSeconds(reportAt), t0.AddSeconds(t), "a");
+            errors.Add((t, shown - real(t)));
+        }
+        return errors;
+    }
+
+    [Test]
+    static void WholeSecondReportsStayWithinHalfASecondAndSettleAfterwards()
+    {
+        // Apple Music: one report every ~1.03 s, the position cut down to whole seconds.
+        var errors = Report(1.03, 80, whole: true);
+        foreach (var (time, error) in errors)
+        {
+            if (time < 4) continue;
+            Assert.True(Math.Abs(error) <= 0.55, $"{error:F2} s off at {time:F1} s");
+        }
+        // Once the cut-off has wrapped around once the range is tight.
+        foreach (var (time, error) in errors)
+            if (time > 45) Assert.True(Math.Abs(error) <= 0.06, $"{error:F2} s off at {time:F1} s");
+    }
+
+    [Test]
+    static void WholeSecondReportsDoNotMakeThePositionJump()
+    {
+        var errors = Report(1.03, 80, whole: true);
+        var worst = 0.0;
+        // The first seconds are skipped: that is where it works out the player only reports whole seconds.
+        for (var i = 1; i < errors.Count; i++)
+            if (errors[i].Time > 6) worst = Math.Max(worst, Math.Abs(errors[i].Error - errors[i - 1].Error));
+        // Frame to frame the error may only move a hair: no whole-second steps back or forth.
+        Assert.True(worst < 0.1, $"the position jumped by {worst:F2} s");
+    }
+
+    [Test]
+    static void ExactReportsAreNotTouched()
+    {
+        // 1.03 s apart: the exact positions are not whole numbers.
+        foreach (var (time, error) in Report(1.03, 30, whole: false))
+            Assert.True(Math.Abs(error) <= 0.05, $"{error:F3} s off at {time:F1} s"); // reports under 50 ms old are taken as current
+    }
+
+    [Test]
+    static void AWholeSecondPlayerThatSeeksIsFollowedAgain()
+    {
+        // Real position jumps forward 40 s at t = 20.
+        var errors = Report(1.03, 60, whole: true, t => t < 20 ? t : t + 40);
+        foreach (var (time, error) in errors)
+            if (time > 24) Assert.True(Math.Abs(error) <= 0.6, $"{error:F2} s off at {time:F1} s");
+    }
 }
 
 static class AppInfoTests

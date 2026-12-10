@@ -70,8 +70,15 @@ public sealed class GlowRunWindow : Window
         _soundSenseWasOn = App.SoundSenseOn;
         App.SoundSense?.SetEnabled(true);
 
-        KeyDown += OnKey;
-        Loaded += (_, __) => StartRendering();
+        // Preview: the keys are the game's whatever has focus inside the window.
+        PreviewKeyDown += OnKey;
+        Loaded += (_, __) =>
+        {
+            StartRendering();
+            Keyboard.Focus(this);
+        };
+        // After switching away and back, the window must hold the keyboard again or the keys go nowhere.
+        Activated += (_, __) => Keyboard.Focus(this);
         Closed += (_, __) =>
         {
             StopRendering();
@@ -115,6 +122,16 @@ public sealed class GlowRunWindow : Window
         _current = window;
         window.Show();
         window.Activate();
+        // The tap on the logo that opened the game is still being handled and can win the focus back
+        // from a window activated this early: ask again once the app is idle.
+        window.Dispatcher.BeginInvoke(new Action(window.TakeFocus), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+    }
+
+    void TakeFocus()
+    {
+        if (!IsVisible) return;
+        if (!IsActive) Activate();
+        Keyboard.Focus(this);
     }
 
     /// <summary>The bounds of the monitor the window is on, in device-independent units.</summary>
@@ -202,6 +219,13 @@ public sealed class GlowRunWindow : Window
         _ => RunObstacle.None,
     };
 
+    /// <summary>The game clock at the moment the key went down, from the input event's own timestamp.</summary>
+    double PressTime(KeyEventArgs e)
+    {
+        var late = unchecked(Environment.TickCount - e.Timestamp) / 1000.0;
+        return Now - Math.Clamp(late, 0, 0.15);
+    }
+
     void OnKey(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape)
@@ -217,18 +241,21 @@ public sealed class GlowRunWindow : Window
             e.Handled = true;
             return;
         }
-        var obstacle = KeyOf(e.Key);
-        var start = obstacle != RunObstacle.None || e.Key is Key.Enter or Key.Space;
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        var obstacle = KeyOf(key);
+        var start = obstacle != RunObstacle.None || key is Key.Enter or Key.Space;
         switch (_game.Phase)
         {
             case RunPhase.Ready when start:
-            case RunPhase.Over when e.Key is Key.Enter or Key.Space && Now - _game.EndedAt > 0.8:
+            case RunPhase.Over when key is Key.Enter or Key.Space && Now - _game.EndedAt > 0.8:
                 _game.Start(Now);
                 PlayCues();
                 break;
             case RunPhase.Playing when obstacle != RunObstacle.None:
-                _game.Press(obstacle, Now);
-                _view.Pressed(Now);
+                // Judged when the key went down, not when this handler got to run (a busy frame can delay it).
+                var pressedAt = PressTime(e);
+                _game.Press(obstacle, pressedAt);
+                _view.Pressed(pressedAt);
                 PlayCues();
                 break;
             default:
@@ -456,6 +483,19 @@ public sealed class GlowRunWindow : Window
 
         public void Pressed(double now) => _pressedAt = now;
 
+        double _stride;
+        double _strideAt = double.NaN;
+
+        /// <summary>Glim takes one step per beat: the phase is added up frame by frame so a tempo change never makes a jump.</summary>
+        double StridePhase(GlowRun game, double now)
+        {
+            var dt = double.IsNaN(_strideAt) ? 0 : Math.Clamp(now - _strideAt, 0, 0.1);
+            _strideAt = now;
+            // The legs' phase turns half a circle per step; the game's period is a beat (a longer one when the song is fast).
+            _stride += dt * Math.PI / Math.Max(0.2, 60 / game.Bpm);
+            return _stride;
+        }
+
         /// <summary>Vector screens redraw a little unevenly: each point shivers, twelve times a second.</summary>
         double Shiver(double x, double y, double now, int salt)
         {
@@ -484,7 +524,7 @@ public sealed class GlowRunWindow : Window
 
             var lineY = height * 0.62;
             var runnerX = width * 0.2;
-            var speed = (width - runnerX + 80 * _scale) / GlowRun.LeadSeconds;
+            var speed = (width - runnerX + 80 * _scale) / game.Lead;
             var shake = !calm && game.LastJudgement == RunJudgement.Miss && now - game.LastJudgementAt < 0.25
                 ? Math.Sin((now - game.LastJudgementAt) * 90) * 5 * _scale * (1 - (now - game.LastJudgementAt) / 0.25)
                 : 0;
@@ -743,7 +783,7 @@ public sealed class GlowRunWindow : Window
             if (hurt && !calm && Math.Floor(now * 20) % 2 == 0) return;
             var walking = game.Phase == RunPhase.Playing && !calm;
             var pen = hurt ? _red : _ink;
-            var stride = walking ? now * 9 : 0;
+            var stride = walking ? StridePhase(game, now) : 0;
             var bob = walking ? Math.Abs(Math.Sin(stride)) * 2.5 * s : 0;
             var lean = now - _pressedAt is >= 0 and < 0.12 ? 3 * s : 0;
 

@@ -164,8 +164,12 @@ public sealed class DiscordPresence : IDisposable
         _nextConnectAttempt = DateTime.UtcNow.AddSeconds(15);
         Close();
 
+        // Waiting for a pipe that isn't there makes ConnectAsync spin a core for its whole timeout, and with
+        // Discord closed that was ten tries every attempt: look at which pipes exist first.
+        var existing = ExistingPipes();
         for (var i = 0; i < 10; i++)
         {
+            if (existing is not null && !existing.Contains("discord-ipc-" + i)) continue;
             var pipe = new NamedPipeClientStream(".", "discord-ipc-" + i, PipeDirection.InOut, PipeOptions.Asynchronous);
             try
             {
@@ -184,6 +188,22 @@ public sealed class DiscordPresence : IDisposable
             }
         }
         return false;
+    }
+
+    /// <summary>The names of the pipes open on this computer, or null if the list can't be read (then every one is tried).</summary>
+    static System.Collections.Generic.HashSet<string>? ExistingPipes()
+    {
+        try
+        {
+            var names = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var path in Directory.EnumerateFileSystemEntries(@"\\.\pipe\"))
+                names.Add(Path.GetFileName(path));
+            return names;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     // Discord replies to every command; the replies must be read so the

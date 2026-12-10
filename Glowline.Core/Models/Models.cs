@@ -122,6 +122,8 @@ public sealed class AppSettings
     public double FontScale { get; set; } = 1.0;
     public int GlobalOffsetMs { get; set; }
     public Dictionary<string, int> PerTrackOffsetMs { get; set; } = new();
+    /// <summary>Extra lyrics offset for each player app (the source app id), e.g. a browser that reports its position late.</summary>
+    public Dictionary<string, int> PerAppOffsetMs { get; set; } = new();
     public Dictionary<string, long> ManualOverrides { get; set; } = new();
     public string? PreferredSourceAppId { get; set; }
     public bool SoftwareRendering { get; set; }
@@ -161,8 +163,15 @@ public sealed class AppSettings
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public RomanizationMode Romanization { get; set; } = RomanizationMode.Auto;
     public bool GlobalHotkeysEnabled { get; set; } = true;
-    public bool ObsOverlayEnabled { get; set; }
+    public bool ObsOverlayEnabled { get; set; } = false;
     public int ObsOverlayPort { get; set; } = 7531;
+    /// <summary>Look of the OBS overlay, 1 to 3 (see <see cref="Glowline.Services.OverlayDesigns"/>).</summary>
+    public int ObsOverlayDesign { get; set; } = 1;
+    /// <summary>The floating lyrics window on the desktop (Ctrl+Alt+Shift+M).</summary>
+    public bool FloatingOverlayEnabled { get; set; } = false;
+    public int FloatingOverlayDesign { get; set; } = 1;
+    public double? FloatingOverlayLeft { get; set; }
+    public double? FloatingOverlayTop { get; set; }
     public bool DiscordPresenceEnabled { get; set; }
 
     // ---- 0.9.41 ----
@@ -184,6 +193,8 @@ public sealed class AppSettings
     public bool LowResourceMode { get; set; }
     /// <summary>Whether the low resources mode was already chosen for this computer (on the first launch, or by the user).</summary>
     public bool LowResourceModeDecided { get; set; }
+    /// <summary>Frame rate limit of the full-screen lyrics: 0 = automatic (half of the screen's refresh rate on fast screens), -1 = none (every refresh), otherwise frames per second.</summary>
+    public int FrameRateLimit { get; set; }
     /// <summary>The saved design (from the designs library) that is in use; empty for the default look.</summary>
     public string ActiveDesignId { get; set; } = "";
     /// <summary>The version that ran last time ("" before 1.0.0): decides the tour and the What's new card.</summary>

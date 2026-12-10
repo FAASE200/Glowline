@@ -149,6 +149,11 @@ public sealed class SettingsService : IAppSettingsStore
         s.AnimationSoftness = Clamp(s.AnimationSoftness, 0, 100, 50);
         s.GlobalOffsetMs = Clamp(s.GlobalOffsetMs, -OffsetLimitMs, OffsetLimitMs, 0);
         s.MobilePresetIndex = Math.Clamp(s.MobilePresetIndex, 0, 4);
+        s.ObsOverlayDesign = Glowline.Services.OverlayDesigns.Clamp(s.ObsOverlayDesign, Glowline.Services.OverlayDesigns.ObsCount);
+        s.FloatingOverlayDesign = Glowline.Services.OverlayDesigns.Clamp(s.FloatingOverlayDesign);
+        if (s.FloatingOverlayLeft is { } fl && !double.IsFinite(fl)) s.FloatingOverlayLeft = null;
+        if (s.FloatingOverlayTop is { } ft && !double.IsFinite(ft)) s.FloatingOverlayTop = null;
+        if (s.FrameRateLimit != 0 && s.FrameRateLimit != -1) s.FrameRateLimit = Math.Clamp(s.FrameRateLimit, 24, 1000);
 
         s.LyricsFontFamily = CleanSetting(s.LyricsFontFamily, 128, "Segoe UI Variable Display");
         s.LyricsFontWeight = CleanSetting(s.LyricsFontWeight, 32, "SemiBold");
@@ -174,6 +179,27 @@ public sealed class SettingsService : IAppSettingsStore
                 // Rewriting a value while enumerating the dictionary would throw InvalidOperationException.
                 s.PerTrackOffsetMs[key] = Clamp(s.PerTrackOffsetMs[key],
                     -OffsetLimitMs, OffsetLimitMs, 0);
+                kept++;
+            }
+        }
+
+        if (s.PerAppOffsetMs is null)
+        {
+            s.PerAppOffsetMs = new Dictionary<string, int>();
+        }
+        else
+        {
+            var kept = 0;
+            var keys = new List<string>(s.PerAppOffsetMs.Keys);
+            foreach (var key in keys)
+            {
+                if (string.IsNullOrWhiteSpace(key) || key.Length > MaxKeyChars ||
+                    kept >= MaxDictionaryEntries)
+                {
+                    s.PerAppOffsetMs.Remove(key);
+                    continue;
+                }
+                s.PerAppOffsetMs[key] = Clamp(s.PerAppOffsetMs[key], -OffsetLimitMs, OffsetLimitMs, 0);
                 kept++;
             }
         }

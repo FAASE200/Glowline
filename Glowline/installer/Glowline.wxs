@@ -17,6 +17,16 @@
     <Property Id="ARPPRODUCTICON" Value="AppIcon" />
     <Property Id="ARPNOREPAIR" Value="1" />
 
+    <!-- Set to 1 by the setup window (a check box on the uninstall page) to delete the settings and saved data too. -->
+    <Property Id="DELETEUSERDATA" Secure="yes" />
+    <CustomAction Id="DeleteUserData" Property="CMDEXE" Return="ignore"
+                  ExeCommand="/c rmdir /s /q &quot;[LocalAppDataFolder]Glowline&quot;" />
+    <SetProperty Id="CMDEXE" Value="[System64Folder]cmd.exe" After="CostFinalize" Sequence="execute" />
+    <InstallExecuteSequence>
+      <Custom Action="DeleteUserData" Before="InstallFinalize"
+              Condition="DELETEUSERDATA = &quot;1&quot; AND REMOVE = &quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsFolder" Name="Programs">
         <Directory Id="INSTALLFOLDER" Name="Glowline" />
@@ -49,6 +59,8 @@
       <RegistryValue Root="HKCR" Key="Glowline.Visualizer" Value="Glowline visualizer" Type="string" />
       <RegistryValue Root="HKCR" Key="Glowline.Visualizer\DefaultIcon" Value="[INSTALLFOLDER]Glowline.exe,0" Type="string" />
       <RegistryValue Root="HKCR" Key="Glowline.Visualizer\shell\open\command" Value="&quot;[INSTALLFOLDER]Glowline.exe&quot; &quot;%1&quot;" Type="string" />
+      <!-- "Start with Windows" is written by the app; uninstalling must not leave it pointing at a missing file. -->
+      <RemoveRegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Glowline" />
     </Component>
 
     <Component Id="CommonDesktopComponent" Directory="CommonDesktopFolder" Guid="*" Condition="ALLUSERS = 1">

@@ -163,8 +163,83 @@ static class GlowRunTests
         var game = VoiceComesIn();
         var spin = game.Hazards.SingleOrDefault(h => h.Kind == RunObstacle.Spin);
         Assert.NotNull(spin);
-        Assert.Near(1.0 + GlowRun.LeadSeconds, spin!.Time, 0.05);
+        Assert.Near(1.0 + game.Lead, spin!.Time, 0.05);
         Assert.True(game.FollowingMusic);
+    }
+
+    [Test]
+    static void FasterSongsScrollFaster()
+    {
+        Assert.Near(2.0, GlowRun.LeadFor(120), 1e-9);
+        Assert.True(GlowRun.LeadFor(150) < GlowRun.LeadFor(100));
+        Assert.True(GlowRun.LeadFor(100) < GlowRun.LeadFor(80));
+        Assert.Near(GlowRun.MinLead, GlowRun.LeadFor(400), 1e-9);
+        Assert.Near(GlowRun.MaxLead, GlowRun.LeadFor(30), 1e-9);
+        Assert.Near(GlowRun.LeadSeconds, GlowRun.LeadFor(0), 1e-9);
+    }
+
+    [Test]
+    static void TheRoadTakesTheTempoOfTheSong()
+    {
+        GlowRun Play(double bpm)
+        {
+            var game = new GlowRun(seed: 2);
+            game.Start(0);
+            for (var t = 0.0; t <= 20; t += 1.0 / 60)
+                game.Update(t, new RunMusic(bpm, t % (60 / bpm), 0.6, 0.3, 0.2, 0.8));
+            return game;
+        }
+        var slow = Play(90);
+        var fast = Play(150);
+        Assert.Near(GlowRun.LeadFor(90), slow.Lead, 0.01);
+        Assert.Near(GlowRun.LeadFor(150), fast.Lead, 0.01);
+        Assert.True(fast.Lead < slow.Lead);
+    }
+
+    [Test]
+    static void ATempoChangeEasesTheRoadInsteadOfJerkingIt()
+    {
+        var game = new GlowRun(seed: 2);
+        game.Start(0);
+        for (var t = 0.0; t <= 5; t += 1.0 / 60) game.Update(t, new RunMusic(90, t % (60 / 90.0), 0.6, 0.3, 0.2, 0.8));
+        var before = game.Lead;
+        game.Update(5 + 1.0 / 60, new RunMusic(160, 0.1, 0.6, 0.3, 0.2, 0.8));
+        Assert.True(Math.Abs(game.Lead - before) < 0.02, $"lead jumped from {before:F3} to {game.Lead:F3}");
+    }
+
+    [Test]
+    static void TheKeyGoesToTheObstacleItCanClear()
+    {
+        var game = Started();
+        game.AddForTest(1.00, RunObstacle.Step);
+        game.AddForTest(1.20, RunObstacle.Spin);
+        // 1.10 is inside both windows and closer to the first: the Spin key is for the second one.
+        var hit = game.Press(RunObstacle.Spin, 1.12);
+        Assert.Equal(RunObstacle.Spin, hit?.Kind ?? RunObstacle.None);
+        Assert.Equal(RunJudgement.Good, hit?.Result ?? RunJudgement.None);
+        Assert.Equal(GlowRun.MaxHealth, game.Health);
+    }
+
+    [Test]
+    static void TheSameKeyTwiceOnADoubleDoesNoHarm()
+    {
+        var game = Started();
+        game.AddForTest(1.0, RunObstacle.Step | RunObstacle.Gap);
+        game.Press(RunObstacle.Step, 0.99);
+        game.Press(RunObstacle.Step, 1.0);
+        Assert.Equal(GlowRun.MaxHealth, game.Health);
+        Assert.Equal(RunJudgement.Perfect, game.Press(RunObstacle.Gap, 1.0)?.Result ?? RunJudgement.None);
+    }
+
+    [Test]
+    static void AKeyPressedInTimeIsNotLostToALateFrame()
+    {
+        var game = Started();
+        game.AddForTest(1.0, RunObstacle.Step);
+        // The key went down at 1.10 (inside the window) but the frame that ran first was at 1.19.
+        game.Update(1.19, RunMusic.Silent);
+        Assert.Equal(0, game.Missed);
+        Assert.Equal(RunJudgement.Good, game.Press(RunObstacle.Step, 1.10)?.Result ?? RunJudgement.None);
     }
 
     [Test]

@@ -119,7 +119,10 @@ public partial class FullscreenWindow
         if (previous >= 0 && previous < _blocks.Count)
         {
             SetBlockPlain(previous);
-            _blocks[previous].Effect = null;
+            // With the line emphasis on, the effect of the line that just ended is swapped by ApplyLineEmphasis in this
+            // same frame (glow to blur, which starts at zero): dropping it here showed the text for a frame in another
+            // rendering path, a faint flicker at every verse change.
+            if (!TimedScrollOn) _blocks[previous].Effect = null;
             MeasureBlock(previous);
         }
 
@@ -127,7 +130,9 @@ public partial class FullscreenWindow
         if (index >= 0 && index < _blocks.Count)
         {
             var block = _blocks[index];
-            block.Effect = App.LowResources ? null : _centeredTheme ? _fusionGlow : _darkGlow;
+            // With the line emphasis on, ApplyLineEmphasis fades the glow in (and the previous line's out) and
+            // hands the lines over to their blur; without it the glow is simply put on.
+            if (!TimedScrollOn) block.Effect = CurrentLineGlow;
             var highlight = new WordHighlightLine(
                 block,
                 _wordDim,
@@ -139,6 +144,7 @@ public partial class FullscreenWindow
                 BackgroundBrightColor = _wordBright,
                 Style = EffectiveWordStyle(App.Designs.Active.Animations.WordAnimation),
                 MotionStrength = Math.Clamp(App.Designs.Active.Animations.WordIntensity, 0, 1),
+                EnterFrom = App.Designs.Active.ReduceMotion ? null : _blockText,
             };
             highlight.SetLine(EffectiveLine(_lines[index]));
             _wordLine = highlight;
@@ -152,6 +158,8 @@ public partial class FullscreenWindow
         }
         if (_visualizerActive) UpdateVisualizerVeil();
     }
+
+    Effect? CurrentLineGlow => App.LowResources ? null : _centeredTheme ? _fusionGlow : _darkGlow;
 
     void AnimateVerseTransition()
     {
@@ -522,6 +530,7 @@ public partial class FullscreenWindow
     const double MaxLineBlur = 4.5;
     readonly List<double> _lineBlur = new();
     readonly List<BlurEffect?> _lineBlurEffects = new();
+    readonly List<DropShadowEffect?> _lineGlows = new();
 
     bool LineBlurOn => TimedScrollOn && !App.LowResources && RenderOptions.ProcessRenderMode != System.Windows.Interop.RenderMode.SoftwareOnly &&
                        (RenderCapability.Tier >> 16) >= 2;
@@ -540,10 +549,12 @@ public partial class FullscreenWindow
         {
             _lineBlur.Clear();
             _lineBlurEffects.Clear();
+            _lineGlows.Clear();
             for (var i = 0; i < _blocks.Count; i++)
             {
                 _lineBlur.Add(0);
                 _lineBlurEffects.Add(null);
+                _lineGlows.Add(null);
             }
         }
         var k = snap ? 1 : 1 - Math.Exp(-dt / LineActivityTime);
@@ -576,7 +587,7 @@ public partial class FullscreenWindow
             for (var i = 0; i < _blocks.Count; i++)
             {
                 _blocks[i].RenderTransform = null;
-                if (_blocks[i].Effect is BlurEffect) _blocks[i].Effect = null;
+                _blocks[i].Effect = i == _currentLine ? CurrentLineGlow : null;
             }
         }
         _linesScaled |= emphasis;
@@ -587,17 +598,32 @@ public partial class FullscreenWindow
 
     void ApplyLineEmphasis(int index, TextBlock block, double active)
     {
-        // The current line keeps its own glow effect; the others get their blur (none when it is too small to see).
-        if (index != _currentLine && index < _lineBlur.Count)
+        // The glow of the beat follows how current a line is (it fades in on the new line and out on the old one instead of
+        // switching at once, which showed as a flash at every verse change); the blur takes over where the glow
+        // is gone. Neither effect jumps: each hands over while the other is still (nearly) invisible.
+        if (index < _lineBlur.Count)
         {
+            var shared = CurrentLineGlow as DropShadowEffect;
+            var weight = shared is null ? 0 : Math.Clamp((active - 0.5) / 0.5, 0, 1);
             var radius = _lineBlur[index];
-            if (radius >= 0.3)
+            if (weight > 0 && shared is not null)
+            {
+                var glow = _lineGlows[index] ??= new DropShadowEffect { ShadowDepth = 0, RenderingBias = RenderingBias.Performance };
+                if (glow.Color != shared.Color) glow.Color = shared.Color;
+                if (glow.BlurRadius != shared.BlurRadius) glow.BlurRadius = shared.BlurRadius;
+                var opacity = shared.Opacity * weight;
+                if (Math.Abs(glow.Opacity - opacity) > 0.002) glow.Opacity = opacity;
+                if (!ReferenceEquals(block.Effect, glow)) block.Effect = glow;
+            }
+            else if (radius > 0)
             {
                 var blur = _lineBlurEffects[index] ??= new BlurEffect { RenderingBias = RenderingBias.Performance };
-                if (Math.Abs(blur.Radius - radius) > 0.05) blur.Radius = radius;
+                // Every change of radius makes WPF rebuild the blur: steps of an eighth of a pixel look the same.
+                radius = Math.Round(radius * 8) / 8;
+                if (Math.Abs(blur.Radius - radius) > 0.01) blur.Radius = radius;
                 if (!ReferenceEquals(block.Effect, blur)) block.Effect = blur;
             }
-            else if (block.Effect is BlurEffect)
+            else if (block.Effect is not null)
             {
                 block.Effect = null;
             }
@@ -609,8 +635,8 @@ public partial class FullscreenWindow
             block.RenderTransform = st;
         }
         var originX = block.TextAlignment switch { TextAlignment.Left => 0.0, TextAlignment.Right => 1.0, _ => 0.5 };
-        if (block.RenderTransformOrigin.X != originX) block.RenderTransformOrigin = new Point(originX, 0.5);
-        if (Math.Abs(st.ScaleX - scale) > 0.0004) st.ScaleX = st.ScaleY = scale;
+        if (block.RenderTransformOrigin.X != originX) { block.RenderTransformOrigin = new Point(originX, 0.5); }
+        if (Math.Abs(st.ScaleX - scale) > 0.0004) { st.ScaleX = st.ScaleY = scale; }
     }
 
     void OnHostResized()

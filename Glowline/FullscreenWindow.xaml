@@ -1205,7 +1205,7 @@
                             <TextBlock Text="{loc:T SettingsSectionWindow}" Style="{StaticResource QuickGroupHeader}"/>
                             <Border Style="{StaticResource QuickGroup}">
                                 <StackPanel>
-                                    <controls:SettingRow Icon="&#xE740;" Title="{loc:T SettingsSectionWindow}" Description="{loc:T F11Hint}">
+                                    <controls:SettingRow Icon="&#xE740;" Title="{loc:T WindowMode}" Description="{loc:T F11Hint}">
                                         <controls:SettingRow.Below>
                                             <Border Style="{StaticResource SettingsSegmentBar}" HorizontalAlignment="Left">
                                                 <StackPanel Orientation="Horizontal">

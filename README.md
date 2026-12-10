@@ -35,7 +35,7 @@ experimental Android APK.
 - Ten interface languages: Spanish, English, Portuguese, French, German,
   Italian, Japanese, Korean, Simplified Chinese and Russian.
 - Import and export `.glow` design files.
-- **Floating mini lyrics**: a small always-on-top window with the current line.
+- **Floating lyrics**: a small always-on-top window with only the letters (no panel) over your desktop, in five looks (List, Subtitles, Card, Compact, Edge), with the same waiting dots and beat glow as the app.
 - **Global shortcuts** that work while you play or work in other apps.
 - **Share a line as an image** (cover, colors and the line) for TikTok or
   Instagram.
@@ -84,7 +84,7 @@ Anywhere in Windows (can be turned off in Settings → Extras):
 | Keys | Action |
 | --- | --- |
 | `Ctrl+Alt+Shift+L` | Open Glowline |
-| `Ctrl+Alt+Shift+M` | Show or hide the mini lyrics |
+| `Ctrl+Alt+Shift+M` | Show or hide the floating lyrics |
 | `Ctrl+Alt+Shift+←` / `→` | Shift lyrics timing by −250 ms / +250 ms |
 | `Ctrl+Alt+Shift+S` | Share the current line as an image |
 
@@ -92,17 +92,31 @@ Anywhere in Windows (can be turned off in Settings → Extras):
 
 Turn on **Settings → Extras → OBS overlay**, copy the link
 (`http://localhost:7531/` by default) and add it in OBS as a **Browser** source.
-The page has a transparent background and can be tuned with URL options:
+The page has a transparent background and draws the lyrics like the app does:
+the same smooth glide from line to line, the soft blur on the lines around the
+current one, and the word-by-word highlight, with translation and pronunciation
+when they are on. It also shows the three waiting dots in the intro and in long instrumental
+breaks, and the glow that follows the beat of the music (SoundSense).
+Under the switch you can pick one of three looks: **List**, **Subtitles** and
+**Card**. The floating lyrics window has those three plus **Compact** and
+**Edge**. It can be tuned with URL options:
 
 | Option | Effect |
 | --- | --- |
+| `design=1`…`3` | Look (by default the one chosen in the app) |
+| `glow=0` | Turn off the glow that follows the beat |
 | `size=64` | Text size in pixels |
 | `align=left` / `align=right` | Text alignment |
+| `lines=3` | Lines shown before and after the current one (`0` = only the current line; by default one before and two after) |
+| `next=0` | Hide the lines after the current one (on its own: only the current line, as before) |
 | `cover=0` | Hide the album art |
 | `track=0` | Hide title and artist |
-| `next=0` | Hide the next line |
+| `trans=0` / `roman=0` | Hide the translation / the pronunciation |
 | `box=1` | Dark rounded background behind the text |
 | `theme=light` | Dark text for light scenes |
+
+For the smoothest motion set the browser source to the frame rate of your
+scene (60 fps) in OBS.
 
 The overlay only accepts connections from your own computer.
 
