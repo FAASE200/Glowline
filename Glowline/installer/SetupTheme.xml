@@ -76,6 +76,7 @@
     <Page Name="Modify">
       <Label X="272" Y="44" Width="-40" Height="36" FontId="3" DisablePrefix="yes">Glowline is installed</Label>
       <Label X="272" Y="88" Width="-40" Height="40" FontId="0" DisablePrefix="yes">Repair it if something isn't working, or uninstall it from this PC.</Label>
+      <Checkbox Name="DELETEUSERDATA" X="272" Y="160" Width="-40" Height="22" FontId="11" TabStop="yes">Also delete my settings and saved data when uninstalling</Checkbox>
       <Button Name="ModifyCancelButton" X="-290" Y="-24" Width="110" Height="34" FontId="6" TabStop="yes">
         <ButtonImage ImageFile="setup-button.png"/>
         <ButtonHoverImage ImageFile="setup-button-hover.png"/>
@@ -126,7 +127,8 @@
         <Text Condition="WixBundleAction &lt;&gt; 3 AND WixBundleAction &lt;&gt; 4 AND WixBundleAction &lt;&gt; 8">Glowline is ready</Text>
       </Label>
       <Label X="272" Y="88" Width="-40" Height="60" FontId="0" DisablePrefix="yes">
-        <Text Condition="WixBundleAction = 3 OR WixBundleAction = 4">The app and its shortcuts were removed from this PC. Your settings were kept, in case you install it again.</Text>
+        <Text Condition="(WixBundleAction = 3 OR WixBundleAction = 4) AND DELETEUSERDATA = 1">The app, its shortcuts, and your settings and saved data were removed from this PC.</Text>
+        <Text Condition="(WixBundleAction = 3 OR WixBundleAction = 4) AND DELETEUSERDATA &lt;&gt; 1">The app and its shortcuts were removed from this PC. Your settings were kept, in case you install it again.</Text>
         <Text Condition="WixBundleAction &lt;&gt; 3 AND WixBundleAction &lt;&gt; 4">Play a song and the lyrics show up in time. Glowline is also in the Start menu and on the desktop.</Text>
       </Label>
       <Label X="272" Y="160" Width="-40" Height="40" FontId="0" DisablePrefix="yes" VisibleCondition="WixStdBARestartRequired">Restart your PC to finish.</Label>

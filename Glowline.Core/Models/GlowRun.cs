@@ -50,15 +50,25 @@ public readonly record struct RunMusic(double Bpm, double SecondsSinceBeat, doub
 /// <summary>
 /// Glow Run, the easter egg behind the quick menu's logo. The road is made live from the sound
 /// on the desktop: every hit that is heard (a beat in the bass, a voice coming in, a sharp high)
-/// becomes an obstacle at the right edge, which reaches the runner <see cref="LeadSeconds"/> later,
-/// on the beat. Bass makes steps and gaps, voices make spins, highs make zigzags; quiet passages
+/// becomes an obstacle at the right edge, which reaches the runner <see cref="Lead"/> later,
+/// on the beat. The faster the song, the faster the road scrolls (<see cref="Lead"/> is a fixed number of
+/// beats, not a fixed time). Bass makes steps and gaps, voices make spins, highs make zigzags; quiet passages
 /// leave the road empty. Each kind has its key; double obstacles take two keys at once. A miss
 /// costs a life, eight clears in a row give one back. With nothing playing, a practice beat runs.
 /// </summary>
 public sealed class GlowRun
 {
-    /// <summary>How long an obstacle is on screen before it reaches the runner.</summary>
+    /// <summary>How long an obstacle is on screen before it reaches the runner until the song's tempo is known.</summary>
     public const double LeadSeconds = 2.2;
+    /// <summary>The road is this many beats long: an obstacle is on screen for this many beats before it arrives.</summary>
+    public const double BeatsAhead = 4;
+    public const double MinLead = 1.5;
+    public const double MaxLead = 3.2;
+    /// <summary>
+    /// A key pressed in time is judged by when it went down, but the game only learns of it a moment
+    /// later: an obstacle is given this much extra time before it counts as missed.
+    /// </summary>
+    public const double MissGrace = 0.06;
     public const double PerfectWindow = 0.07;
     public const double GoodWindow = 0.16;
     public const int MaxHealth = 5;
@@ -80,6 +90,8 @@ public sealed class GlowRun
     double _lastHeard = double.NegativeInfinity;
     double _practiceNext = double.NaN;
     double _period = 60 / PracticeBpm;
+    double _lead = LeadSeconds;
+    bool _leadInit;
 
     public GlowRun(int seed = 0) => _random = seed == 0 ? new Random() : new Random(seed);
 
@@ -94,6 +106,12 @@ public sealed class GlowRun
     /// <summary>True while sound is coming from the desktop; false on the practice beat.</summary>
     public bool FollowingMusic { get; private set; }
     public double Bpm => 60 / _period;
+    /// <summary>Seconds an obstacle takes from the right edge to the runner: set by the tempo, so a faster song scrolls faster.</summary>
+    public double Lead => _lead;
+
+    /// <summary>The lead for a tempo: <see cref="BeatsAhead"/> beats, so the road's speed is proportional to the BPM.</summary>
+    public static double LeadFor(double bpm) =>
+        double.IsFinite(bpm) && bpm > 0 ? Math.Clamp(BeatsAhead * 60 / bpm, MinLead, MaxLead) : LeadSeconds;
     public RunJudgement LastJudgement { get; private set; }
     public double LastJudgementAt { get; private set; } = double.NegativeInfinity;
     public double StartedAt { get; private set; }
@@ -110,6 +128,7 @@ public sealed class GlowRun
         LastJudgementAt = double.NegativeInfinity;
         _practiceNext = double.NaN;
         _lastUpdate = double.NaN;
+        _leadInit = false;
         StartedAt = now;
         Phase = RunPhase.Playing;
         _cues.Add(RunCue.Start);
@@ -135,6 +154,11 @@ public sealed class GlowRun
         while (period < MinSpacing) period *= 2;
         _period = period;
 
+        // The road's speed follows the tempo, eased so a wrong reading for a moment doesn't jerk it.
+        var targetLead = LeadFor(music.HasBeat ? music.Bpm : PracticeBpm);
+        _lead = _leadInit ? _lead + (targetLead - _lead) * Math.Min(1, dt / 3) : targetLead;
+        _leadInit = true;
+
         if (music.HasBeat || music.Energy > 0.04) _lastHeard = now;
         FollowingMusic = now - _lastHeard < 3;
 
@@ -151,7 +175,7 @@ public sealed class GlowRun
 
         foreach (var hazard in _hazards)
         {
-            if (hazard.Result != RunJudgement.None || now <= hazard.Time + GoodWindow) continue;
+            if (hazard.Result != RunJudgement.None || now <= hazard.Time + GoodWindow + MissGrace) continue;
             Judge(hazard, RunJudgement.Miss, hazard.Time + GoodWindow);
             if (Phase != RunPhase.Playing) return;
         }
@@ -186,7 +210,7 @@ public sealed class GlowRun
     void Heard(int band, double now, RunMusic music, double strength)
     {
         _lastHit[band] = now;
-        var time = now + LeadSeconds;
+        var time = now + _lead;
         if (music.HasBeatTime)
         {
             // It reaches the runner on the beat nearest to when it would arrive.
@@ -219,37 +243,55 @@ public sealed class GlowRun
     /// <summary>With nothing playing, a steady beat keeps the road going.</summary>
     void Practice(double now)
     {
-        if (double.IsNaN(_practiceNext)) _practiceNext = Math.Max(now + LeadSeconds, StartedAt + RunUp);
-        while (_practiceNext <= now + LeadSeconds)
+        if (double.IsNaN(_practiceNext)) _practiceNext = Math.Max(now + _lead, StartedAt + RunUp);
+        while (_practiceNext <= now + _lead)
         {
             if (_random.NextDouble() < 0.7)
             {
                 var kind = (RunObstacle)(1 << _random.Next(4));
-                _hazards.Add(new RunHazard { Time = _practiceNext, Kind = kind, Strength = 0.5, HeardAt = _practiceNext - LeadSeconds });
+                _hazards.Add(new RunHazard { Time = _practiceNext, Kind = kind, Strength = 0.5, HeardAt = _practiceNext - _lead });
             }
             _practiceNext += _period;
         }
     }
 
-    /// <summary>A key went down. Returns the obstacle it was for, if any.</summary>
+    /// <summary>
+    /// A key went down at <paramref name="now"/>. Returns the obstacle it was for, if any. With two obstacles
+    /// in reach the key goes to the one it can clear; only when it fits none does it cost a life.
+    /// </summary>
     public RunHazard? Press(RunObstacle key, double now)
     {
         if (Phase != RunPhase.Playing || key == RunObstacle.None) return null;
-        RunHazard? target = null;
+        RunHazard? target = null, wrong = null, again = null;
         foreach (var hazard in _hazards)
         {
             if (hazard.Result != RunJudgement.None) continue;
-            if (Math.Abs(now - hazard.Time) > GoodWindow) continue;
-            if (target is null || Math.Abs(now - hazard.Time) < Math.Abs(now - target.Time)) target = hazard;
+            var off = Math.Abs(now - hazard.Time);
+            if (off > GoodWindow) continue;
+            if ((hazard.Kind & key) == 0)
+            {
+                if (wrong is null || off < Math.Abs(now - wrong.Time)) wrong = hazard;
+            }
+            else if ((hazard.Pressed & key) != 0)
+            {
+                again = hazard;
+            }
+            else if (target is null || off < Math.Abs(now - target.Time))
+            {
+                target = hazard;
+            }
         }
-        // A key with nothing to clear does no harm: only the obstacles decide.
-        if (target is null) return null;
 
-        if ((target.Kind & key) == 0)
+        if (target is null)
         {
-            Judge(target, RunJudgement.Miss, now);
-            return target;
+            // The same key twice on a double obstacle: already answered, no harm done.
+            if (again is not null) return again;
+            // A key with nothing to clear does no harm: only the obstacles decide.
+            if (wrong is null) return null;
+            Judge(wrong, RunJudgement.Miss, now);
+            return wrong;
         }
+
         target.Pressed |= key;
         if (target.Pressed == target.Kind)
         {
@@ -300,5 +342,5 @@ public sealed class GlowRun
 
     /// <summary>For tests and the snapshot: puts an obstacle on the road at a given time.</summary>
     public void AddForTest(double time, RunObstacle kind) =>
-        _hazards.Add(new RunHazard { Time = time, Kind = kind, Strength = 0.5, HeardAt = time - LeadSeconds });
+        _hazards.Add(new RunHazard { Time = time, Kind = kind, Strength = 0.5, HeardAt = time - _lead });
 }

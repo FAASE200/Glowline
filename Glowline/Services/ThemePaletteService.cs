@@ -31,14 +31,25 @@ public sealed class ThemePalette
     public Color OverlayHover { get; init; } = Colors.Black;
     public Color OnAccent { get; init; } = Colors.White;
 
-    /// <summary>Colors only the standard palettes set; null means "take the usual one".</summary>
+    /// <summary>Colors only the black and white palettes set; null means "take the usual one".</summary>
     public Color? SegmentActive { get; init; }
     public Color? SwitchOn { get; init; }
     public Color? SliderThumb { get; init; }
 
-    /// <summary>The palette the settings windows paint with, for the theme of <paramref name="current"/>.</summary>
-    public static ThemePalette Standard(ThemePalette current) =>
-        current.Theme == InterfaceTheme.Dark ? StandardDark : StandardLight;
+    /// <summary>Fill of the chosen segment of a selector.</summary>
+    public Color SegmentFill => SegmentActive ?? Thumb;
+
+    /// <summary>Text color on <see cref="SegmentFill"/>: the usual ink, unless that would vanish into the fill.</summary>
+    public Color SegmentInk
+    {
+        get
+        {
+            var fill = SegmentFill;
+            if (ThemePaletteService.ContrastRatio(Ink, fill) >= 4.5) return Ink;
+            return ThemePaletteService.ContrastRatio(Colors.Black, fill) >= ThemePaletteService.ContrastRatio(Colors.White, fill)
+                ? Color.FromRgb(0x0A, 0x0A, 0x0A) : Colors.White;
+        }
+    }
 
     public static ThemePalette Neutral { get; } = new();
 
@@ -69,65 +80,68 @@ public sealed class ThemePalette
         OnAccent = Color.FromRgb(0x08, 0x0A, 0x0F),
     };
 
-    /// <summary>The standard look, light: white cards on a pale gray canvas, system blue, iOS green switches.</summary>
-    public static ThemePalette StandardLight { get; } = new()
+    /// <summary>
+    /// The default palette when no cover color is followed (the option is off, or the cover has no color
+    /// to take): pure black and white with grays in between. Cards are white on a pale gray canvas.
+    /// </summary>
+    public static ThemePalette BlackWhiteLight { get; } = new()
     {
         Theme = InterfaceTheme.Light,
-        Ink = Color.FromRgb(0x1D, 0x1D, 0x1F),
-        Muted = Color.FromRgb(0x6E, 0x6E, 0x73),
-        Faint = Color.FromRgb(0x8E, 0x8E, 0x93),
-        Line = Color.FromRgb(0xE5, 0xE5, 0xEA),
+        Ink = Color.FromRgb(0x0A, 0x0A, 0x0A),
+        Muted = Color.FromRgb(0x62, 0x62, 0x62),
+        Faint = Color.FromRgb(0x73, 0x73, 0x73),
+        Line = Color.FromRgb(0xE2, 0xE2, 0xE2),
         Paper = Colors.White,
-        Canvas = Color.FromRgb(0xF2, 0xF2, 0xF7),
-        Accent = Color.FromRgb(0x00, 0x7A, 0xFF),
-        AccentSoft = Color.FromRgb(0xE3, 0xF0, 0xFF),
-        Hover = Color.FromRgb(0xF5, 0xF5, 0xF7),
-        Track = Color.FromRgb(0xE9, 0xE9, 0xEB),
+        Canvas = Color.FromRgb(0xF4, 0xF4, 0xF4),
+        Accent = Colors.Black,
+        AccentSoft = Color.FromRgb(0xEA, 0xEA, 0xEA),
+        Hover = Color.FromRgb(0xF0, 0xF0, 0xF0),
+        Track = Color.FromRgb(0xE0, 0xE0, 0xE0),
         Thumb = Colors.White,
         ThumbStroke = Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF),
-        ScrollThumb = Color.FromRgb(0xC7, 0xC7, 0xCC),
-        ScrollThumbHover = Color.FromRgb(0xA1, 0xA1, 0xA6),
-        Border = Color.FromRgb(0xE5, 0xE5, 0xEA),
+        ScrollThumb = Color.FromRgb(0xC4, 0xC4, 0xC4),
+        ScrollThumbHover = Color.FromRgb(0x9E, 0x9E, 0x9E),
+        Border = Color.FromRgb(0xE2, 0xE2, 0xE2),
         GlassSurface = Color.FromArgb(0xE8, 0xFF, 0xFF, 0xFF),
-        GlassBorder = Color.FromRgb(0xE5, 0xE5, 0xEA),
-        GlassFill = Color.FromArgb(0x1F, 0x76, 0x76, 0x80),
-        GlassFillHover = Color.FromArgb(0x2E, 0x76, 0x76, 0x80),
-        GlassFillActive = Color.FromArgb(0x3D, 0x76, 0x76, 0x80),
+        GlassBorder = Color.FromRgb(0xE2, 0xE2, 0xE2),
+        GlassFill = Color.FromArgb(0x1F, 0x80, 0x80, 0x80),
+        GlassFillHover = Color.FromArgb(0x2E, 0x80, 0x80, 0x80),
+        GlassFillActive = Color.FromArgb(0x3D, 0x80, 0x80, 0x80),
         OverlayHover = Colors.Black,
         OnAccent = Colors.White,
         SegmentActive = Colors.White,
-        SwitchOn = Color.FromRgb(0x34, 0xC7, 0x59),
+        SwitchOn = Colors.Black,
         SliderThumb = Colors.White,
     };
 
-    /// <summary>The standard look, dark: elevated charcoal cards on black, brighter blue and green.</summary>
-    public static ThemePalette StandardDark { get; } = new()
+    /// <summary>The default palette, dark: white on black, charcoal cards, no color.</summary>
+    public static ThemePalette BlackWhiteDark { get; } = new()
     {
         Theme = InterfaceTheme.Dark,
-        Ink = Color.FromRgb(0xF5, 0xF5, 0xF7),
-        Muted = Color.FromRgb(0xA1, 0xA1, 0xA6),
-        Faint = Color.FromRgb(0x8E, 0x8E, 0x93),
-        Line = Color.FromRgb(0x38, 0x38, 0x3A),
-        Paper = Color.FromRgb(0x1C, 0x1C, 0x1E),
-        Canvas = Color.FromRgb(0x00, 0x00, 0x00),
-        Accent = Color.FromRgb(0x0A, 0x84, 0xFF),
-        AccentSoft = Color.FromRgb(0x0A, 0x2A, 0x4D),
-        Hover = Color.FromRgb(0x2C, 0x2C, 0x2E),
-        Track = Color.FromRgb(0x39, 0x39, 0x3D),
+        Ink = Colors.White,
+        Muted = Color.FromRgb(0xA8, 0xA8, 0xA8),
+        Faint = Color.FromRgb(0x8A, 0x8A, 0x8A),
+        Line = Color.FromRgb(0x2E, 0x2E, 0x2E),
+        Paper = Color.FromRgb(0x14, 0x14, 0x14),
+        Canvas = Colors.Black,
+        Accent = Colors.White,
+        AccentSoft = Color.FromRgb(0x26, 0x26, 0x26),
+        Hover = Color.FromRgb(0x20, 0x20, 0x20),
+        Track = Color.FromRgb(0x3A, 0x3A, 0x3A),
         Thumb = Colors.White,
         ThumbStroke = Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF),
-        ScrollThumb = Color.FromRgb(0x63, 0x63, 0x66),
-        ScrollThumbHover = Color.FromRgb(0x8E, 0x8E, 0x93),
-        Border = Color.FromRgb(0x38, 0x38, 0x3A),
-        GlassSurface = Color.FromArgb(0xE8, 0x1C, 0x1C, 0x1E),
-        GlassBorder = Color.FromRgb(0x38, 0x38, 0x3A),
-        GlassFill = Color.FromArgb(0x3D, 0x76, 0x76, 0x80),
-        GlassFillHover = Color.FromArgb(0x52, 0x76, 0x76, 0x80),
-        GlassFillActive = Color.FromArgb(0x66, 0x76, 0x76, 0x80),
+        ScrollThumb = Color.FromRgb(0x5E, 0x5E, 0x5E),
+        ScrollThumbHover = Color.FromRgb(0x8A, 0x8A, 0x8A),
+        Border = Color.FromRgb(0x2E, 0x2E, 0x2E),
+        GlassSurface = Color.FromArgb(0xE8, 0x14, 0x14, 0x14),
+        GlassBorder = Color.FromRgb(0x2E, 0x2E, 0x2E),
+        GlassFill = Color.FromArgb(0x3D, 0x80, 0x80, 0x80),
+        GlassFillHover = Color.FromArgb(0x52, 0x80, 0x80, 0x80),
+        GlassFillActive = Color.FromArgb(0x66, 0x80, 0x80, 0x80),
         OverlayHover = Colors.White,
-        OnAccent = Colors.White,
-        SegmentActive = Color.FromRgb(0x63, 0x63, 0x66),
-        SwitchOn = Color.FromRgb(0x30, 0xD1, 0x58),
+        OnAccent = Colors.Black,
+        SegmentActive = Color.FromRgb(0x4A, 0x4A, 0x4A),
+        SwitchOn = Color.FromRgb(0x8A, 0x8A, 0x8A),
         SliderThumb = Colors.White,
     };
 
@@ -148,7 +162,7 @@ public static class ThemePaletteService
 {
     public static bool Enabled { get; private set; } = true;
     public static InterfaceTheme Theme { get; private set; } = InterfaceTheme.Dark;
-    public static ThemePalette Current { get; private set; } = ThemePalette.DarkNeutral;
+    public static ThemePalette Current { get; private set; } = ThemePalette.BlackWhiteDark;
     public static event Action<ThemePalette>? Changed;
 
     static double seedHue;
@@ -183,7 +197,7 @@ public static class ThemePaletteService
         var palette = Enabled && hasSeed
             ? TryBuildPalette(seedHue, seedSaturation, seedColor)
             : null;
-        Set(palette ?? (Theme == InterfaceTheme.Dark ? ThemePalette.DarkNeutral : ThemePalette.Neutral));
+        Set(palette ?? (Theme == InterfaceTheme.Dark ? ThemePalette.BlackWhiteDark : ThemePalette.BlackWhiteLight));
     }
 
     static void Set(ThemePalette palette)
@@ -283,6 +297,8 @@ public static class ThemePaletteService
             Hover = hover,
             Track = track,
             Thumb = ink,
+            // The chosen segment of a selector: a lifted tint of the cover (white would swallow the white text).
+            SegmentActive = FromHsl(hue, Math.Min(saturation * 0.20, 0.16), 0.30),
             ThumbStroke = thumbStroke,
             ScrollThumb = scrollThumb,
             ScrollThumbHover = scrollHover,
@@ -465,6 +481,8 @@ public static class ThemePaletteService
         }
         return 0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
     }
+
+    public static double ContrastRatio(Color first, Color second) => Contrast(first, second);
 
     static double Contrast(Color first, Color second)
     {

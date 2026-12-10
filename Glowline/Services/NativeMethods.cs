@@ -5,6 +5,27 @@ namespace Glowline.Services;
 
 internal static class NativeMethods
 {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool EnumDisplaySettingsW(string? deviceName, int modeNum, byte[] devMode);
+
+    /// <summary>The refresh rate of the main screen in Hz (0 if it can't be read).</summary>
+    public static int PrimaryRefreshRate()
+    {
+        try
+        {
+            // DEVMODEW is 220 bytes: dmSize (ushort) at 68, dmDisplayFrequency (uint) at 184.
+            var mode = new byte[220];
+            BitConverter.TryWriteBytes(mode.AsSpan(68, 2), (ushort)220);
+            if (!EnumDisplaySettingsW(null, -1, mode)) return 0;
+            var hz = (int)BitConverter.ToUInt32(mode, 184);
+            return hz is > 1 and < 1000 ? hz : 0;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
     public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     public const int DWMWA_CAPTION_COLOR = 35;
     public const int DWMWA_TEXT_COLOR = 36;

@@ -45,6 +45,7 @@ public sealed class GlobalHotkeyService : IDisposable
         _hotkeys.Add(new Hotkey(3, Key.Left, "HotkeyEarlier", () => App.Lyrics.AdjustGlobalOffset(-250)));
         _hotkeys.Add(new Hotkey(4, Key.Right, "HotkeyLater", () => App.Lyrics.AdjustGlobalOffset(250)));
         _hotkeys.Add(new Hotkey(5, Key.S, "HotkeyShare", () => App.Primary?.ShareLine()));
+        _hotkeys.Add(new Hotkey(2, Key.M, "HotkeyFloating", FloatingOverlayWindow.Toggle));
     }
 
     /// <summary>Registers or releases the shortcuts according to the setting.</summary>

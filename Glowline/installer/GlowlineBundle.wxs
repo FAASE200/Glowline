@@ -22,6 +22,7 @@
     </BootstrapperApplication>
 
     <Variable Name="InstallForAllUsers" Type="numeric" Value="0" />
+    <Variable Name="DELETEUSERDATA" Type="numeric" Value="0" />
     <Variable Name="InstallFolderUser" Type="string" Value="[LocalAppDataFolder]Programs\Glowline" />
     <Variable Name="InstallFolderMachine" Type="string" Value="[ProgramFiles64Folder]Glowline" />
 
@@ -34,6 +35,7 @@
                   InstallCondition="InstallForAllUsers = 0"
                   Vital="yes">
         <MsiProperty Name="INSTALLFOLDER" Value="[InstallFolderUser]" />
+        <MsiProperty Name="DELETEUSERDATA" Value="[DELETEUSERDATA]" />
       </MsiPackage>
 
       <MsiPackage Id="GlowlinePerMachine"
@@ -41,6 +43,7 @@
                   InstallCondition="InstallForAllUsers &gt; 0"
                   Vital="yes">
         <MsiProperty Name="INSTALLFOLDER" Value="[InstallFolderMachine]" />
+        <MsiProperty Name="DELETEUSERDATA" Value="[DELETEUSERDATA]" />
       </MsiPackage>
     </Chain>
   </Bundle>

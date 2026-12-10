@@ -29,6 +29,7 @@ public sealed class OverlayServer : IDisposable
     string _stateJson = "{}";
     NowPlayingHub.Snapshot? _jsonFor;
     volatile byte[]? _cover;
+    volatile byte[] _lyricsJson = Encoding.UTF8.GetBytes(OverlayLyricsJson.Empty);
     int _active;
 
     public bool IsRunning => _listener is not null;
@@ -52,6 +53,9 @@ public sealed class OverlayServer : IDisposable
         lock (_stateLock) _snapshot = snapshot;
         _cover = cover;
     }
+
+    /// <summary>The lines of the current song for the page; <paramref name="key"/> says which list it is.</summary>
+    public void SetLyrics(string key, string json) => _lyricsJson = Encoding.UTF8.GetBytes(json);
 
     string StateJson()
     {
@@ -157,6 +161,12 @@ public sealed class OverlayServer : IDisposable
                     case "/state":
                         await WriteAsync(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(StateJson()), timeout.Token);
                         break;
+                    case "/pulse":
+                        await StreamPulseAsync(client, stream, ct).ConfigureAwait(false);
+                        break;
+                    case "/lyrics":
+                        await WriteAsync(stream, 200, "application/json; charset=utf-8", _lyricsJson, timeout.Token);
+                        break;
                     case "/cover":
                         var cover = _cover;
                         if (cover is { Length: > 0 })
@@ -173,6 +183,45 @@ public sealed class OverlayServer : IDisposable
             {
                 // Dropped or slow connections: nothing to do.
             }
+        }
+    }
+
+    /// <summary>
+    /// The beat of the music for the page, as a stream of events (about 30 a second while it changes). The page
+    /// lights the line with it, as the app does; with SoundSense off or no beat it stays at zero.
+    /// </summary>
+    static async Task StreamPulseAsync(TcpClient client, NetworkStream stream, CancellationToken ct)
+    {
+        client.ReceiveTimeout = 0;
+        client.SendTimeout = 3000;
+        var head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\n" +
+                   "X-Content-Type-Options: nosniff\r\nConnection: keep-alive\r\n\r\n";
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(head), ct).ConfigureAwait(false);
+        var last = -1.0;
+        var lastSent = DateTime.UtcNow;
+        while (!ct.IsCancellationRequested)
+        {
+            double value = 0;
+            try
+            {
+                var settings = App.Settings?.Settings;
+                if (App.SoundSenseOn && App.SoundSense is { } sense && settings is not null && App.Designs?.Active.ReduceMotion != true)
+                    value = Math.Round(sense.Beat * Math.Clamp(settings.SoundSenseIntensity, 0, 1), 2);
+            }
+            catch
+            {
+                value = 0;
+            }
+            var now = DateTime.UtcNow;
+            // Only changes are sent, and a sign of life every few seconds so a dead connection is noticed.
+            if (value != last || (now - lastSent).TotalSeconds > 4)
+            {
+                var payload = Encoding.ASCII.GetBytes("data: " + value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "\n\n");
+                await stream.WriteAsync(payload, ct).ConfigureAwait(false);
+                last = value;
+                lastSent = now;
+            }
+            await Task.Delay(33, ct).ConfigureAwait(false);
         }
     }
 

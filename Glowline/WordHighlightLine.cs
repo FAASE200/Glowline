@@ -33,6 +33,39 @@ public sealed class WordHighlightLine
     public WordAnimationStyle Style { get; set; } = WordAnimationStyle.Fade;
     public double MotionStrength { get; set; } = 0.65;
 
+    /// <summary>
+    /// The color an inactive line is drawn in. When set, the unsung words of a line that has just become current
+    /// start from it and settle to the dim color following the line's own opacity (see <see cref="SetEntry"/>), so the line
+    /// keeps its look through the change instead of dipping darker or flashing brighter for a moment.
+    /// </summary>
+    public Color? EnterFrom { get; set; }
+    bool _entered;
+
+    /// <summary>
+    /// One step of that entry. <paramref name="active"/> is how current the line is (0..1) and
+    /// <paramref name="inactiveOpacity"/> the opacity of lines that are not. The line's opacity is
+    /// (inactive + (1 - inactive) * active) * fade; the alpha given to the words keeps opacity times alpha equal to
+    /// inactive * fade at the start and brings it down to the dim alpha at the end, without a step.
+    /// </summary>
+    public void SetEntry(double active, double inactiveOpacity)
+    {
+        if (_entered || EnterFrom is not { } from || _brushes.Count == 0) return;
+        active = Math.Clamp(active, 0, 1);
+        var inactive = Math.Clamp(inactiveOpacity, 0.05, 1);
+        var dimAlpha = _dim.A / 255.0;
+        var ratio = Math.Clamp(dimAlpha / inactive, 0, 1);
+        var alpha = inactive / (inactive + (1 - inactive) * active) * (1 + (ratio - 1) * active);
+        alpha = Math.Clamp(alpha, dimAlpha, 1);
+        if (active >= 0.995) { alpha = dimAlpha; _entered = true; }
+        var color = Color.FromArgb((byte)Math.Round(alpha * 255), from.R, from.G, from.B);
+        if (_entered) color = _dim;
+        for (var i = Math.Max(_painted + 1, 0); i < _brushes.Count; i++)
+        {
+            if (_brushes[i].IsFrozen) continue;
+            _brushes[i].Color = color;
+        }
+    }
+
     sealed class WordMotion
     {
         public TranslateTransform Translate { get; } = new();

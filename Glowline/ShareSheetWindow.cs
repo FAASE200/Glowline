@@ -53,7 +53,7 @@ public sealed class ShareSheetWindow : Window
         _track = track;
         _cover = ShareCardService.DecodeCover(art);
         _accent = accent;
-        _palette = ThemePalette.Standard(ThemePaletteService.Current);
+        _palette = ThemePaletteService.Current;
         _font = Application.Current.TryFindResource("UiFontFamily") as FontFamily ?? new FontFamily("Segoe UI");
         if (initial >= 0 && initial < lines.Count) _start = _end = initial;
 
@@ -600,9 +600,9 @@ public sealed class ShareSheetWindow : Window
 
     void PaintChip(Border chip, bool on)
     {
-        chip.Background = on ? Brush(_palette.SegmentActive ?? _palette.Thumb) : Brushes.Transparent;
+        chip.Background = on ? Brush(_palette.SegmentFill) : Brushes.Transparent;
         chip.Effect = on ? Application.Current.TryFindResource("UiGlow") as Effect : null;
-        ((TextBlock)chip.Child).Foreground = Brush(on ? _palette.Ink : _palette.Muted);
+        ((TextBlock)chip.Child).Foreground = Brush(on ? _palette.SegmentInk : _palette.Muted);
     }
 
     Button ActionButton(string glyph, string text, bool primary, Action click)

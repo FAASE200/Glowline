@@ -132,7 +132,7 @@ public partial class MainWindow : Window
         _animated = animated;
 
         InitializeComponent();
-        InitNavigation();
+        InitNavigation();
         ThemePaletteService.Changed += OnThemePaletteChanged;
         ApplyThemePalette(ThemePaletteService.Current);
         Closed += (_, __) =>
@@ -152,7 +152,7 @@ public partial class MainWindow : Window
             SectionDiagnostics.Visibility = Visibility.Collapsed;
         }
         LoadSettingsIntoUi();
-        UpdateCaptionGlyphs();
+        UpdateCaptionGlyphs();
 
         (_trayIcon, _tray) = BuildTray();
         if (App.Updates is not null)
@@ -219,7 +219,6 @@ public partial class MainWindow : Window
 
     void ApplyThemePalette(ThemePalette palette)
     {
-        palette = ThemePalette.Standard(palette);
         var glass = _settings.Settings.InterfaceGlassEnabled;
         SetPaletteBrush("Ink", palette.Ink);
         SetPaletteBrush("Muted", palette.Muted);
@@ -242,8 +241,8 @@ public partial class MainWindow : Window
         SetPaletteBrush("GlassFillActive", palette.GlassFillActive);
         SetPaletteBrush("OverlayHover", palette.OverlayHover);
         SetPaletteBrush("OnAccent", palette.OnAccent);
-        SetPaletteBrush("SegCheckedInk", palette.Ink);
-        SetPaletteBrush("SegFill", palette.SegmentActive ?? palette.Thumb);
+        SetPaletteBrush("SegCheckedInk", palette.SegmentInk);
+        SetPaletteBrush("SegFill", palette.SegmentFill);
         SetPaletteBrush("SegBarFill", palette.GlassFill);
         SetPaletteBrush("ButtonFill", palette.GlassFill);
         SetPaletteBrush("ButtonBorder", Colors.Transparent);
@@ -556,6 +555,13 @@ public partial class MainWindow : Window
         StartWithWindowsCheck.IsChecked = Autostart.IsEnabled();
         SoftwareRenderCheck.IsChecked = s.SoftwareRendering;
         LowResourceCheck.IsChecked = s.LowResourceMode;
+        FrameRateCombo.Items.Clear();
+        FrameRateCombo.Items.Add(new FrameRateItem(0, Loc.T("FrameRateAuto")));
+        foreach (var fps in new[] { 30, 60, 90, 120, 144, 240 }) FrameRateCombo.Items.Add(new FrameRateItem(fps, $"{fps} FPS"));
+        FrameRateCombo.Items.Add(new FrameRateItem(-1, Loc.T("FrameRateUnlimited")));
+        FrameRateCombo.SelectedIndex = 0;
+        for (var i = 0; i < FrameRateCombo.Items.Count; i++)
+            if (FrameRateCombo.Items[i] is FrameRateItem fr && fr.Value == s.FrameRateLimit) FrameRateCombo.SelectedIndex = i;
         ApplyLowResourceUi();
         CoverPaletteCheck.IsChecked = s.CoverPaletteEnabled;
         ThemeLightRadio.IsChecked = s.InterfaceTheme == InterfaceTheme.Light;
@@ -1124,6 +1130,9 @@ public partial class MainWindow : Window
         SyncSourceRadios(source);
         OffsetText.Text = Loc.F("GlobalOffsetFormat", FormatOffset(_settings.Settings.GlobalOffsetMs));
         TrackOffsetText.Text = Loc.F("TrackOffsetFormat", FormatOffset(_lyrics.GetTrackOffsetMs()));
+        var appName = _lyrics.Track is { SourceAppId.Length: > 0 } playing ? PlayerNames.Friendly(playing.SourceAppId) : "";
+        AppOffsetText.Text = Loc.F("AppOffsetFormat", appName.Length > 0 ? appName : "—",
+            FormatOffset(_lyrics.GetAppOffsetMs()));
     }
 
     void SyncSourceRadios(LyricSource source)
@@ -1237,7 +1246,7 @@ public partial class MainWindow : Window
                     break;
                 }
             }
-            PathInfo.Text = Loc.F("DataPathFormat", SettingsService.DataDir);
+            PathInfo.Text = Loc.F("DataPathFormat", SettingsService.DataDir);
             PopulateFonts();
             PopulateWeights();
         }
@@ -1360,6 +1369,12 @@ public partial class MainWindow : Window
 
     void TrackOffsetReset_Click(object sender, RoutedEventArgs e) => _lyrics.ResetTrackOffset();
 
+    void AppOffsetMinus_Click(object sender, RoutedEventArgs e) => _lyrics.AdjustAppOffset(-250);
+
+    void AppOffsetPlus_Click(object sender, RoutedEventArgs e) => _lyrics.AdjustAppOffset(250);
+
+    void AppOffsetReset_Click(object sender, RoutedEventArgs e) => _lyrics.ResetAppOffset();
+
     async void Search_Click(object sender, RoutedEventArgs e) => await RunSearchAsync();
 
     async void SearchBox_KeyDown(object sender, KeyEventArgs e)
@@ -1429,6 +1444,18 @@ public partial class MainWindow : Window
         if (_loading) return;
         var enabled = StartWithWindowsCheck.IsChecked == true;
         Autostart.Set(enabled);
+    }
+
+    sealed record FrameRateItem(int Value, string Text)
+    {
+        public override string ToString() => Text;
+    }
+
+    void FrameRateCombo_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || FrameRateCombo.SelectedItem is not FrameRateItem item) return;
+        _settings.Settings.FrameRateLimit = item.Value;
+        _settings.ScheduleSave();
     }
 
     void LowResource_Changed(object sender, RoutedEventArgs e)
