@@ -798,5 +798,11 @@
   "VisualizerGradientNone": "Keine",
   "VisualizerGradientAngle": "Verlaufswinkel",
   "VisualizerGrain": "Körnung",
-  "VisualizerGrainTip": "Ein ruhiges Filmkorn über dem Hintergrund"
+  "VisualizerGrainTip": "Ein ruhiges Filmkorn über dem Hintergrund",
+  "VisualizerTemplates": "Vorlagen",
+  "VisualizerTemplatesTip": "Fertige Looks zum Starten; danach kannst du alles ändern",
+  "VisualizerTemplateApply": "„{0}“ verwenden",
+  "VisualizerTemplateMirror": "Saure Spiegelung",
+  "VisualizerTemplateLyricVideo": "Lyric-Video",
+  "VisualizerTemplatePage": "Markierte Seite"
 }

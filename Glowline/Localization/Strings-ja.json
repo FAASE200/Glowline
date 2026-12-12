@@ -798,5 +798,11 @@
   "VisualizerGradientNone": "なし",
   "VisualizerGradientAngle": "グラデーションの角度",
   "VisualizerGrain": "粒子",
-  "VisualizerGrainTip": "背景に静止したフィルム粒子を重ねます"
+  "VisualizerGrainTip": "背景に静止したフィルム粒子を重ねます",
+  "VisualizerTemplates": "テンプレート",
+  "VisualizerTemplatesTip": "すぐ使えるスタイル。あとから自由に変更できます",
+  "VisualizerTemplateApply": "「{0}」を使う",
+  "VisualizerTemplateMirror": "アシッドミラー",
+  "VisualizerTemplateLyricVideo": "リリックビデオ",
+  "VisualizerTemplatePage": "マーカーのページ"
 }

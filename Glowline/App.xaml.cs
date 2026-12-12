@@ -1103,6 +1103,19 @@ public partial class App : Application
                 fullscreen.DebugSetVisualizer(true, null, editing: true, menu: "library");
                 await Task.Delay(600);
                 SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-menu-library.png"), Colors.Black);
+                // GLOWLINE_QA_TEMPLATES=1: each built-in template on screen, then the look from before comes back.
+                if (Environment.GetEnvironmentVariable("GLOWLINE_QA_TEMPLATES") == "1")
+                {
+                    fullscreen.DebugSetVisualizer(true, null, editing: false);
+                    foreach (var template in VisualizerTemplates.All)
+                    {
+                        fullscreen.DebugApplyTemplate(template.Id);
+                        await Task.Delay(1200);
+                        SnapshotWindow(fullscreen, Path.Combine(dir, $"visualizer-template-{template.Id}.png"), Colors.Black);
+                    }
+                    await fullscreen.DebugApplyFirstLibraryVisualizerAsync();
+                    await Task.Delay(300);
+                }
                 fullscreen.DebugSetVisualizer(true, null, editing: false);
                 fullscreen.DebugMoveVisualizerLyrics(0.3, 0.7);
                 await Task.Delay(400);

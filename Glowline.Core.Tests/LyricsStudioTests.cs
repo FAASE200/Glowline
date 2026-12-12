@@ -158,6 +158,24 @@ static class LyricsStudioTests
         Assert.Equal((0, 7), LyricsStudioLimits.PageOf(99, 8, 1000, _ => false));
     }
 
+    [Test]
+    static void TemplatesStayInsideTheLimits()
+    {
+        Assert.Equal(3, VisualizerTemplates.All.Count);
+        foreach (var template in VisualizerTemplates.All)
+        {
+            var v = template.Create();
+            var before = Snapshot(v);
+            LyricsStudioLimits.Normalize(v, IsHex);
+            Assert.Equal(before, Snapshot(v));
+            Assert.True(v.Enabled);
+            Assert.Equal(VisualizerBackgroundKind.Color, v.BackgroundKind);
+            // Every call gives a fresh copy: changing one must not change the template.
+            v.LyricsScale = 1;
+            Assert.True(template.Create().LyricsScale > 1);
+        }
+    }
+
     static string Snapshot(DesignVisualizer v) => string.Join("|",
         typeof(DesignVisualizer).GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(p => p.CanRead && p.CanWrite && p.Name != nameof(DesignVisualizer.Layers))

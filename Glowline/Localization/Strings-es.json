@@ -798,5 +798,11 @@
   "VisualizerGradientNone": "Ninguno",
   "VisualizerGradientAngle": "Ángulo del degradado",
   "VisualizerGrain": "Grano",
-  "VisualizerGrainTip": "Un grano de película quieto sobre el fondo"
+  "VisualizerGrainTip": "Un grano de película quieto sobre el fondo",
+  "VisualizerTemplates": "Plantillas",
+  "VisualizerTemplatesTip": "Estilos listos para empezar; después puedes cambiarlo todo",
+  "VisualizerTemplateApply": "Usar «{0}»",
+  "VisualizerTemplateMirror": "Espejo ácido",
+  "VisualizerTemplateLyricVideo": "Video lírico",
+  "VisualizerTemplatePage": "Página marcada"
 }

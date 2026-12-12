@@ -119,6 +119,8 @@ public partial class FullscreenWindow
         VisualizerLibrarySaveButton.Click += async (_, __) => await SaveVisualizerToLibraryAsync();
         VisualizerLibraryImportButton.Click += async (_, __) => await PickGlowFilesAsync();
         VisualizerLibraryExportButton.Click += async (_, __) => await ExportCurrentVisualizerAsync();
+        foreach (var template in VisualizerTemplates.All)
+            VisualizerTemplateItems.Children.Add(CreateTemplateCard(template));
         VisualizerLibraryName.KeyDown += async (_, e) =>
         {
             if (e.Key != Key.Enter) return;
@@ -158,6 +160,80 @@ public partial class FullscreenWindow
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
         return Loc.F("DesignNameNumber", count + 1);
+    }
+
+    /// <summary>A built-in template: a small drawn sample of its look; a click puts it on screen.</summary>
+    FrameworkElement CreateTemplateCard(VisualizerTemplate template)
+    {
+        const double cardWidth = 126;
+        var look = template.Create();
+        var title = Loc.T("VisualizerTemplate" + template.Id);
+        Brush background = VisualizerMediaStore.IsHexColor(look.BackgroundColor2)
+            ? new LinearGradientBrush(ParseColor(look.BackgroundColor), ParseColor(look.BackgroundColor2), 20)
+            : new SolidColorBrush(ParseColor(look.BackgroundColor));
+        var sample = new TextBlock
+        {
+            Text = look.LyricsCase switch
+            {
+                VisualizerTextCase.Upper => "LYRICS",
+                VisualizerTextCase.Lower => "lyrics",
+                _ => "Lyrics",
+            },
+            FontFamily = new FontFamily(look.LyricsFont.Length > 0 ? look.LyricsFont : "Segoe UI"),
+            FontSize = 22,
+            Foreground = new SolidColorBrush(ParseColor(look.LyricsColor)),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(6, 0, 6, 1),
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = new ScaleTransform((look.LyricsMirrorX ? -1 : 1) * look.LyricsCondense, 1),
+        };
+        if (look.LyricsHighlightStyle == LyricsHighlightStyle.Marker)
+            sample.Background = new SolidColorBrush(ParseColor(look.LyricsMarkerColor));
+        var thumb = new Border
+        {
+            Width = cardWidth,
+            Height = Math.Round(cardWidth * 9 / 16),
+            CornerRadius = new CornerRadius(8),
+            Background = background,
+            BorderBrush = (Brush)FindResource("SettingsGlassBorder"),
+            BorderThickness = new Thickness(1),
+            ClipToBounds = true,
+            Child = sample,
+        };
+        var card = new StackPanel { Width = cardWidth, Margin = new Thickness(0, 0, 8, 8) };
+        card.Children.Add(thumb);
+        card.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = 11.5,
+            Margin = new Thickness(2, 4, 2, 0),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Foreground = (Brush)FindResource("SettingsInk"),
+        });
+        var button = new Button
+        {
+            Content = card,
+            Padding = new Thickness(0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = Cursors.Hand,
+            ToolTip = Loc.F("VisualizerTemplateApply", title),
+            Template = CreatePlainButtonTemplate(),
+        };
+        button.Click += (_, __) => ApplyVisualizerTemplate(template);
+        return button;
+    }
+
+    void ApplyVisualizerTemplate(VisualizerTemplate template)
+    {
+        if (_visualizerLibraryBusy) return;
+        var wasEnabled = Visualizer.Enabled;
+        Visualizer.CopyFrom(template.Create());
+        Visualizer.Enabled = true;
+        if (!wasEnabled) OnDesignChanged();
+        Log.Write($"visualizer template: applied '{template.Id}'");
+        ReapplyWholeVisualizer();
     }
 
     FrameworkElement CreateLibraryCard(VisualizerLibraryEntry entry)
@@ -576,6 +652,15 @@ public partial class FullscreenWindow
     }
 
     // QA hooks
+    /// <summary>Puts a built-in template on screen, as a click on its card does; false for an unknown id.</summary>
+    internal bool DebugApplyTemplate(string id)
+    {
+        var template = VisualizerTemplates.All.FirstOrDefault(t => t.Id == id);
+        if (template is null) return false;
+        ApplyVisualizerTemplate(template);
+        return true;
+    }
+
     internal Task DebugSaveVisualizerAsync(string name)
     {
         VisualizerLibraryName.Text = name;

@@ -798,5 +798,11 @@
   "VisualizerGradientNone": "Nessuno",
   "VisualizerGradientAngle": "Angolo della sfumatura",
   "VisualizerGrain": "Grana",
-  "VisualizerGrainTip": "Una grana da pellicola ferma sullo sfondo"
+  "VisualizerGrainTip": "Una grana da pellicola ferma sullo sfondo",
+  "VisualizerTemplates": "Modelli",
+  "VisualizerTemplatesTip": "Stili pronti da cui partire; poi puoi cambiare tutto",
+  "VisualizerTemplateApply": "Usa «{0}»",
+  "VisualizerTemplateMirror": "Specchio acido",
+  "VisualizerTemplateLyricVideo": "Lyric video",
+  "VisualizerTemplatePage": "Pagina evidenziata"
 }

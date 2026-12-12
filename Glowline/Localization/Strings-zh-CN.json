@@ -798,5 +798,11 @@
   "VisualizerGradientNone": "无",
   "VisualizerGradientAngle": "渐变角度",
   "VisualizerGrain": "颗粒",
-  "VisualizerGrainTip": "背景上的静态胶片颗粒"
+  "VisualizerGrainTip": "背景上的静态胶片颗粒",
+  "VisualizerTemplates": "模板",
+  "VisualizerTemplatesTip": "现成的样式，之后可以随意修改",
+  "VisualizerTemplateApply": "使用“{0}”",
+  "VisualizerTemplateMirror": "酸性镜像",
+  "VisualizerTemplateLyricVideo": "歌词视频",
+  "VisualizerTemplatePage": "荧光笔页面"
 }

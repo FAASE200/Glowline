@@ -798,5 +798,11 @@
   "VisualizerGradientNone": "Нет",
   "VisualizerGradientAngle": "Угол градиента",
   "VisualizerGrain": "Зерно",
-  "VisualizerGrainTip": "Неподвижное плёночное зерно поверх фона"
+  "VisualizerGrainTip": "Неподвижное плёночное зерно поверх фона",
+  "VisualizerTemplates": "Шаблоны",
+  "VisualizerTemplatesTip": "Готовые стили для начала; потом можно изменить всё",
+  "VisualizerTemplateApply": "Использовать «{0}»",
+  "VisualizerTemplateMirror": "Кислотное зеркало",
+  "VisualizerTemplateLyricVideo": "Лирик-видео",
+  "VisualizerTemplatePage": "Страница с маркером"
 }

@@ -3,6 +3,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using Glowline.Localization;
 using Glowline.Models;
 using Glowline.Security;
 using Glowline.Services;
@@ -157,6 +158,23 @@ internal static partial class SelfTest
                   RefusedManifest("box far away", "lyricsX", "40") &&
                   RefusedManifest("wide box", "lyricsWidthPercent", "1e9"),
                 "a package asking for lyric studio values out of range is refused");
+
+            // Every built-in template can be shared as a .glow and comes back the same. The files are kept in the
+            // (test) data folder, as examples of what the builder makes.
+            var templatesDir = Path.Combine(SettingsService.DataDir, "templates");
+            Directory.CreateDirectory(templatesDir);
+            var templatesOk = true;
+            foreach (var template in VisualizerTemplates.All)
+            {
+                var original = template.Create();
+                var path = Path.Combine(templatesDir, template.Id + ".glow");
+                VisualizerLibraryService.ExportAsync(Loc.T("VisualizerTemplate" + template.Id), original, null, path)
+                    .GetAwaiter().GetResult();
+                GlowPackageService.VerifyAsync(path).GetAwaiter().GetResult();
+                var back = GlowPackageService.ImportAsync(path).GetAwaiter().GetResult().Profile.Visualizer;
+                templatesOk &= System.Text.Json.JsonSerializer.Serialize(back) == System.Text.Json.JsonSerializer.Serialize(original);
+            }
+            check(templatesOk, "the built-in templates round-trip through a package");
 
             var leftovers = Directory.Exists(Path.Combine(SettingsService.DataDir, "staging"))
                 ? Directory.GetDirectories(Path.Combine(SettingsService.DataDir, "staging")).Length

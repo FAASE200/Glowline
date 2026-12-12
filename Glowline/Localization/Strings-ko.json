@@ -798,5 +798,11 @@
   "VisualizerGradientNone": "없음",
   "VisualizerGradientAngle": "그라데이션 각도",
   "VisualizerGrain": "그레인",
-  "VisualizerGrainTip": "배경 위에 고정된 필름 그레인"
+  "VisualizerGrainTip": "배경 위에 고정된 필름 그레인",
+  "VisualizerTemplates": "템플릿",
+  "VisualizerTemplatesTip": "바로 쓰는 스타일입니다. 이후 모두 바꿀 수 있어요",
+  "VisualizerTemplateApply": "“{0}” 사용",
+  "VisualizerTemplateMirror": "애시드 미러",
+  "VisualizerTemplateLyricVideo": "리릭 비디오",
+  "VisualizerTemplatePage": "형광펜 페이지"
 }

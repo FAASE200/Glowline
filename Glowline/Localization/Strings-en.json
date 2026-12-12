@@ -798,5 +798,11 @@
   "VisualizerGradientNone": "None",
   "VisualizerGradientAngle": "Gradient angle",
   "VisualizerGrain": "Grain",
-  "VisualizerGrainTip": "A still film grain over the background"
+  "VisualizerGrainTip": "A still film grain over the background",
+  "VisualizerTemplates": "Templates",
+  "VisualizerTemplatesTip": "Ready-made looks to start from; you can change everything afterwards",
+  "VisualizerTemplateApply": "Use “{0}”",
+  "VisualizerTemplateMirror": "Acid mirror",
+  "VisualizerTemplateLyricVideo": "Lyric video",
+  "VisualizerTemplatePage": "Highlighted page"
 }
