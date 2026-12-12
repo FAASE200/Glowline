@@ -780,5 +780,9 @@
   "VisualizerCondenseTip": "Below 100 % any font gets narrower (like a Narrow or Condensed cut)",
   "VisualizerRotation": "Rotation",
   "VisualizerSkew": "Slant",
-  "VisualizerTextBlur": "Text blur"
+  "VisualizerTextBlur": "Text blur",
+  "VisualizerPageMode": "Page mode",
+  "VisualizerPageModeTip": "Shows a whole page of lines that holds still instead of a list that scrolls",
+  "VisualizerPageLines": "Lines per page",
+  "VisualizerPageLinesTip": "A long pause also starts a new page"
 }

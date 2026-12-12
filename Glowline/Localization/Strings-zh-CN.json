@@ -780,5 +780,9 @@
   "VisualizerCondenseTip": "低于 100 % 时任何字体都会变窄（类似 Narrow/Condensed）",
   "VisualizerRotation": "旋转",
   "VisualizerSkew": "倾斜",
-  "VisualizerTextBlur": "文字模糊"
+  "VisualizerTextBlur": "文字模糊",
+  "VisualizerPageMode": "页面模式",
+  "VisualizerPageModeTip": "显示一整页静止的歌词，而不是滚动的列表",
+  "VisualizerPageLines": "每页行数",
+  "VisualizerPageLinesTip": "较长的间奏也会开始新的一页"
 }

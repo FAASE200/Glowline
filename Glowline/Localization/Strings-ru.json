@@ -780,5 +780,9 @@
   "VisualizerCondenseTip": "Меньше 100 % — любой шрифт становится уже (как Narrow или Condensed)",
   "VisualizerRotation": "Поворот",
   "VisualizerSkew": "Наклон",
-  "VisualizerTextBlur": "Размытие текста"
+  "VisualizerTextBlur": "Размытие текста",
+  "VisualizerPageMode": "Режим страницы",
+  "VisualizerPageModeTip": "Показывает целую неподвижную страницу строк вместо прокручиваемого списка",
+  "VisualizerPageLines": "Строк на странице",
+  "VisualizerPageLinesTip": "Долгая пауза тоже начинает новую страницу"
 }

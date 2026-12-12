@@ -780,5 +780,9 @@
   "VisualizerCondenseTip": "Abaixo de 100 % qualquer fonte fica mais estreita (como uma Narrow ou Condensed)",
   "VisualizerRotation": "Rotação",
   "VisualizerSkew": "Inclinação",
-  "VisualizerTextBlur": "Desfoque do texto"
+  "VisualizerTextBlur": "Desfoque do texto",
+  "VisualizerPageMode": "Modo página",
+  "VisualizerPageModeTip": "Mostra uma página inteira de linhas parada em vez de uma lista que rola",
+  "VisualizerPageLines": "Linhas por página",
+  "VisualizerPageLinesTip": "Uma pausa longa também começa uma nova página"
 }

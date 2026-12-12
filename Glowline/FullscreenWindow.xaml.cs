@@ -995,6 +995,8 @@ public partial class FullscreenWindow : Window
                 var emphasis = StepLineActivity(dt, intro);
                 // How much lines fade with their distance from the middle (the visualizer can turn it down to none).
                 var fadeStrength = _visualizerActive ? Math.Clamp(Visualizer.LyricsDistanceFade, 0, 1) : 1;
+                var pageMode = PageModeOn;
+                var page = pageMode ? CurrentPage() : (0, -1);
                 for (var i = 0; i < _blocks.Count; i++)
                 {
                     var block = _blocks[i];
@@ -1003,6 +1005,7 @@ public partial class FullscreenWindow : Window
                     var want = visible ? Visibility.Visible : Visibility.Collapsed;
                     if (block.Visibility != want) block.Visibility = want;
                     block.IsHitTestVisible = visible && !intro;
+                    var pageAlpha = pageMode ? StepPageAlpha(i, visible, dt, page) : 1;
                     if (!visible) continue;
 
                     var center = top + _heights[i] / 2;
@@ -1010,10 +1013,11 @@ public partial class FullscreenWindow : Window
                     var fade = Math.Clamp(1 - fadeStrength * distance / (hostHeight * 0.42), 0, 1);
                     var active = _lineActive[i];
                     if (i == _currentLine && !intro) _wordLine?.SetEntry(active, inactiveOpacity);
-                    var opacity = (inactiveOpacity + (1 - inactiveOpacity) * active) * fade;
+                    var opacity = (inactiveOpacity + (1 - inactiveOpacity) * active) * fade * pageAlpha;
                     if (emphasis) ApplyLineEmphasis(i, block, active);
                     if (!intro && i == _hoverLine && i != _currentLine)
-                        opacity = Math.Min(1, opacity + 0.22 * fade);
+                        opacity = Math.Min(1, opacity + 0.22 * fade * pageAlpha);
+                    if (pageAlpha <= 0) block.IsHitTestVisible = false;
                     if (Math.Abs(block.Opacity - opacity) > 0.003)
                         block.Opacity = opacity;
                 }

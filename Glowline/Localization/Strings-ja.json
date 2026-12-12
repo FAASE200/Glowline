@@ -780,5 +780,9 @@
   "VisualizerCondenseTip": "100 % 未満でどのフォントも細くなります（Narrow や Condensed 風）",
   "VisualizerRotation": "回転",
   "VisualizerSkew": "傾き",
-  "VisualizerTextBlur": "文字のぼかし"
+  "VisualizerTextBlur": "文字のぼかし",
+  "VisualizerPageMode": "ページモード",
+  "VisualizerPageModeTip": "流れるリストの代わりに、止まったページ単位で行を表示します",
+  "VisualizerPageLines": "1ページの行数",
+  "VisualizerPageLinesTip": "長い間奏でも新しいページになります"
 }

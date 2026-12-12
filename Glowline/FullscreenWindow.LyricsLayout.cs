@@ -31,6 +31,8 @@ public partial class FullscreenWindow
         _blocks.Clear();
         _lineActive.Clear();
         _lineBlur.Clear();
+        _linePage.Clear();
+        _pageKey = (int.MinValue, -1, -1);
         _heights.Clear();
         _tops.Clear();
         _wordLine = null;
@@ -421,7 +423,60 @@ public partial class FullscreenWindow
         return position >= start && position < end;
     }
 
-    double CenterTarget() => CenterTargetFor(_currentLine);
+    double CenterTarget() => PageModeOn ? PageTarget() : CenterTargetFor(_currentLine);
+
+    // ------------------------------------------------------------------
+    // Page mode: a whole page of lines holds still in the middle of the box; when the song leaves it the next
+    // page glides in and the old lines fade out. A long pause also starts a new page.
+
+    bool PageModeOn => _visualizerActive && Visualizer.LyricsPageMode;
+
+    (int Current, int Count, int PerPage) _pageKey = (int.MinValue, -1, -1);
+    (int First, int Last) _page = (0, -1);
+    readonly List<double> _linePage = new();
+
+    /// <summary>The first and last line of the page being sung (cached: it only changes with the current line).</summary>
+    (int First, int Last) CurrentPage()
+    {
+        var count = Math.Min(_lines.Count, _tops.Count);
+        var key = (Math.Max(_currentLine, 0), count, Visualizer.LyricsPageLines);
+        if (key == _pageKey) return _page;
+        _pageKey = key;
+        _page = LyricsStudioLimits.PageOf(key.Item1, count, key.Item3, IsInterludeGap);
+        return _page;
+    }
+
+    double PageTarget()
+    {
+        var (first, last) = CurrentPage();
+        if (first < 0 || last < first || last >= _tops.Count) return CenterTargetFor(_currentLine);
+        var top = _tops[first];
+        var bottom = _tops[last] + _heights[last];
+        return LyricsCanvas.ActualHeight / 2 - (top + bottom) / 2;
+    }
+
+    /// <summary>
+    /// How much of a line shows in page mode (1 on the current page, easing to 0 off it). Lines out of view
+    /// jump straight to their value; with page mode off every line is 1 and nothing is kept.
+    /// </summary>
+    double StepPageAlpha(int index, bool onScreen, double dt, (int First, int Last) page)
+    {
+        if (_linePage.Count != _blocks.Count)
+        {
+            _linePage.Clear();
+            for (var i = 0; i < _blocks.Count; i++) _linePage.Add(i >= page.First && i <= page.Last ? 1 : 0);
+        }
+        var target = index >= page.First && index <= page.Last ? 1.0 : 0.0;
+        var a = _linePage[index];
+        if (!onScreen || App.Designs.Active.ReduceMotion) a = target;
+        else if (a != target)
+        {
+            a += (target - a) * (1 - Math.Exp(-dt / 0.09));
+            if (Math.Abs(target - a) < 0.004) a = target;
+        }
+        _linePage[index] = a;
+        return a;
+    }
 
     double CenterTargetFor(int index)
     {

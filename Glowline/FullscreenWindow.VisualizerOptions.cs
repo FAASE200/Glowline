@@ -419,6 +419,17 @@ public partial class FullscreenWindow
     void BuildLyricsLineProfile(Panel more)
     {
         more.Children.Add(VizSubhead("VisualizerLinesSection"));
+        VizSwitch(more, "VisualizerPageMode", () => Visualizer.LyricsPageMode, value =>
+        {
+            Visualizer.LyricsPageMode = value;
+            PersistVisualizer();
+        }, "VisualizerPageModeTip");
+        VizSlider(more, "VisualizerPageLines", LyricsStudioLimits.MinPageLines, LyricsStudioLimits.MaxPageLines,
+            () => Visualizer.LyricsPageLines, value =>
+            {
+                Visualizer.LyricsPageLines = (int)Math.Round(value);
+                PersistVisualizer();
+            }, v => Math.Round(v).ToString("0", CultureInfo.CurrentCulture), "VisualizerPageLinesTip");
         VizSlider(more, "VisualizerDistanceFade", 0, 100, () => Visualizer.LyricsDistanceFade * 100, value =>
         {
             Visualizer.LyricsDistanceFade = Math.Round(value) / 100;
@@ -1192,6 +1203,8 @@ public partial class FullscreenWindow
                 v.LyricsInactiveScale = d.LyricsInactiveScale;
                 v.LyricsDistanceBlur = d.LyricsDistanceBlur;
                 v.LyricsDimUnsung = d.LyricsDimUnsung;
+                v.LyricsPageMode = d.LyricsPageMode;
+                v.LyricsPageLines = d.LyricsPageLines;
                 v.LyricsBleed = d.LyricsBleed;
                 v.LyricsMirrorX = d.LyricsMirrorX;
                 v.LyricsMirrorY = d.LyricsMirrorY;

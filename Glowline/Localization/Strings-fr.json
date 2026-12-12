@@ -780,5 +780,9 @@
   "VisualizerCondenseTip": "Sous 100 % toute police devient plus étroite (comme une Narrow ou Condensed)",
   "VisualizerRotation": "Rotation",
   "VisualizerSkew": "Inclinaison",
-  "VisualizerTextBlur": "Flou du texte"
+  "VisualizerTextBlur": "Flou du texte",
+  "VisualizerPageMode": "Mode page",
+  "VisualizerPageModeTip": "Affiche une page entière de lignes immobile au lieu d’une liste qui défile",
+  "VisualizerPageLines": "Lignes par page",
+  "VisualizerPageLinesTip": "Une longue pause commence aussi une nouvelle page"
 }

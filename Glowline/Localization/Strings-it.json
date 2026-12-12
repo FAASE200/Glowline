@@ -780,5 +780,9 @@
   "VisualizerCondenseTip": "Sotto il 100 % ogni font si stringe (come un Narrow o Condensed)",
   "VisualizerRotation": "Rotazione",
   "VisualizerSkew": "Inclinazione",
-  "VisualizerTextBlur": "Sfocatura del testo"
+  "VisualizerTextBlur": "Sfocatura del testo",
+  "VisualizerPageMode": "Modalità pagina",
+  "VisualizerPageModeTip": "Mostra una pagina intera di righe ferma invece di un elenco che scorre",
+  "VisualizerPageLines": "Righe per pagina",
+  "VisualizerPageLinesTip": "Anche una lunga pausa inizia una nuova pagina"
 }

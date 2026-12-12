@@ -780,5 +780,9 @@
   "VisualizerCondenseTip": "Unter 100 % wird jede Schrift schmaler (wie Narrow/Condensed)",
   "VisualizerRotation": "Drehung",
   "VisualizerSkew": "Neigung",
-  "VisualizerTextBlur": "Unschärfe des Textes"
+  "VisualizerTextBlur": "Unschärfe des Textes",
+  "VisualizerPageMode": "Seitenmodus",
+  "VisualizerPageModeTip": "Zeigt eine ganze Seite Zeilen, die stillsteht, statt einer Liste, die mitläuft",
+  "VisualizerPageLines": "Zeilen pro Seite",
+  "VisualizerPageLinesTip": "Eine lange Pause beginnt ebenfalls eine neue Seite"
 }

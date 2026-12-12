@@ -780,5 +780,9 @@
   "VisualizerCondenseTip": "100 % 미만이면 어떤 글꼴이든 좁아집니다(Narrow·Condensed처럼)",
   "VisualizerRotation": "회전",
   "VisualizerSkew": "기울기",
-  "VisualizerTextBlur": "글자 흐림"
+  "VisualizerTextBlur": "글자 흐림",
+  "VisualizerPageMode": "페이지 모드",
+  "VisualizerPageModeTip": "흘러가는 목록 대신 멈춰 있는 한 페이지 분량의 줄을 보여줍니다",
+  "VisualizerPageLines": "페이지당 줄 수",
+  "VisualizerPageLinesTip": "긴 쉼에서도 새 페이지가 시작됩니다"
 }
