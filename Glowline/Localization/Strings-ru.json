@@ -761,5 +761,14 @@
   "OverlayDesign2Hint": "Одна строка на тёмной полосе, как субтитры в фильме.",
   "OverlayDesign3Hint": "Мягкая карточка с обложкой и названием.",
   "OverlayDesign4Hint": "Маленький: обложка и название, под ними одна строка.",
-  "OverlayDesign5Hint": "Список с выравниванием вправо, чтобы прижать к краю экрана."
+  "OverlayDesign5Hint": "Список с выравниванием вправо, чтобы прижать к краю экрана.",
+  "VisualizerLinesSection": "Строки",
+  "VisualizerDistanceFade": "Затухание к краям",
+  "VisualizerDistanceFadeTip": "0 % — все строки одинаково чёткие",
+  "VisualizerInactiveSize": "Размер других строк",
+  "VisualizerInactiveSizeTip": "100 % — как поющаяся строка",
+  "VisualizerDistanceBlur": "Размытие дальних строк",
+  "VisualizerDistanceBlurTip": "0 % — все строки резкие",
+  "VisualizerDimUnsung": "Приглушать ещё не спетые слова",
+  "VisualizerDimUnsungTip": "Выкл.: вся строка цвета текста"
 }

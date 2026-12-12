@@ -43,7 +43,8 @@ public partial class FullscreenWindow
             // The visualizer picks its ink from its own background, not from the design palette.
             var ink = VisualizerInk();
             _blockText = ink;
-            _wordDim = WithAlpha(ink, 0x59);
+            // A design can keep the words still to come as dark as the rest (a page, a poster).
+            _wordDim = Visualizer.LyricsDimUnsung ? WithAlpha(ink, 0x59) : ink;
             _wordBright = VisualizerHighlightInk(ink);
             _backgroundVocal = WithAlpha(ink, 0x99);
             _statusText = WithAlpha(ink, 0x99);

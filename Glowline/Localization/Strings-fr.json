@@ -761,5 +761,14 @@
   "OverlayDesign2Hint": "Une ligne à la fois sur une barre sombre, comme des sous-titres de film.",
   "OverlayDesign3Hint": "Carte douce avec la pochette et le titre.",
   "OverlayDesign4Hint": "Petit : la pochette et le titre avec une seule ligne dessous.",
-  "OverlayDesign5Hint": "Une liste alignée à droite, à placer contre le bord de l'écran."
+  "OverlayDesign5Hint": "Une liste alignée à droite, à placer contre le bord de l'écran.",
+  "VisualizerLinesSection": "Lignes",
+  "VisualizerDistanceFade": "Fondu vers les bords",
+  "VisualizerDistanceFadeTip": "0 % garde toutes les lignes aussi nettes",
+  "VisualizerInactiveSize": "Taille des autres lignes",
+  "VisualizerInactiveSizeTip": "100 % est aussi grand que la ligne chantée",
+  "VisualizerDistanceBlur": "Flou des lignes éloignées",
+  "VisualizerDistanceBlurTip": "0 % garde toutes les lignes nettes",
+  "VisualizerDimUnsung": "Atténuer les mots à venir",
+  "VisualizerDimUnsungTip": "Désactivé : toute la ligne garde la couleur du texte"
 }

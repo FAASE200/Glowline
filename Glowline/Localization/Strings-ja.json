@@ -761,5 +761,14 @@
   "OverlayDesign2Hint": "映画の字幕のように、暗いバーに1行ずつ。",
   "OverlayDesign3Hint": "カバーとタイトルのついたやわらかいカード。",
   "OverlayDesign4Hint": "小さめ: カバーとタイトルの下に1行だけ。",
-  "OverlayDesign5Hint": "右揃えのリスト。画面の端に寄せて置けます。"
+  "OverlayDesign5Hint": "右揃えのリスト。画面の端に寄せて置けます。",
+  "VisualizerLinesSection": "行",
+  "VisualizerDistanceFade": "端に向かってフェード",
+  "VisualizerDistanceFadeTip": "0 % ですべての行が同じ濃さになります",
+  "VisualizerInactiveSize": "他の行のサイズ",
+  "VisualizerInactiveSizeTip": "100 % で歌っている行と同じ大きさ",
+  "VisualizerDistanceBlur": "離れた行のぼかし",
+  "VisualizerDistanceBlurTip": "0 % ですべての行がくっきり",
+  "VisualizerDimUnsung": "まだ歌っていない単語を薄くする",
+  "VisualizerDimUnsungTip": "オフ: 行全体が文字色のまま"
 }

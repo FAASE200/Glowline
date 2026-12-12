@@ -761,5 +761,14 @@
   "OverlayDesign2Hint": "One line at a time on a dark bar, like film subtitles.",
   "OverlayDesign3Hint": "Soft card with the cover and the title.",
   "OverlayDesign4Hint": "Small: the cover and title with a single line below.",
-  "OverlayDesign5Hint": "A list aligned to the right, to sit against the edge of the screen."
+  "OverlayDesign5Hint": "A list aligned to the right, to sit against the edge of the screen.",
+  "VisualizerLinesSection": "Lines",
+  "VisualizerDistanceFade": "Fade toward the edges",
+  "VisualizerDistanceFadeTip": "0 % keeps every line equally clear",
+  "VisualizerInactiveSize": "Size of the other lines",
+  "VisualizerInactiveSizeTip": "100 % is as big as the line being sung",
+  "VisualizerDistanceBlur": "Blur of distant lines",
+  "VisualizerDistanceBlurTip": "0 % keeps every line sharp",
+  "VisualizerDimUnsung": "Dim the words still to come",
+  "VisualizerDimUnsungTip": "Off: the whole line keeps the text color"
 }

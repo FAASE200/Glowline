@@ -761,5 +761,14 @@
   "OverlayDesign2Hint": "Eine Zeile auf dunklem Balken, wie Filmuntertitel.",
   "OverlayDesign3Hint": "Weiche Karte mit Cover und Titel.",
   "OverlayDesign4Hint": "Klein: Cover und Titel mit einer einzelnen Zeile darunter.",
-  "OverlayDesign5Hint": "Eine rechtsbündige Liste für den Bildschirmrand."
+  "OverlayDesign5Hint": "Eine rechtsbündige Liste für den Bildschirmrand.",
+  "VisualizerLinesSection": "Zeilen",
+  "VisualizerDistanceFade": "Ausblenden zum Rand",
+  "VisualizerDistanceFadeTip": "0 % lässt alle Zeilen gleich deutlich",
+  "VisualizerInactiveSize": "Größe der anderen Zeilen",
+  "VisualizerInactiveSizeTip": "100 % ist genauso groß wie die gesungene Zeile",
+  "VisualizerDistanceBlur": "Unschärfe der fernen Zeilen",
+  "VisualizerDistanceBlurTip": "0 % hält alle Zeilen scharf",
+  "VisualizerDimUnsung": "Noch nicht gesungene Wörter abdunkeln",
+  "VisualizerDimUnsungTip": "Aus: die ganze Zeile hat die Textfarbe"
 }

@@ -761,5 +761,14 @@
   "OverlayDesign2Hint": "像电影字幕一样,在深色条上一次显示一行。",
   "OverlayDesign3Hint": "带封面和标题的柔和卡片。",
   "OverlayDesign4Hint": "小巧:封面和标题,下方只有一行。",
-  "OverlayDesign5Hint": "右对齐的列表,适合贴在屏幕边缘。"
+  "OverlayDesign5Hint": "右对齐的列表,适合贴在屏幕边缘。",
+  "VisualizerLinesSection": "行",
+  "VisualizerDistanceFade": "向边缘淡出",
+  "VisualizerDistanceFadeTip": "0 % 时所有行同样清晰",
+  "VisualizerInactiveSize": "其他行大小",
+  "VisualizerInactiveSizeTip": "100 % 与正在唱的行一样大",
+  "VisualizerDistanceBlur": "远处行模糊",
+  "VisualizerDistanceBlurTip": "0 % 时所有行都清晰",
+  "VisualizerDimUnsung": "淡化尚未唱到的词",
+  "VisualizerDimUnsungTip": "关闭：整行保持文字颜色"
 }

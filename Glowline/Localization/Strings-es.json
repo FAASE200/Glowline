@@ -761,5 +761,14 @@
   "OverlayDesign2Hint": "Una línea a la vez sobre una barra oscura, como los subtítulos de una película.",
   "OverlayDesign3Hint": "Tarjeta suave con la carátula y el título.",
   "OverlayDesign4Hint": "Pequeño: la carátula y el título con una sola línea debajo.",
-  "OverlayDesign5Hint": "Una lista alineada a la derecha, para pegarla al borde de la pantalla."
+  "OverlayDesign5Hint": "Una lista alineada a la derecha, para pegarla al borde de la pantalla.",
+  "VisualizerLinesSection": "Líneas",
+  "VisualizerDistanceFade": "Desvanecer hacia los bordes",
+  "VisualizerDistanceFadeTip": "0 % deja todas las líneas igual de nítidas",
+  "VisualizerInactiveSize": "Tamaño de las otras líneas",
+  "VisualizerInactiveSizeTip": "100 % es igual de grande que la línea que se canta",
+  "VisualizerDistanceBlur": "Desenfoque de las líneas lejanas",
+  "VisualizerDistanceBlurTip": "0 % deja todas las líneas nítidas",
+  "VisualizerDimUnsung": "Atenuar las palabras que faltan",
+  "VisualizerDimUnsungTip": "Apagado: toda la línea mantiene el color del texto"
 }

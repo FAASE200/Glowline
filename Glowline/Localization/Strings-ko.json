@@ -761,5 +761,14 @@
   "OverlayDesign2Hint": "영화 자막처럼 어두운 막대 위에 한 줄씩.",
   "OverlayDesign3Hint": "커버와 제목이 있는 부드러운 카드.",
   "OverlayDesign4Hint": "작게: 커버와 제목, 그 아래 한 줄.",
-  "OverlayDesign5Hint": "오른쪽 정렬 목록으로, 화면 가장자리에 붙여 둘 수 있습니다."
+  "OverlayDesign5Hint": "오른쪽 정렬 목록으로, 화면 가장자리에 붙여 둘 수 있습니다.",
+  "VisualizerLinesSection": "줄",
+  "VisualizerDistanceFade": "가장자리로 페이드",
+  "VisualizerDistanceFadeTip": "0 %면 모든 줄이 똑같이 선명합니다",
+  "VisualizerInactiveSize": "다른 줄 크기",
+  "VisualizerInactiveSizeTip": "100 %면 부르는 줄과 같은 크기",
+  "VisualizerDistanceBlur": "먼 줄 흐림",
+  "VisualizerDistanceBlurTip": "0 %면 모든 줄이 또렷합니다",
+  "VisualizerDimUnsung": "아직 안 부른 단어 흐리게",
+  "VisualizerDimUnsungTip": "끄면 줄 전체가 글자 색을 유지합니다"
 }

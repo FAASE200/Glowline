@@ -373,6 +373,8 @@ public partial class FullscreenWindow
             PersistVisualizer();
         }, Percent);
 
+        BuildLyricsLineProfile(more);
+
         more.Children.Add(VizSubhead("VisualizerVeil"));
         VizSlider(more, "VisualizerVeilStrength", 5, 100, () => Visualizer.VeilOpacity * 100, value =>
         {
@@ -404,6 +406,32 @@ public partial class FullscreenWindow
             Visualizer.VeilColor = hex;
             VeilOptionChanged();
         });
+    }
+
+    /// <summary>How the lines around the current one look: fade, size and focus by distance, and the words still to come.</summary>
+    void BuildLyricsLineProfile(Panel more)
+    {
+        more.Children.Add(VizSubhead("VisualizerLinesSection"));
+        VizSlider(more, "VisualizerDistanceFade", 0, 100, () => Visualizer.LyricsDistanceFade * 100, value =>
+        {
+            Visualizer.LyricsDistanceFade = Math.Round(value) / 100;
+            PersistVisualizer();
+        }, Percent, "VisualizerDistanceFadeTip");
+        VizSlider(more, "VisualizerInactiveSize", 50, 100, () => Visualizer.LyricsInactiveScale * 100, value =>
+        {
+            Visualizer.LyricsInactiveScale = Math.Round(value) / 100;
+            PersistVisualizer();
+        }, Percent, "VisualizerInactiveSizeTip");
+        VizSlider(more, "VisualizerDistanceBlur", 0, 200, () => Visualizer.LyricsDistanceBlur * 100, value =>
+        {
+            Visualizer.LyricsDistanceBlur = Math.Round(value) / 100;
+            PersistVisualizer();
+        }, Percent, "VisualizerDistanceBlurTip");
+        VizSwitch(more, "VisualizerDimUnsung", () => Visualizer.LyricsDimUnsung, value =>
+        {
+            Visualizer.LyricsDimUnsung = value;
+            LyricsTextOptionChanged();
+        }, "VisualizerDimUnsungTip");
     }
 
     void BuildCreditsOptions()
@@ -1119,6 +1147,10 @@ public partial class FullscreenWindow
                 v.VeilHeight = d.VeilHeight;
                 v.VeilSoftness = d.VeilSoftness;
                 v.VeilColor = d.VeilColor;
+                v.LyricsDistanceFade = d.LyricsDistanceFade;
+                v.LyricsInactiveScale = d.LyricsInactiveScale;
+                v.LyricsDistanceBlur = d.LyricsDistanceBlur;
+                v.LyricsDimUnsung = d.LyricsDimUnsung;
                 break;
             case VisualizerMenuKind.Credits:
                 v.ShowCredits = d.ShowCredits;

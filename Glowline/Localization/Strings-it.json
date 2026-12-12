@@ -761,5 +761,14 @@
   "OverlayDesign2Hint": "Una riga alla volta su una barra scura, come i sottotitoli di un film.",
   "OverlayDesign3Hint": "Scheda morbida con la copertina e il titolo.",
   "OverlayDesign4Hint": "Piccolo: copertina e titolo con una sola riga sotto.",
-  "OverlayDesign5Hint": "Un elenco allineato a destra, da mettere contro il bordo dello schermo."
+  "OverlayDesign5Hint": "Un elenco allineato a destra, da mettere contro il bordo dello schermo.",
+  "VisualizerLinesSection": "Righe",
+  "VisualizerDistanceFade": "Dissolvenza verso i bordi",
+  "VisualizerDistanceFadeTip": "0 % lascia tutte le righe ugualmente nitide",
+  "VisualizerInactiveSize": "Dimensione delle altre righe",
+  "VisualizerInactiveSizeTip": "100 % è grande come la riga cantata",
+  "VisualizerDistanceBlur": "Sfocatura delle righe lontane",
+  "VisualizerDistanceBlurTip": "0 % mantiene tutte le righe a fuoco",
+  "VisualizerDimUnsung": "Attenua le parole ancora da cantare",
+  "VisualizerDimUnsungTip": "Disattivato: tutta la riga mantiene il colore del testo"
 }

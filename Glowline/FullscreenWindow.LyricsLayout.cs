@@ -523,6 +523,12 @@ public partial class FullscreenWindow
     const double LineActivityTime = 0.11;   // time constant of the ease (settles in about three of these)
     const double InactiveLineScale = 0.96;
 
+    /// <summary>Size of the lines not being sung; the visualizer has its own.</summary>
+    double InactiveScale => _visualizerActive ? Math.Clamp(Visualizer.LyricsInactiveScale, 0.5, 1) : InactiveLineScale;
+
+    /// <summary>How strongly lines blur with their distance from the current one (1 = the default look).</summary>
+    double DistanceBlurStrength => _visualizerActive ? Math.Clamp(Visualizer.LyricsDistanceBlur, 0, 2) : 1;
+
     readonly List<double> _lineActive = new();
 
     // Lines away from the current one are softly out of focus, more the farther they are (Apple Music).
@@ -558,7 +564,8 @@ public partial class FullscreenWindow
             }
         }
         var k = snap ? 1 : 1 - Math.Exp(-dt / LineActivityTime);
-        var blurOn = LineBlurOn;
+        var blurStrength = DistanceBlurStrength;
+        var blurOn = LineBlurOn && blurStrength > 0;
         var focus = Math.Max(_currentLine, 0);
         for (var i = 0; i < _lineActive.Count; i++)
         {
@@ -571,7 +578,7 @@ public partial class FullscreenWindow
                 _lineActive[i] = a;
             }
 
-            var blurTarget = blurOn && !(i == _currentLine && !intro) ? Math.Min(MaxLineBlur, BlurPerLine * Math.Abs(i - focus)) : 0;
+            var blurTarget = blurOn && !(i == _currentLine && !intro) ? Math.Min(MaxLineBlur, BlurPerLine * Math.Abs(i - focus)) * blurStrength : 0;
             var b = _lineBlur[i];
             if (b != blurTarget)
             {
@@ -628,7 +635,8 @@ public partial class FullscreenWindow
                 block.Effect = null;
             }
         }
-        var scale = InactiveLineScale + (1 - InactiveLineScale) * active;
+        var inactiveScale = InactiveScale;
+        var scale = inactiveScale + (1 - inactiveScale) * active;
         if (block.RenderTransform is not ScaleTransform st)
         {
             st = new ScaleTransform();
