@@ -802,9 +802,6 @@
   "VisualizerTemplates": "Modèles",
   "VisualizerTemplatesTip": "Des styles prêts pour commencer ; tu peux tout modifier ensuite",
   "VisualizerTemplateApply": "Utiliser « {0} »",
-  "VisualizerTemplateMirror": "Miroir acide",
-  "VisualizerTemplateLyricVideo": "Clip à paroles",
-  "VisualizerTemplatePage": "Page surlignée",
   "VisualizerAlignJustify": "Justifié",
   "VisualizerReveal": "Révéler les mots quand ils sont chantés",
   "VisualizerRevealTip": "Chaque mot apparaît à sa place quand il est chanté ; les lignes suivantes restent cachées",
@@ -819,5 +816,9 @@
   "VisualizerMusicSmooth": "Retour au calme",
   "VisualizerMusicSmoothTip": "La lenteur avec laquelle le fond se calme après une frappe",
   "VisualizerMusicHint": "Suit la musique en cours grâce à SoundSense (réglages).",
-  "VisualizerTemplateReveal": "Mot à mot"
+  "VisualizerTemplateLime": "Lime",
+  "VisualizerNoGlide": "Pas de glissement entre les vers",
+  "VisualizerNoGlideTip": "Les lignes passent directement au vers suivant, sans aucune animation.",
+  "VisualizerCover": "Pochette animée",
+  "VisualizerCoverTip": "La pochette du titre, floue et en mouvement comme dans Apple Music. Elle suit la musique."
 }

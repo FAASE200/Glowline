@@ -140,7 +140,9 @@ public sealed class DesignService
         // settings file must not be able to point the visualizer anywhere else.
         var file = VisualizerMediaStore.SanitizeFileName(v.BackgroundFile);
         v.BackgroundFile = file;
-        if (file.Length == 0) v.BackgroundKind = VisualizerBackgroundKind.Color;
+        // The animated cover shows the song's own cover: it keeps no file.
+        if (v.BackgroundKind == VisualizerBackgroundKind.Cover) v.BackgroundFile = "";
+        else if (file.Length == 0) v.BackgroundKind = VisualizerBackgroundKind.Color;
         else if (VisualizerMediaStore.KindForFile(file) is { } kind) v.BackgroundKind = kind;
         v.BackgroundDim = Clamp(v.BackgroundDim, 0, 0.85, 0.3);
         v.CreditsSize = Clamp(v.CreditsSize, 12, 48, 22);

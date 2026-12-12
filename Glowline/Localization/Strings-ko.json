@@ -802,9 +802,6 @@
   "VisualizerTemplates": "템플릿",
   "VisualizerTemplatesTip": "바로 쓰는 스타일입니다. 이후 모두 바꿀 수 있어요",
   "VisualizerTemplateApply": "“{0}” 사용",
-  "VisualizerTemplateMirror": "애시드 미러",
-  "VisualizerTemplateLyricVideo": "리릭 비디오",
-  "VisualizerTemplatePage": "형광펜 페이지",
   "VisualizerAlignJustify": "양쪽 정렬",
   "VisualizerReveal": "부를 때 단어 나타내기",
   "VisualizerRevealTip": "단어는 불릴 때 제자리에 나타나고, 다음 줄은 숨겨집니다",
@@ -819,5 +816,9 @@
   "VisualizerMusicSmooth": "잦아드는 시간",
   "VisualizerMusicSmoothTip": "타격 후 배경이 가라앉는 속도",
   "VisualizerMusicHint": "SoundSense(설정)로 재생 중인 음악을 따라갑니다.",
-  "VisualizerTemplateReveal": "한 단어씩"
+  "VisualizerTemplateLime": "Lime",
+  "VisualizerNoGlide": "구절 사이 슬라이드 없음",
+  "VisualizerNoGlideTip": "애니메이션 없이 다음 구절로 바로 넘어갑니다.",
+  "VisualizerCover": "움직이는 커버",
+  "VisualizerCoverTip": "곡 커버를 흐리게 하여 Apple Music처럼 움직입니다. 음악에 반응합니다."
 }

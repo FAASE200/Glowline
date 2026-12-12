@@ -109,9 +109,19 @@ public static class LyricsStudioLimits
     /// page also starts after a long pause (<paramref name="breaksAfter"/> is true for a line followed by one).
     /// Returns the first and last line index of the page holding <paramref name="current"/>.
     /// </summary>
-    public static (int First, int Last) PageOf(int current, int lineCount, int linesPerPage, Func<int, bool> breaksAfter)
+    public static (int First, int Last) PageOf(int current, int lineCount, int linesPerPage, Func<int, bool> breaksAfter) =>
+        PageOf(current, lineCount, linesPerPage, breaksAfter, null, double.PositiveInfinity);
+
+    /// <summary>
+    /// Like the plain overload, but a page also ends before the line that would make it taller than
+    /// <paramref name="maxHeight"/>: <paramref name="span"/> gives the height from one line's top to another's bottom.
+    /// A single line taller than the box still gets a page of its own.
+    /// </summary>
+    public static (int First, int Last) PageOf(int current, int lineCount, int linesPerPage, Func<int, bool> breaksAfter,
+        Func<int, int, double>? span, double maxHeight)
     {
         ArgumentNullException.ThrowIfNull(breaksAfter);
+        var fits = span is not null && maxHeight > 0 && double.IsFinite(maxHeight);
         if (lineCount <= 0) return (0, -1);
         current = Math.Clamp(current, 0, lineCount - 1);
         linesPerPage = Math.Clamp(linesPerPage, MinPageLines, MaxPageLines);
@@ -120,7 +130,8 @@ public static class LyricsStudioLimits
         for (var i = 0; i < lineCount; i++)
         {
             count++;
-            var last = i == lineCount - 1 || count == linesPerPage || breaksAfter(i);
+            var last = i == lineCount - 1 || count == linesPerPage || breaksAfter(i) ||
+                       fits && span!(first, i + 1) > maxHeight;
             if (last)
             {
                 if (current >= first && current <= i) return (first, i);

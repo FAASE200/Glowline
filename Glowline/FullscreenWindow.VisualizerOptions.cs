@@ -307,6 +307,11 @@ public partial class FullscreenWindow
             });
         _ = ink;
 
+        VizSwitch(VisualizerLyricsMore, "VisualizerNoGlide", () => Visualizer.LyricsNoGlide, value =>
+        {
+            Visualizer.LyricsNoGlide = value;
+            PersistVisualizer();
+        }, "VisualizerNoGlideTip");
         var more = VizMore(VisualizerLyricsMore);
         VizSlider(more, "VisualizerWidth", 25, 150, () => Visualizer.LyricsWidthPercent, value =>
         {
@@ -1346,6 +1351,7 @@ public partial class FullscreenWindow
                 v.LyricsPageMode = d.LyricsPageMode;
                 v.LyricsPageLines = d.LyricsPageLines;
                 v.LyricsReveal = d.LyricsReveal;
+                v.LyricsNoGlide = d.LyricsNoGlide;
                 v.LyricsHighlightStyle = d.LyricsHighlightStyle;
                 v.LyricsMarkerColor = d.LyricsMarkerColor;
                 v.LyricsMarkerPadding = d.LyricsMarkerPadding;

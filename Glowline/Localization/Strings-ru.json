@@ -802,9 +802,6 @@
   "VisualizerTemplates": "Шаблоны",
   "VisualizerTemplatesTip": "Готовые стили для начала; потом можно изменить всё",
   "VisualizerTemplateApply": "Использовать «{0}»",
-  "VisualizerTemplateMirror": "Кислотное зеркало",
-  "VisualizerTemplateLyricVideo": "Лирик-видео",
-  "VisualizerTemplatePage": "Страница с маркером",
   "VisualizerAlignJustify": "По ширине",
   "VisualizerReveal": "Показывать слова по мере пения",
   "VisualizerRevealTip": "Каждое слово появляется на своём месте, когда его поют; следующие строки скрыты",
@@ -819,5 +816,9 @@
   "VisualizerMusicSmooth": "Затухание",
   "VisualizerMusicSmoothTip": "Как медленно фон успокаивается после удара",
   "VisualizerMusicHint": "Следует за играющей музыкой через SoundSense (настройки).",
-  "VisualizerTemplateReveal": "Слово за словом"
+  "VisualizerTemplateLime": "Lime",
+  "VisualizerNoGlide": "Без прокрутки между строками",
+  "VisualizerNoGlideTip": "Строки сразу переходят к следующей, без анимации.",
+  "VisualizerCover": "Анимированная обложка",
+  "VisualizerCoverTip": "Обложка песни, размытая и движущаяся, как в Apple Music. Реагирует на музыку."
 }

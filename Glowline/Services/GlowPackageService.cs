@@ -318,9 +318,10 @@ public static class GlowPackageService
             : null;
         if (background is null)
         {
-            // Without its file the visualizer falls back to its solid color.
+            // Without its file the visualizer falls back to its solid color (the animated cover needs none).
             visualizer.BackgroundFile = "";
-            visualizer.BackgroundKind = VisualizerBackgroundKind.Color;
+            if (visualizer.BackgroundKind != VisualizerBackgroundKind.Cover)
+                visualizer.BackgroundKind = VisualizerBackgroundKind.Color;
         }
         else
         {
@@ -464,7 +465,8 @@ public static class GlowPackageService
         Num(sb, "coverScale", p.Background.CoverScale); sb.Append(',');
         Str(sb, "particles", p.Background.Particles.ToString()); sb.Append(',');
         Num(sb, "particleIntensity", p.Background.ParticleIntensity); sb.Append(',');
-        Bool(sb, "beatReactive", p.Background.BeatReactive);
+        Bool(sb, "beatReactive", p.Background.BeatReactive); sb.Append(',');
+        Bool(sb, "animated", p.Background.Animated);
         sb.Append("},\"animations\":{");
         Str(sb, "wordAnimation", p.Animations.WordAnimation.ToString()); sb.Append(',');
         Num(sb, "wordDurationMs", p.Animations.WordDurationMs); sb.Append(',');
@@ -484,7 +486,10 @@ public static class GlowPackageService
         sb.Append("},\"visualizer\":{");
         var v = p.Visualizer ?? new DesignVisualizer();
         Bool(sb, "enabled", v.Enabled); sb.Append(',');
-        Str(sb, "backgroundKind", (backgroundEntry is null ? VisualizerBackgroundKind.Color : v.BackgroundKind).ToString()); sb.Append(',');
+        // The animated cover needs no file: it shows the cover of whatever song is playing.
+        var writtenKind = backgroundEntry is not null ? v.BackgroundKind
+            : v.BackgroundKind == VisualizerBackgroundKind.Cover ? VisualizerBackgroundKind.Cover : VisualizerBackgroundKind.Color;
+        Str(sb, "backgroundKind", writtenKind.ToString()); sb.Append(',');
         Str(sb, "backgroundColor", v.BackgroundColor); sb.Append(',');
         Str(sb, "backgroundFile", backgroundEntry ?? ""); sb.Append(',');
         Num(sb, "backgroundDim", v.BackgroundDim); sb.Append(',');
@@ -553,6 +558,7 @@ public static class GlowPackageService
         Num(sb, "backgroundGradientAngle", v.BackgroundGradientAngle); sb.Append(',');
         Num(sb, "backgroundGrain", v.BackgroundGrain); sb.Append(',');
         Bool(sb, "lyricsReveal", v.LyricsReveal); sb.Append(',');
+        Bool(sb, "lyricsNoGlide", v.LyricsNoGlide); sb.Append(',');
         Str(sb, "backgroundReactSource", v.BackgroundReactSource.ToString()); sb.Append(',');
         Num(sb, "backgroundReactZoom", v.BackgroundReactZoom); sb.Append(',');
         Num(sb, "backgroundReactSpeed", v.BackgroundReactSpeed); sb.Append(',');
@@ -696,6 +702,7 @@ public static class GlowPackageService
                 profile.Background.Particles = GetEnum<ParticleKind>(bg, "particles", profile.Background.Particles);
                 profile.Background.ParticleIntensity = GetDouble(bg, "particleIntensity", 0, 2, profile.Background.ParticleIntensity);
                 profile.Background.BeatReactive = GetBool(bg, "beatReactive", profile.Background.BeatReactive);
+                profile.Background.Animated = GetBool(bg, "animated", profile.Background.Animated);
             }
 
             if (TryGetObject(p, "animations", out var anim))
@@ -724,14 +731,15 @@ public static class GlowPackageService
             {
                 var v = profile.Visualizer;
                 v.Enabled = GetBool(vis, "enabled", v.Enabled);
-                v.BackgroundKind = GetEnum<VisualizerBackgroundKind>(vis, "backgroundKind", v.BackgroundKind);
+                var declaredKind = GetEnum<VisualizerBackgroundKind>(vis, "backgroundKind", v.BackgroundKind);
                 v.BackgroundColor = GetColor(vis, "backgroundColor", v.BackgroundColor);
                 // Inside a package the file is always the package's own background entry.
                 var file = GetString(vis, "backgroundFile", "");
                 if (file.Length > 0 && !IsBackgroundEntryName(file))
                     throw new InvalidDataException($"The visualizer background '{file}' is not a valid package entry.");
                 v.BackgroundFile = file;
-                if (file.Length == 0) v.BackgroundKind = VisualizerBackgroundKind.Color;
+                if (file.Length == 0)
+                    v.BackgroundKind = declaredKind == VisualizerBackgroundKind.Cover ? VisualizerBackgroundKind.Cover : VisualizerBackgroundKind.Color;
                 else v.BackgroundKind = VisualizerMediaStore.KindForFile(file) ?? VisualizerBackgroundKind.Color;
                 v.BackgroundDim = GetDouble(vis, "backgroundDim", 0, 0.85, v.BackgroundDim);
                 v.ShowCredits = GetBool(vis, "showCredits", v.ShowCredits);
@@ -809,6 +817,7 @@ public static class GlowPackageService
                 v.BackgroundGradientAngle = GetDouble(vis, "backgroundGradientAngle", L.GradientAngle.Min, L.GradientAngle.Max, v.BackgroundGradientAngle);
                 v.BackgroundGrain = GetDouble(vis, "backgroundGrain", L.Grain.Min, L.Grain.Max, v.BackgroundGrain);
                 v.LyricsReveal = GetBool(vis, "lyricsReveal", v.LyricsReveal);
+                v.LyricsNoGlide = GetBool(vis, "lyricsNoGlide", v.LyricsNoGlide);
                 v.BackgroundReactSource = GetEnum<ReactionSource>(vis, "backgroundReactSource", v.BackgroundReactSource);
                 v.BackgroundReactZoom = GetDouble(vis, "backgroundReactZoom", BackgroundReaction.Zoom.Min, BackgroundReaction.Zoom.Max, v.BackgroundReactZoom);
                 v.BackgroundReactSpeed = GetDouble(vis, "backgroundReactSpeed", BackgroundReaction.Speed.Min, BackgroundReaction.Speed.Max, v.BackgroundReactSpeed);

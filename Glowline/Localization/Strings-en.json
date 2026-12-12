@@ -802,9 +802,6 @@
   "VisualizerTemplates": "Templates",
   "VisualizerTemplatesTip": "Ready-made looks to start from; you can change everything afterwards",
   "VisualizerTemplateApply": "Use “{0}”",
-  "VisualizerTemplateMirror": "Acid mirror",
-  "VisualizerTemplateLyricVideo": "Lyric video",
-  "VisualizerTemplatePage": "Highlighted page",
   "VisualizerAlignJustify": "Justify",
   "VisualizerReveal": "Reveal words as they are sung",
   "VisualizerRevealTip": "Each word appears in its place when it is sung; the lines still to come stay hidden",
@@ -819,5 +816,9 @@
   "VisualizerMusicSmooth": "Settle time",
   "VisualizerMusicSmoothTip": "How slowly the background settles after a hit",
   "VisualizerMusicHint": "Follows the music that is playing, through SoundSense (settings).",
-  "VisualizerTemplateReveal": "Word by word"
+  "VisualizerTemplateLime": "Lime",
+  "VisualizerNoGlide": "No glide between verses",
+  "VisualizerNoGlideTip": "The lines jump straight to the next verse, with no animation at all.",
+  "VisualizerCover": "Animated cover",
+  "VisualizerCoverTip": "The song's cover, blurred and moving like Apple Music. It follows the music."
 }

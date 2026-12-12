@@ -139,6 +139,13 @@ public partial class FullscreenWindow
         VisualizerCreditsAnimLetters.Checked += (_, __) => SetCreditsAnimation(VisualizerCreditsAnimation.Letters);
         VisualizerCreditsAnimLoop.Checked += (_, __) => SetCreditsAnimation(VisualizerCreditsAnimation.LettersLoop);
 
+        VisualizerCoverButton.Click += (_, __) =>
+        {
+            Visualizer.BackgroundFile = "";
+            Visualizer.BackgroundKind = VisualizerBackgroundKind.Cover;
+            OnVisualizerEdited(reloadBackground: true);
+            LoadVisualizerMenu();
+        };
         foreach (var hex in VisualizerSwatchColors)
         {
             var color = ParseColor(hex);
@@ -510,7 +517,18 @@ public partial class FullscreenWindow
         var v = Visualizer;
         VisualizerLayer.Background = VisualizerBackgroundBrush();
         ApplyVisualizerGrain();
-        var path = v.BackgroundKind == VisualizerBackgroundKind.Color
+        // The animated cover: the song's own cover, no file to load.
+        var coverOn = v.BackgroundKind == VisualizerBackgroundKind.Cover;
+        EnsureCoverFlows();
+        VisualizerCoverFlow.Visibility = coverOn ? Visibility.Visible : Visibility.Collapsed;
+        if (coverOn)
+        {
+            if (_visualizerLoadedKey == "Cover") return;
+            UnloadVisualizerBackground();
+            _visualizerLoadedKey = "Cover";
+            return;
+        }
+        var path = v.BackgroundKind is VisualizerBackgroundKind.Color
             ? null
             : VisualizerMediaStore.Resolve(v.BackgroundFile);
         var kind = path is null ? VisualizerBackgroundKind.Color : v.BackgroundKind;
@@ -1028,8 +1046,11 @@ public partial class FullscreenWindow
         LoadVisualizerStyleOptions();
         LoadVisualizerContrastOptions();
         foreach (var load in _visualizerLoaders) load();
-        var hasFile = v.BackgroundKind != VisualizerBackgroundKind.Color &&
+        var hasFile = v.BackgroundKind is not (VisualizerBackgroundKind.Color or VisualizerBackgroundKind.Cover) &&
                       VisualizerMediaStore.Resolve(v.BackgroundFile) is not null;
+        var coverChosen = v.BackgroundKind == VisualizerBackgroundKind.Cover;
+        VisualizerCoverButton.BorderThickness = new Thickness(coverChosen ? 2 : 0);
+        VisualizerCoverButton.BorderBrush = coverChosen ? Brushes.White : Brushes.Transparent;
         VisualizerFileRow.Visibility = hasFile ? Visibility.Visible : Visibility.Collapsed;
         VisualizerBackgroundFitPanel.Visibility = hasFile ? Visibility.Visible : Visibility.Collapsed;
         VisualizerMenuReset.Visibility = _visualizerMenu == VisualizerMenuKind.Library ? Visibility.Collapsed : Visibility.Visible;
@@ -1044,7 +1065,7 @@ public partial class FullscreenWindow
         foreach (var child in VisualizerSwatches.Children)
         {
             if (child is not Button swatch) continue;
-            var selected = !hasFile && string.Equals((string)swatch.Tag, v.BackgroundColor, StringComparison.OrdinalIgnoreCase);
+            var selected = !hasFile && !coverChosen && string.Equals((string)swatch.Tag, v.BackgroundColor, StringComparison.OrdinalIgnoreCase);
             swatch.BorderThickness = new Thickness(selected ? 3 : 1);
             swatch.BorderBrush = new SolidColorBrush(selected
                 ? Colors.White

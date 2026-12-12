@@ -127,6 +127,7 @@ public partial class FullscreenWindow
         BackdropImage.Effect = null;
         LightBackdropImage.Effect = null;
         DarkBackdropTint.Visibility = Visibility.Visible;
+        ApplyDesignCoverFlow();
 
         if (design.Background.Kind == BackgroundKind.Gradient)
         {

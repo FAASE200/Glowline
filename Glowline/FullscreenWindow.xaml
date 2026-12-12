@@ -509,6 +509,7 @@
                     <ScaleTransform x:Name="BackdropScale"/>
                 </Image.RenderTransform>
             </Image>
+            <rd:CoverFlowBackground x:Name="DarkCoverFlow"/>
             <Border x:Name="DarkBackdropTint">
                 <Border.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="0.55,1">
@@ -634,6 +635,7 @@
                     <ScaleTransform x:Name="LightBackdropScale"/>
                 </Image.RenderTransform>
             </Image>
+            <rd:CoverFlowBackground x:Name="LightCoverFlow" Grid.RowSpan="2"/>
             <Border x:Name="LightBackdropScrim" Grid.RowSpan="2" IsHitTestVisible="False"
                     Background="Transparent" Opacity="0"/>
 
@@ -729,6 +731,7 @@
                     </Image.Effect>
                 </Image>
             </Border>
+            <rd:CoverFlowBackground x:Name="VisualizerCoverFlow"/>
             <Canvas x:Name="VisualizerMediaCanvas" ClipToBounds="True" IsHitTestVisible="False">
                 <Image x:Name="VisualizerImage" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"/>
                 <MediaElement x:Name="VisualizerVideo" Stretch="Fill" Opacity="0"
@@ -834,6 +837,14 @@
                                     </Button>
                                     <TextBlock Text="{loc:T VisualizerPickFileHint}" FontSize="10.5" TextWrapping="Wrap"
                                                Foreground="{DynamicResource SettingsMuted}" Margin="0,6,0,0"/>
+                                    <Button x:Name="VisualizerCoverButton" Margin="0,8,0,0" Padding="10,7"
+                                            Style="{StaticResource SettingsAction}" HorizontalAlignment="Stretch"
+                                            ToolTip="{loc:T VisualizerCoverTip}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE93C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{loc:T VisualizerCover}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
                                     <Grid x:Name="VisualizerFileRow" Margin="0,10,0,0" Visibility="Collapsed">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>

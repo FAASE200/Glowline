@@ -15,7 +15,8 @@ public enum VerseTransition { Fade, Slide, Roll, Scale, None }
 public enum CoverAnimation { None, Float, Breathe, Tilt, Parallax, Beat }
 public enum EasingKind { EaseOut, EaseInOut, Linear, Spring, Bounce }
 public enum ChromeStyle { Rounded, Minimal, Hidden }
-public enum VisualizerBackgroundKind { Color, Image, Gif, Video }
+/// <summary>Cover: the song's own cover, animated and blurred (no file).</summary>
+public enum VisualizerBackgroundKind { Color, Image, Gif, Video, Cover }
 
 public enum VisualizerCreditsAnimation { Fade, Letters, LettersLoop }
 
@@ -195,6 +196,7 @@ public sealed class DesignBackground : DesignModel
     private ParticleKind _particles = ParticleKind.None;
     private double _particleIntensity = 0.5;
     private bool _beatReactive = true;
+    private bool _animated = true;
 
     public BackgroundKind Kind { get => _kind; set => Set(ref _kind, value); }
     public double Blur { get => _blur; set => Set(ref _blur, value); }
@@ -203,6 +205,8 @@ public sealed class DesignBackground : DesignModel
     public ParticleKind Particles { get => _particles; set => Set(ref _particles, value); }
     public double ParticleIntensity { get => _particleIntensity; set => Set(ref _particleIntensity, value); }
     public bool BeatReactive { get => _beatReactive; set => Set(ref _beatReactive, value); }
+    /// <summary>The blurred cover moves (big copies drifting and turning, as in Apple Music) instead of standing still.</summary>
+    public bool Animated { get => _animated; set => Set(ref _animated, value); }
 }
 
 public sealed class DesignAnimations : DesignModel
@@ -322,6 +326,7 @@ public sealed class DesignVisualizer : DesignModel
     private double _backgroundGradientAngle = 90;
     private double _backgroundGrain;
     private bool _lyricsReveal;
+    private bool _lyricsNoGlide;
     private ReactionSource _backgroundReactSource = ReactionSource.Beat;
     private double _backgroundReactZoom;
     private double _backgroundReactSpeed;
@@ -488,6 +493,8 @@ public sealed class DesignVisualizer : DesignModel
     public double BackgroundGrain { get => _backgroundGrain; set => Set(ref _backgroundGrain, value); }
     /// <summary>Words show up in place only as they are sung, and the lines still to come stay hidden.</summary>
     public bool LyricsReveal { get => _lyricsReveal; set => Set(ref _lyricsReveal, value); }
+    /// <summary>The lines jump straight to the next verse: no glide, no easing, no verse transition at all.</summary>
+    public bool LyricsNoGlide { get => _lyricsNoGlide; set => Set(ref _lyricsNoGlide, value); }
     /// <summary>What part of the music moves the background (see <see cref="BackgroundReaction"/>).</summary>
     public ReactionSource BackgroundReactSource { get => _backgroundReactSource; set => Set(ref _backgroundReactSource, value); }
     /// <summary>How much the background zooms in with the music (0 = none).</summary>
@@ -575,6 +582,7 @@ public sealed class DesignVisualizer : DesignModel
         BackgroundGradientAngle = other.BackgroundGradientAngle;
         BackgroundGrain = other.BackgroundGrain;
         LyricsReveal = other.LyricsReveal;
+        LyricsNoGlide = other.LyricsNoGlide;
         BackgroundReactSource = other.BackgroundReactSource;
         BackgroundReactZoom = other.BackgroundReactZoom;
         BackgroundReactSpeed = other.BackgroundReactSpeed;

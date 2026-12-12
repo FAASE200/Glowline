@@ -802,9 +802,6 @@
   "VisualizerTemplates": "Plantillas",
   "VisualizerTemplatesTip": "Estilos listos para empezar; después puedes cambiarlo todo",
   "VisualizerTemplateApply": "Usar «{0}»",
-  "VisualizerTemplateMirror": "Espejo ácido",
-  "VisualizerTemplateLyricVideo": "Video lírico",
-  "VisualizerTemplatePage": "Página marcada",
   "VisualizerAlignJustify": "Justificada",
   "VisualizerReveal": "Revelar palabras al cantarlas",
   "VisualizerRevealTip": "Cada palabra aparece en su lugar cuando se canta; las líneas que vienen siguen ocultas",
@@ -819,5 +816,9 @@
   "VisualizerMusicSmooth": "Tiempo de calma",
   "VisualizerMusicSmoothTip": "Qué tan lento se calma el fondo después de cada golpe",
   "VisualizerMusicHint": "Sigue la música que suena, a través de SoundSense (ajustes).",
-  "VisualizerTemplateReveal": "Palabra a palabra"
+  "VisualizerTemplateLime": "Lime",
+  "VisualizerNoGlide": "Sin deslizamiento entre versos",
+  "VisualizerNoGlideTip": "Las líneas saltan directo al siguiente verso, sin ninguna animación.",
+  "VisualizerCover": "Carátula animada",
+  "VisualizerCoverTip": "La carátula de la canción, desenfocada y en movimiento como en Apple Music. Sigue la música."
 }

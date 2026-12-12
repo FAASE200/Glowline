@@ -75,6 +75,7 @@ public partial class FullscreenWindow
     bool BackgroundIsSolid()
     {
         var v = Visualizer;
+        if (v.BackgroundKind == VisualizerBackgroundKind.Cover) return !VisualizerCoverFlow.HasSource;
         return v.BackgroundKind == VisualizerBackgroundKind.Color || VisualizerMediaStore.Resolve(v.BackgroundFile) is null;
     }
 
@@ -168,7 +169,7 @@ public partial class FullscreenWindow
         if (!force && (!ShouldRunVisualizer() || DateTime.UtcNow < _contrastSettleUntil)) return;
 
         var v = Visualizer;
-        var animated = v.BackgroundKind is VisualizerBackgroundKind.Gif or VisualizerBackgroundKind.Video;
+        var animated = v.BackgroundKind is VisualizerBackgroundKind.Gif or VisualizerBackgroundKind.Video or VisualizerBackgroundKind.Cover;
         var w = VisualizerLayer.ActualWidth;
         var h = VisualizerLayer.ActualHeight;
         if (w < 2 || h < 2) return;
@@ -241,7 +242,12 @@ public partial class FullscreenWindow
     /// <summary>Renders the background (image, GIF frame or video frame) at 64x36; null when there is nothing to read.</summary>
     byte[]? SampleVisualizerBackground(double w, double h)
     {
-        FrameworkElement source = Visualizer.BackgroundKind == VisualizerBackgroundKind.Video ? ActiveVideo : VisualizerImage;
+        FrameworkElement source = Visualizer.BackgroundKind switch
+        {
+            VisualizerBackgroundKind.Video => ActiveVideo,
+            VisualizerBackgroundKind.Cover => VisualizerCoverFlow,
+            _ => VisualizerImage,
+        };
         if (!source.IsVisible || source.ActualWidth < 1) return null;
         try
         {

@@ -160,7 +160,9 @@ internal static partial class SelfTest
                   RefusedManifest("background racing", "backgroundReactSpeed", "99") &&
                   RefusedManifest("background zoom", "backgroundReactZoom", "-1") &&
                   RefusedManifest("unknown music source", "backgroundReactSource", "\"Laser\"") &&
-                  RefusedManifest("unknown alignment", "lyricsAlign", "\"Diagonal\""),
+                  RefusedManifest("unknown alignment", "lyricsAlign", "\"Diagonal\"") &&
+                  RefusedManifest("glide as text", "lyricsNoGlide", "\"maybe\"") &&
+                  RefusedManifest("unknown background", "backgroundKind", "\"Webcam\""),
                 "a package asking for lyric studio values out of range is refused");
 
             // Every built-in template can be shared as a .glow and comes back the same. The files are kept in the
@@ -179,6 +181,17 @@ internal static partial class SelfTest
                 templatesOk &= System.Text.Json.JsonSerializer.Serialize(back) == System.Text.Json.JsonSerializer.Serialize(original);
             }
             check(templatesOk, "the built-in templates round-trip through a package");
+
+            // The animated cover needs no file, so it travels as it is (and never asks for a path).
+            var cover = VisualizerTemplates.All[0].Create();
+            cover.BackgroundKind = VisualizerBackgroundKind.Cover;
+            cover.LyricsNoGlide = true;
+            var coverPath = Path.Combine(templatesDir, "cover-test.glow");
+            VisualizerLibraryService.ExportAsync("cover", cover, null, coverPath).GetAwaiter().GetResult();
+            var coverBack = GlowPackageService.ImportAsync(coverPath).GetAwaiter().GetResult().Profile.Visualizer;
+            check(coverBack.BackgroundKind == VisualizerBackgroundKind.Cover && coverBack.BackgroundFile.Length == 0 &&
+                  coverBack.LyricsNoGlide, "an animated cover background round-trips through a package");
+            File.Delete(coverPath);
 
             var leftovers = Directory.Exists(Path.Combine(SettingsService.DataDir, "staging"))
                 ? Directory.GetDirectories(Path.Combine(SettingsService.DataDir, "staging")).Length

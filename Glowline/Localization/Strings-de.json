@@ -802,9 +802,6 @@
   "VisualizerTemplates": "Vorlagen",
   "VisualizerTemplatesTip": "Fertige Looks zum Starten; danach kannst du alles ändern",
   "VisualizerTemplateApply": "„{0}“ verwenden",
-  "VisualizerTemplateMirror": "Saure Spiegelung",
-  "VisualizerTemplateLyricVideo": "Lyric-Video",
-  "VisualizerTemplatePage": "Markierte Seite",
   "VisualizerAlignJustify": "Blocksatz",
   "VisualizerReveal": "Wörter beim Singen enthüllen",
   "VisualizerRevealTip": "Jedes Wort erscheint an seinem Platz, wenn es gesungen wird; kommende Zeilen bleiben verborgen",
@@ -819,5 +816,9 @@
   "VisualizerMusicSmooth": "Nachklingen",
   "VisualizerMusicSmoothTip": "Wie langsam der Hintergrund nach einem Schlag zur Ruhe kommt",
   "VisualizerMusicHint": "Reagiert auf die laufende Musik über SoundSense (Einstellungen).",
-  "VisualizerTemplateReveal": "Wort für Wort"
+  "VisualizerTemplateLime": "Lime",
+  "VisualizerNoGlide": "Kein Gleiten zwischen Strophen",
+  "VisualizerNoGlideTip": "Die Zeilen springen ohne jede Animation direkt zur nächsten Strophe.",
+  "VisualizerCover": "Animiertes Cover",
+  "VisualizerCoverTip": "Das Cover des Songs, unscharf und bewegt wie bei Apple Music. Es folgt der Musik."
 }

@@ -927,6 +927,7 @@ public partial class FullscreenWindow : Window
         if (dt <= 0 || dt > 0.25) dt = 0.016;
 
         ApplySoundSense(dt);
+        AdvanceCoverFlows(dt);
         ApplyCoverMotion(dt);
         if (!App.LowResources) DesignParticles.Update(dt, App.SoundSense?.Beat ?? 0);
         ApplyTextStyle(false);
@@ -1056,6 +1057,7 @@ public partial class FullscreenWindow : Window
             if (_darkGlow is { Opacity: > 0 }) _darkGlow.Opacity = 0;
         }
 
+        _senseLevel = 0;
         if (!enabled || intensity <= 0)
         {
             _sensePulse = 0;
@@ -1075,6 +1077,7 @@ public partial class FullscreenWindow : Window
         _sensePulse += (beat - _sensePulse) * k;
         if (_sensePulse < 0.001) _sensePulse = 0;
         var pulse = _sensePulse * intensity;
+        _senseLevel = pulse;
 
         BackdropScale.ScaleX = BackdropScale.ScaleY =
             _designCoverScale * (1.0 + 0.035 * intensity * (1 - _sensePulse));

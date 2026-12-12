@@ -238,7 +238,8 @@ static class LyricsStudioTests
     [Test]
     static void TemplatesStayInsideTheLimits()
     {
-        Assert.Equal(4, VisualizerTemplates.All.Count);
+        Assert.Equal(1, VisualizerTemplates.All.Count);
+        Assert.Equal("Lime", VisualizerTemplates.All[0].Id);
         foreach (var template in VisualizerTemplates.All)
         {
             var v = template.Create();
@@ -258,4 +259,38 @@ static class LyricsStudioTests
             .Where(p => p.CanRead && p.CanWrite && p.Name != nameof(DesignVisualizer.Layers))
             .OrderBy(p => p.Name)
             .Select(p => p.Name + "=" + Convert.ToString(p.GetValue(v), System.Globalization.CultureInfo.InvariantCulture)));
+
+    [Test]
+    public static void PagesEndBeforeTheyOverflowTheBox()
+    {
+        // Lines 100 px tall, one after the other: a 250 px box fits two of them.
+        static double Span(int a, int b) => (b - a + 1) * 100;
+        Assert.Equal((0, 1), LyricsStudioLimits.PageOf(0, 10, 4, _ => false, Span, 250));
+        Assert.Equal((2, 3), LyricsStudioLimits.PageOf(3, 10, 4, _ => false, Span, 250));
+        // A line taller than the box still gets its own page.
+        Assert.Equal((4, 4), LyricsStudioLimits.PageOf(4, 10, 4, _ => false, (a, b) => 900, 250));
+        // Without a height limit the line count decides, as before.
+        Assert.Equal((0, 3), LyricsStudioLimits.PageOf(0, 10, 4, _ => false, Span, double.PositiveInfinity));
+    }
+
+    [Test]
+    public static void CoverFlowMovesSmoothlyAndStaysOnStage()
+    {
+        for (var i = 0; i < CoverFlow.Count; i++)
+        {
+            for (var t = 0.0; t < 400; t += 7.3)
+            {
+                var a = CoverFlow.At(i, t);
+                var b = CoverFlow.At(i, t + 1.0 / 60);
+                Assert.True(a.X > -0.2 && a.X < 1.2 && a.Y > -0.2 && a.Y < 1.2);
+                Assert.True(a.Size > 0.5);
+                // One frame later a copy has barely moved: no jumps.
+                Assert.True(Math.Abs(a.X - b.X) < 0.01 && Math.Abs(a.Y - b.Y) < 0.01);
+            }
+        }
+        Assert.Equal(1.0, CoverFlow.Speed(0, 3));
+        Assert.Equal(4.0, CoverFlow.Speed(1, 3));
+        Assert.Equal(1.0, CoverFlow.Speed(double.NaN, 3));
+        Assert.True(double.IsFinite(CoverFlow.At(0, double.PositiveInfinity).X));
+    }
 }

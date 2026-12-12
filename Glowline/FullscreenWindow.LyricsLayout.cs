@@ -32,7 +32,7 @@ public partial class FullscreenWindow
         _lineActive.Clear();
         _lineBlur.Clear();
         _linePage.Clear();
-        _pageKey = (int.MinValue, -1, -1);
+        _pageKey = (int.MinValue, -1, -1, -1, -1);
         _heights.Clear();
         _tops.Clear();
         _wordLine = null;
@@ -144,7 +144,8 @@ public partial class FullscreenWindow
                 _wordBright,
                 _wordFade)
             {
-                BackgroundColor = _backgroundVocal,
+                // Revealed lyrics: the backing vocals also show up only as they are sung, not ahead of time.
+                BackgroundColor = RevealOn ? WithAlpha(_wordBright, 0) : _backgroundVocal,
                 // Backing vocals used to light up in plain white, invisible on light backgrounds.
                 BackgroundBrightColor = _wordBright,
                 Style = LyricWordStyle(App.Designs.Active.Animations.WordAnimation),
@@ -246,7 +247,7 @@ public partial class FullscreenWindow
     void AnimateVisualizerVerseTransition(DesignProfile design)
     {
         var kind = Visualizer.VerseTransition;
-        if (design.ReduceMotion || kind == VisualizerVerseTransition.None) return;
+        if (design.ReduceMotion || NoGlide || kind == VisualizerVerseTransition.None) return;
         // The list already travels to the next verse; the lift from below would move it twice.
         if (TimedScrollOn && kind is VisualizerVerseTransition.Slide or VisualizerVerseTransition.Rise) return;
         var duration = TimeSpan.FromMilliseconds(Math.Clamp(design.Animations.TransitionDurationMs, 200, 900));
@@ -460,18 +461,23 @@ public partial class FullscreenWindow
 
     bool PageModeOn => _visualizerActive && Visualizer.LyricsPageMode;
 
-    (int Current, int Count, int PerPage) _pageKey = (int.MinValue, -1, -1);
+    (int Current, int Count, int PerPage, double Room, double Layout) _pageKey = (int.MinValue, -1, -1, -1, -1);
     (int First, int Last) _page = (0, -1);
     readonly List<double> _linePage = new();
 
     /// <summary>The first and last line of the page being sung (cached: it only changes with the current line).</summary>
     (int First, int Last) CurrentPage()
     {
-        var count = Math.Min(_lines.Count, _tops.Count);
-        var key = (Math.Max(_currentLine, 0), count, Visualizer.LyricsPageLines);
+        var count = Math.Min(Math.Min(_lines.Count, _tops.Count), _heights.Count);
+        // A page never runs taller than the lyrics box: long, wrapped lines push the next one to a new page.
+        var room = LyricsCanvas.ActualHeight;
+        var layout = 0.0;
+        for (var i = 0; i < count; i++) layout += _heights[i];
+        var key = (Math.Max(_currentLine, 0), count, Visualizer.LyricsPageLines, Math.Round(room), Math.Round(layout));
         if (key == _pageKey) return _page;
         _pageKey = key;
-        _page = LyricsStudioLimits.PageOf(key.Item1, count, key.Item3, IsInterludeGap);
+        _page = LyricsStudioLimits.PageOf(key.Item1, count, key.Item3, IsInterludeGap,
+            (a, b) => _tops[b] + _heights[b] - _tops[a], room * 0.96);
         return _page;
     }
 
@@ -481,7 +487,10 @@ public partial class FullscreenWindow
         if (first < 0 || last < first || last >= _tops.Count) return CenterTargetFor(_currentLine);
         var top = _tops[first];
         var bottom = _tops[last] + _heights[last];
-        return LyricsCanvas.ActualHeight / 2 - (top + bottom) / 2;
+        var room = LyricsCanvas.ActualHeight;
+        // A page taller than the box (one huge line) starts at the top instead of spilling over both edges.
+        if (bottom - top > room) return -top;
+        return room / 2 - (top + bottom) / 2;
     }
 
     /// <summary>
@@ -497,7 +506,7 @@ public partial class FullscreenWindow
         }
         var target = index >= page.First && index <= page.Last ? 1.0 : 0.0;
         var a = _linePage[index];
-        if (!onScreen || App.Designs.Active.ReduceMotion) a = target;
+        if (!onScreen || App.Designs.Active.ReduceMotion || NoGlide) a = target;
         else if (a != target)
         {
             a += (target - a) * (1 - Math.Exp(-dt / 0.09));
@@ -531,7 +540,10 @@ public partial class FullscreenWindow
     /// <summary>The cascade only runs down this many lines; the rest move together with the last of them.</summary>
     const int GlideStaggerLines = 5;
 
-    bool TimedScrollOn => _settings.Settings.TimedLyricScroll && !App.Designs.Active.ReduceMotion;
+    bool TimedScrollOn => _settings.Settings.TimedLyricScroll && !App.Designs.Active.ReduceMotion && !NoGlide;
+
+    /// <summary>The visualizer asks for no motion between verses: the lines jump straight into place.</summary>
+    bool NoGlide => _visualizerActive && Visualizer.LyricsNoGlide;
 
     // The list holds still on the current verse. When the first word of the next one appears it starts to
     // move, with the same soft push at the start as the soft stop at the end, and the lines below follow
@@ -563,6 +575,7 @@ public partial class FullscreenWindow
     double StepScroll(DateTime now, double dt, bool intro, bool interlude, double target)
     {
         if (_glideActive && (intro || interlude || !TimedScrollOn)) _glideActive = false;
+        if (NoGlide) return target;
         if (_glideActive)
         {
             var t = (now - _glideStart).TotalSeconds;
@@ -647,7 +660,7 @@ public partial class FullscreenWindow
                 _lineGlows.Add(null);
             }
         }
-        var k = snap ? 1 : 1 - Math.Exp(-dt / LineActivityTime);
+        var k = snap || NoGlide ? 1 : 1 - Math.Exp(-dt / LineActivityTime);
         var blurStrength = DistanceBlurStrength;
         var blurOn = LineBlurOn && blurStrength > 0;
         var focus = Math.Max(_currentLine, 0);
