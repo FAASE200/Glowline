@@ -509,6 +509,7 @@
                     <ScaleTransform x:Name="BackdropScale"/>
                 </Image.RenderTransform>
             </Image>
+            <rd:CoverFlowBackground x:Name="DarkCoverFlow"/>
             <Border x:Name="DarkBackdropTint">
                 <Border.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="0.55,1">
@@ -634,6 +635,7 @@
                     <ScaleTransform x:Name="LightBackdropScale"/>
                 </Image.RenderTransform>
             </Image>
+            <rd:CoverFlowBackground x:Name="LightCoverFlow" Grid.RowSpan="2"/>
             <Border x:Name="LightBackdropScrim" Grid.RowSpan="2" IsHitTestVisible="False"
                     Background="Transparent" Opacity="0"/>
 
@@ -729,6 +731,7 @@
                     </Image.Effect>
                 </Image>
             </Border>
+            <rd:CoverFlowBackground x:Name="VisualizerCoverFlow"/>
             <Canvas x:Name="VisualizerMediaCanvas" ClipToBounds="True" IsHitTestVisible="False">
                 <Image x:Name="VisualizerImage" Stretch="Fill" RenderOptions.BitmapScalingMode="Linear"/>
                 <MediaElement x:Name="VisualizerVideo" Stretch="Fill" Opacity="0"
@@ -747,6 +750,8 @@
                     </RadialGradientBrush>
                 </Border.Background>
             </Border>
+            <Border x:Name="VisualizerGrain" Opacity="0" Visibility="Collapsed" IsHitTestVisible="False"/>
+            <Border x:Name="VisualizerFlash" Background="#FFFFFF" Opacity="0" Visibility="Collapsed" IsHitTestVisible="False"/>
             <Border x:Name="VisualizerBackgroundHit" Background="Transparent" IsHitTestVisible="False"
                     Cursor="Hand" ToolTip="{loc:T VisualizerBackgroundHitTip}"/>
 
@@ -755,7 +760,9 @@
                     <Canvas IsHitTestVisible="False">
                         <Border x:Name="VisualizerLyricsVeil"/>
                     </Canvas>
-                    <Grid x:Name="VisualizerLyricsSlot"/>
+                    <Grid x:Name="VisualizerLyricsFx" RenderTransformOrigin="0.5,0.5">
+                        <Grid x:Name="VisualizerLyricsSlot"/>
+                    </Grid>
                     <Grid x:Name="VisualizerLyricsHandle" Background="#01000000" Visibility="Collapsed"
                           Cursor="SizeAll" ToolTip="{loc:T VisualizerLyricsHandleTip}">
                         <Rectangle Stroke="#D9FFFFFF" StrokeThickness="1.5" StrokeDashArray="5 4"
@@ -830,6 +837,14 @@
                                     </Button>
                                     <TextBlock Text="{loc:T VisualizerPickFileHint}" FontSize="10.5" TextWrapping="Wrap"
                                                Foreground="{DynamicResource SettingsMuted}" Margin="0,6,0,0"/>
+                                    <Button x:Name="VisualizerCoverButton" Margin="0,8,0,0" Padding="10,7"
+                                            Style="{StaticResource SettingsAction}" HorizontalAlignment="Stretch"
+                                            ToolTip="{loc:T VisualizerCoverTip}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE93C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{loc:T VisualizerCover}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
                                     <Grid x:Name="VisualizerFileRow" Margin="0,10,0,0" Visibility="Collapsed">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
@@ -856,7 +871,7 @@
                                 <!-- Lyrics -->
                                 <StackPanel x:Name="VisualizerLyricsPanel" Margin="0,10,0,0">
                                     <TextBlock Text="{loc:T Size}" FontSize="12" Foreground="{DynamicResource SettingsMuted}"/>
-                                    <Slider x:Name="VisualizerLyricsSizeSlider" Minimum="60" Maximum="180" SmallChange="1"
+                                    <Slider x:Name="VisualizerLyricsSizeSlider" Minimum="60" Maximum="400" SmallChange="1"
                                             Margin="0,4,0,0" Style="{StaticResource SettingsSlider}"/>
                                     <TextBlock Text="{loc:T VisualizerLyricsFont}" FontSize="12" Margin="0,10,0,0"
                                                Foreground="{DynamicResource SettingsMuted}"/>
@@ -972,6 +987,10 @@
                                     </UniformGrid>
                                     <TextBlock Text="{loc:T VisualizerLibraryHint}" FontSize="10.5" TextWrapping="Wrap"
                                                Foreground="{DynamicResource SettingsMuted}" Margin="0,6,0,0"/>
+                                    <TextBlock Text="{loc:T VisualizerTemplates}" FontSize="12" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource SettingsInk}" Margin="0,12,0,0"
+                                               ToolTip="{loc:T VisualizerTemplatesTip}"/>
+                                    <WrapPanel x:Name="VisualizerTemplateItems" Margin="0,8,0,0"/>
                                     <WrapPanel x:Name="VisualizerLibraryItems" Margin="0,10,0,0"/>
                                     <TextBlock x:Name="VisualizerLibraryEmpty" Text="{loc:T VisualizerLibraryEmpty}" FontSize="12"
                                                TextWrapping="Wrap" Foreground="{DynamicResource SettingsMuted}" Margin="0,4,0,0"/>

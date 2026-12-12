@@ -127,6 +127,7 @@ public partial class FullscreenWindow
         BackdropImage.Effect = null;
         LightBackdropImage.Effect = null;
         DarkBackdropTint.Visibility = Visibility.Visible;
+        ApplyDesignCoverFlow();
 
         if (design.Background.Kind == BackgroundKind.Gradient)
         {
@@ -381,6 +382,7 @@ public partial class FullscreenWindow
             {
                 VisualizerTextAlign.Left => TextAlignment.Left,
                 VisualizerTextAlign.Right => TextAlignment.Right,
+                VisualizerTextAlign.Justify => TextAlignment.Justify,
                 _ => TextAlignment.Center,
             }
             : _centeredTheme ? TextAlignment.Center : MapAlignment(App.Designs.Active.Lyrics.Alignment);

@@ -523,7 +523,7 @@ public partial class FullscreenWindow : Window
         _spacing = _visualizerActive
             ? Math.Clamp(Visualizer.LyricsSpacing, 0, 80) * viewport
             : Math.Clamp(design.Lyrics.Spacing, 0, 80) * Math.Max(0.85, scale);
-        var lineHeight = _visualizerActive ? Math.Clamp(Visualizer.LyricsLineHeight, 0.8, 2.0) : Math.Clamp(design.Typography.LineHeight, 0.8, 2.0);
+        var lineHeight = _visualizerActive ? LyricsStudioLimits.LineHeight.Clamp(Visualizer.LyricsLineHeight) : Math.Clamp(design.Typography.LineHeight, 0.8, 2.0);
         _scrollRate = TextStyle.ScrollRate(s);
         _wordFade = TimeSpan.FromMilliseconds(Math.Clamp(design.Animations.WordDurationMs, 40, 500));
 
@@ -549,6 +549,7 @@ public partial class FullscreenWindow : Window
         }
 
         var alignment = CurrentLyricAlignment();
+        var blockPadding = LyricsBlockPadding();
         foreach (var block in _blocks)
         {
             block.FontFamily = _fontFamily;
@@ -556,12 +557,13 @@ public partial class FullscreenWindow : Window
             block.FontSize = _baseFontSize;
             block.LineHeight = _baseFontSize * lineHeight;
             block.TextAlignment = alignment;
+            block.Padding = blockPadding;
         }
 
         if (_wordLine is not null)
         {
             _wordLine.FadeTime = _wordFade;
-            _wordLine.Style = EffectiveWordStyle(design.Animations.WordAnimation);
+            _wordLine.Style = LyricWordStyle(design.Animations.WordAnimation);
             _wordLine.MotionStrength = Math.Clamp(design.Animations.WordIntensity, 0, 1);
         }
         if (_blocks.Count > 0)
@@ -925,6 +927,7 @@ public partial class FullscreenWindow : Window
         if (dt <= 0 || dt > 0.25) dt = 0.016;
 
         ApplySoundSense(dt);
+        AdvanceCoverFlows(dt);
         ApplyCoverMotion(dt);
         if (!App.LowResources) DesignParticles.Update(dt, App.SoundSense?.Beat ?? 0);
         ApplyTextStyle(false);
@@ -993,6 +996,11 @@ public partial class FullscreenWindow : Window
 
                 var inactiveOpacity = Math.Clamp(_visualizerActive ? Visualizer.LyricsInactiveOpacity : App.Designs.Active.Lyrics.InactiveOpacity, 0, 1);
                 var emphasis = StepLineActivity(dt, intro);
+                // How much lines fade with their distance from the middle (the visualizer can turn it down to none).
+                var fadeStrength = _visualizerActive ? Math.Clamp(Visualizer.LyricsDistanceFade, 0, 1) : 1;
+                var pageMode = PageModeOn;
+                var page = pageMode ? CurrentPage() : (0, -1);
+                var reveal = RevealOn;
                 for (var i = 0; i < _blocks.Count; i++)
                 {
                     var block = _blocks[i];
@@ -1001,17 +1009,25 @@ public partial class FullscreenWindow : Window
                     var want = visible ? Visibility.Visible : Visibility.Collapsed;
                     if (block.Visibility != want) block.Visibility = want;
                     block.IsHitTestVisible = visible && !intro;
+                    var pageAlpha = pageMode ? StepPageAlpha(i, visible, dt, page) : 1;
                     if (!visible) continue;
 
                     var center = top + _heights[i] / 2;
                     var distance = Math.Abs(center - hostHeight / 2);
-                    var fade = Math.Clamp(1 - distance / (hostHeight * 0.42), 0, 1);
+                    var fade = Math.Clamp(1 - fadeStrength * distance / (hostHeight * 0.42), 0, 1);
                     var active = _lineActive[i];
                     if (i == _currentLine && !intro) _wordLine?.SetEntry(active, inactiveOpacity);
-                    var opacity = (inactiveOpacity + (1 - inactiveOpacity) * active) * fade;
+                    var opacity = (inactiveOpacity + (1 - inactiveOpacity) * active) * fade * pageAlpha;
                     if (emphasis) ApplyLineEmphasis(i, block, active);
                     if (!intro && i == _hoverLine && i != _currentLine)
-                        opacity = Math.Min(1, opacity + 0.22 * fade);
+                        opacity = Math.Min(1, opacity + 0.22 * fade * pageAlpha);
+                    // Revealed lyrics: the lines still to come are not there yet.
+                    if (reveal && (i > _currentLine || intro))
+                    {
+                        opacity = 0;
+                        block.IsHitTestVisible = false;
+                    }
+                    if (pageAlpha <= 0) block.IsHitTestVisible = false;
                     if (Math.Abs(block.Opacity - opacity) > 0.003)
                         block.Opacity = opacity;
                 }
@@ -1041,6 +1057,7 @@ public partial class FullscreenWindow : Window
             if (_darkGlow is { Opacity: > 0 }) _darkGlow.Opacity = 0;
         }
 
+        _senseLevel = 0;
         if (!enabled || intensity <= 0)
         {
             _sensePulse = 0;
@@ -1060,6 +1077,7 @@ public partial class FullscreenWindow : Window
         _sensePulse += (beat - _sensePulse) * k;
         if (_sensePulse < 0.001) _sensePulse = 0;
         var pulse = _sensePulse * intensity;
+        _senseLevel = pulse;
 
         BackdropScale.ScaleX = BackdropScale.ScaleY =
             _designCoverScale * (1.0 + 0.035 * intensity * (1 - _sensePulse));

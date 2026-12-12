@@ -468,7 +468,13 @@ public partial class FullscreenWindow
 
     internal void UpdateScene(double dt)
     {
-        if (!_visualizerActive || _scene.Count == 0) return;
+        if (!_visualizerActive) return;
+        var backgroundReacts = BackgroundReactsOn;
+        if (_scene.Count == 0 && !backgroundReacts)
+        {
+            UpdateBackgroundReaction(AudioFrame.Silence(), dt);
+            return;
+        }
         _sceneTime += dt;
         var design = App.Designs.Active;
         var calm = design.ReduceMotion;
@@ -496,6 +502,9 @@ public partial class FullscreenWindow
         {
             bands.Clear();
         }
+
+        UpdateBackgroundReaction(frame, calm ? 0 : dt);
+        if (_scene.Count == 0) return;
 
         _sceneTextCheck += dt;
         if (_sceneTextCheck > 0.5)

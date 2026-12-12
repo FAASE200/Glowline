@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Glowline.Localization;
@@ -58,7 +59,7 @@ public partial class FullscreenWindow
 
     DesignVisualizer Visualizer => App.Designs.Active.Visualizer;
 
-    double VisualizerLyricsScale() => _visualizerActive ? Math.Clamp(Visualizer.LyricsScale, 0.6, 1.8) : 1;
+    double VisualizerLyricsScale() => _visualizerActive ? LyricsStudioLimits.Scale.Clamp(Visualizer.LyricsScale) : 1;
 
     string VisualizerLyricsFont() => _visualizerActive ? Visualizer.LyricsFont : "";
 
@@ -138,6 +139,13 @@ public partial class FullscreenWindow
         VisualizerCreditsAnimLetters.Checked += (_, __) => SetCreditsAnimation(VisualizerCreditsAnimation.Letters);
         VisualizerCreditsAnimLoop.Checked += (_, __) => SetCreditsAnimation(VisualizerCreditsAnimation.LettersLoop);
 
+        VisualizerCoverButton.Click += (_, __) =>
+        {
+            Visualizer.BackgroundFile = "";
+            Visualizer.BackgroundKind = VisualizerBackgroundKind.Cover;
+            OnVisualizerEdited(reloadBackground: true);
+            LoadVisualizerMenu();
+        };
         foreach (var hex in VisualizerSwatchColors)
         {
             var color = ParseColor(hex);
@@ -274,16 +282,17 @@ public partial class FullscreenWindow
         ApplyTextStyle(force: false);
         ApplyVisualizerCreditsStyle();
 
-        var boxW = Math.Round(w * Math.Clamp(v.LyricsWidthPercent, 25, 95) / 100.0);
-        var boxH = Math.Round(Math.Clamp(h * Math.Clamp(v.LyricsHeightPercent, 20, 90) / 100.0, Math.Min(160, h), h));
+        var boxW = Math.Round(w * LyricsStudioLimits.WidthPercent.Clamp(v.LyricsWidthPercent) / 100.0);
+        var boxH = Math.Round(Math.Clamp(h * LyricsStudioLimits.HeightPercent.Clamp(v.LyricsHeightPercent) / 100.0, Math.Min(160, h), h * 1.5));
         if (Math.Abs(VisualizerLyricsBox.Width - boxW) > 0.5) VisualizerLyricsBox.Width = boxW;
         if (Math.Abs(VisualizerLyricsBox.Height - boxH) > 0.5) VisualizerLyricsBox.Height = boxH;
         PlaceLyricsBox(w, h, boxW, boxH);
         // Keep the words (and their backdrop) off the very edge of the box, which can touch the window.
-        var inset = Math.Round(Math.Clamp(_baseFontSize * 0.8, 8, 64));
+        var inset = v.LyricsBleed ? 0 : Math.Round(Math.Clamp(_baseFontSize * 0.8, 8, 64));
         if (Math.Abs(VisualizerLyricsSlot.Margin.Left - inset) > 0.5)
             VisualizerLyricsSlot.Margin = new Thickness(inset, 0, inset, 0);
 
+        ApplyVisualizerLyricsTransform();
         PlaceVisualizerCredits();
         LayoutVisualizerBackground();
         LayoutScene();
@@ -296,6 +305,47 @@ public partial class FullscreenWindow
         {
             _keepingMenuClear = true;
             try { KeepVisualizerMenuClearOfDock(); } finally { _keepingMenuClear = false; }
+        }
+    }
+
+    // The transform last applied to the lyrics block, so a relayout with nothing changed touches nothing.
+    (double ScaleX, double ScaleY, double Rotation, double Skew, double Blur) _lyricsFx = (1, 1, 0, 0, 0);
+    readonly BlurEffect _lyricsFxBlur = new() { RenderingBias = RenderingBias.Performance };
+
+    /// <summary>
+    /// Mirror, condensed letters, rotation, slant and blur of the whole lyrics block. Mirror and condensing are a
+    /// layout transform (the lines wrap at the narrower width); rotation and slant only turn the drawing. With every
+    /// value at its default nothing is set, so the block costs exactly what it did before.
+    /// </summary>
+    void ApplyVisualizerLyricsTransform()
+    {
+        var v = Visualizer;
+        var condense = LyricsStudioLimits.Condense.Clamp(v.LyricsCondense);
+        var fx = (ScaleX: (v.LyricsMirrorX ? -1 : 1) * condense, ScaleY: v.LyricsMirrorY ? -1.0 : 1.0,
+            Rotation: LyricsStudioLimits.Rotation.Clamp(v.LyricsRotation), Skew: LyricsStudioLimits.Skew.Clamp(v.LyricsSkew),
+            Blur: Math.Round(LyricsStudioLimits.Blur.Clamp(v.LyricsBlur) * VisualizerViewportScale() * 4) / 4);
+        if (fx == _lyricsFx) return;
+        _lyricsFx = fx;
+        VisualizerLyricsFx.LayoutTransform = fx.ScaleX == 1 && fx.ScaleY == 1 ? Transform.Identity : new ScaleTransform(fx.ScaleX, fx.ScaleY);
+        if (fx.Rotation == 0 && fx.Skew == 0)
+        {
+            VisualizerLyricsFx.RenderTransform = Transform.Identity;
+        }
+        else
+        {
+            var group = new TransformGroup();
+            group.Children.Add(new SkewTransform(-fx.Skew, 0));
+            group.Children.Add(new RotateTransform(fx.Rotation));
+            VisualizerLyricsFx.RenderTransform = group;
+        }
+        if (fx.Blur > 0)
+        {
+            _lyricsFxBlur.Radius = fx.Blur;
+            VisualizerLyricsFx.Effect = _lyricsFxBlur;
+        }
+        else
+        {
+            VisualizerLyricsFx.Effect = null;
         }
     }
 
@@ -327,8 +377,18 @@ public partial class FullscreenWindow
     void PlaceLyricsBox(double w, double h, double boxW, double boxH)
     {
         var v = Visualizer;
-        var left = Math.Clamp(v.LyricsX * w - boxW / 2, 0, Math.Max(0, w - boxW));
-        var top = Math.Clamp(v.LyricsY * h - boxH / 2, 0, Math.Max(0, h - boxH));
+        double left, top;
+        if (v.LyricsBleed)
+        {
+            // The box may run past the window: the words are cut by the edge, like a poster.
+            left = LyricsStudioLimits.X.Clamp(v.LyricsX) * w - boxW / 2;
+            top = LyricsStudioLimits.Y.Clamp(v.LyricsY) * h - boxH / 2;
+        }
+        else
+        {
+            left = Math.Clamp(v.LyricsX * w - boxW / 2, Math.Min(0, w - boxW), Math.Max(0, w - boxW));
+            top = Math.Clamp(v.LyricsY * h - boxH / 2, Math.Min(0, h - boxH), Math.Max(0, h - boxH));
+        }
         Canvas.SetLeft(VisualizerLyricsBox, Math.Round(left));
         Canvas.SetTop(VisualizerLyricsBox, Math.Round(top));
     }
@@ -394,11 +454,81 @@ public partial class FullscreenWindow
     // ------------------------------------------------------------------
     // Background: solid color, image, GIF or looped video
 
+    /// <summary>The color behind everything: flat, or a two-color gradient at the design's angle.</summary>
+    Brush VisualizerBackgroundBrush()
+    {
+        var v = Visualizer;
+        var c1 = ParseColor(v.BackgroundColor);
+        if (!VisualizerMediaStore.IsHexColor(v.BackgroundColor2)) return new SolidColorBrush(c1);
+        var radians = LyricsStudioLimits.GradientAngle.Clamp(v.BackgroundGradientAngle) * Math.PI / 180;
+        var dx = Math.Cos(radians) / 2;
+        var dy = Math.Sin(radians) / 2;
+        return new LinearGradientBrush(c1, ParseColor(v.BackgroundColor2), new Point(0.5 - dx, 0.5 - dy), new Point(0.5 + dx, 0.5 + dy));
+    }
+
+    static ImageBrush? _grainBrush;
+
+    /// <summary>
+    /// A still film grain over the background: one 256x256 noise tile made once and repeated, so it costs nothing per
+    /// frame. Hidden (and never made) while the design has no grain.
+    /// </summary>
+    void ApplyVisualizerGrain()
+    {
+        var amount = LyricsStudioLimits.Grain.Clamp(Visualizer.BackgroundGrain);
+        if (amount <= 0)
+        {
+            VisualizerGrain.Visibility = Visibility.Collapsed;
+            return;
+        }
+        if (_grainBrush is null)
+        {
+            const int size = 256;
+            var pixels = new byte[size * size * 4];
+            var random = new Random(7);
+            for (var i = 0; i < pixels.Length; i += 4)
+            {
+                // Half the grains lighten, half darken; premultiplied BGRA.
+                var light = random.Next(2) == 0;
+                var alpha = (byte)random.Next(0, 110);
+                var value = light ? alpha : (byte)0;
+                pixels[i] = value;
+                pixels[i + 1] = value;
+                pixels[i + 2] = value;
+                pixels[i + 3] = alpha;
+            }
+            var tile = BitmapSource.Create(size, size, 96, 96, PixelFormats.Pbgra32, null, pixels, size * 4);
+            tile.Freeze();
+            _grainBrush = new ImageBrush(tile)
+            {
+                TileMode = TileMode.Tile,
+                Viewport = new Rect(0, 0, size, size),
+                ViewportUnits = BrushMappingMode.Absolute,
+                Stretch = Stretch.None,
+            };
+            _grainBrush.Freeze();
+        }
+        VisualizerGrain.Background = _grainBrush;
+        VisualizerGrain.Opacity = amount;
+        VisualizerGrain.Visibility = Visibility.Visible;
+    }
+
     void LoadVisualizerBackground()
     {
         var v = Visualizer;
-        VisualizerLayer.Background = new SolidColorBrush(ParseColor(v.BackgroundColor));
-        var path = v.BackgroundKind == VisualizerBackgroundKind.Color
+        VisualizerLayer.Background = VisualizerBackgroundBrush();
+        ApplyVisualizerGrain();
+        // The animated cover: the song's own cover, no file to load.
+        var coverOn = v.BackgroundKind == VisualizerBackgroundKind.Cover;
+        EnsureCoverFlows();
+        VisualizerCoverFlow.Visibility = coverOn ? Visibility.Visible : Visibility.Collapsed;
+        if (coverOn)
+        {
+            if (_visualizerLoadedKey == "Cover") return;
+            UnloadVisualizerBackground();
+            _visualizerLoadedKey = "Cover";
+            return;
+        }
+        var path = v.BackgroundKind is VisualizerBackgroundKind.Color
             ? null
             : VisualizerMediaStore.Resolve(v.BackgroundFile);
         var kind = path is null ? VisualizerBackgroundKind.Color : v.BackgroundKind;
@@ -906,7 +1036,7 @@ public partial class FullscreenWindow
         _loadingVisualizerMenu = true;
         var v = Visualizer;
         VisualizerDimSlider.Value = Math.Round(Math.Clamp(v.BackgroundDim, 0, 0.85) * 100);
-        VisualizerLyricsSizeSlider.Value = Math.Round(Math.Clamp(v.LyricsScale, 0.6, 1.8) * 100);
+        VisualizerLyricsSizeSlider.Value = Math.Round(LyricsStudioLimits.Scale.Clamp(v.LyricsScale) * 100);
 
         VisualizerShowCreditsCheck.IsChecked = v.ShowCredits;
         VisualizerCreditsSizeSlider.Value = Math.Clamp(v.CreditsSize, 12, 48);
@@ -916,8 +1046,11 @@ public partial class FullscreenWindow
         LoadVisualizerStyleOptions();
         LoadVisualizerContrastOptions();
         foreach (var load in _visualizerLoaders) load();
-        var hasFile = v.BackgroundKind != VisualizerBackgroundKind.Color &&
+        var hasFile = v.BackgroundKind is not (VisualizerBackgroundKind.Color or VisualizerBackgroundKind.Cover) &&
                       VisualizerMediaStore.Resolve(v.BackgroundFile) is not null;
+        var coverChosen = v.BackgroundKind == VisualizerBackgroundKind.Cover;
+        VisualizerCoverButton.BorderThickness = new Thickness(coverChosen ? 2 : 0);
+        VisualizerCoverButton.BorderBrush = coverChosen ? Brushes.White : Brushes.Transparent;
         VisualizerFileRow.Visibility = hasFile ? Visibility.Visible : Visibility.Collapsed;
         VisualizerBackgroundFitPanel.Visibility = hasFile ? Visibility.Visible : Visibility.Collapsed;
         VisualizerMenuReset.Visibility = _visualizerMenu == VisualizerMenuKind.Library ? Visibility.Collapsed : Visibility.Visible;
@@ -932,7 +1065,7 @@ public partial class FullscreenWindow
         foreach (var child in VisualizerSwatches.Children)
         {
             if (child is not Button swatch) continue;
-            var selected = !hasFile && string.Equals((string)swatch.Tag, v.BackgroundColor, StringComparison.OrdinalIgnoreCase);
+            var selected = !hasFile && !coverChosen && string.Equals((string)swatch.Tag, v.BackgroundColor, StringComparison.OrdinalIgnoreCase);
             swatch.BorderThickness = new Thickness(selected ? 3 : 1);
             swatch.BorderBrush = new SolidColorBrush(selected
                 ? Colors.White
@@ -1051,8 +1184,8 @@ public partial class FullscreenWindow
         // Keeps the whole block on screen and snaps to the center lines.
         var boxW = VisualizerLyricsBox.ActualWidth;
         var boxH = VisualizerLyricsBox.ActualHeight;
-        var minX = Math.Min(0.5, boxW / 2 / w);
-        var minY = Math.Min(0.5, boxH / 2 / h);
+        var minX = Visualizer.LyricsBleed ? LyricsStudioLimits.X.Min : Math.Min(0.5, boxW / 2 / w);
+        var minY = Visualizer.LyricsBleed ? LyricsStudioLimits.Y.Min : Math.Min(0.5, boxH / 2 / h);
         var x = Math.Clamp(_lyricsDragX + dx / w, minX, 1 - minX);
         var y = Math.Clamp(_lyricsDragY + dy / h, minY, 1 - minY);
         if (Math.Abs(x - 0.5) * w < 10) x = 0.5;

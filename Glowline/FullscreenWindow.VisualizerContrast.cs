@@ -56,9 +56,17 @@ public partial class FullscreenWindow
             VisualizerLyricsColorMode.Black => VisualizerDarkInk,
             VisualizerLyricsColorMode.Custom => VisualizerMediaStore.IsHexColor(v.LyricsColor) ? ParseColor(v.LyricsColor) : Colors.White,
             _ => BackgroundIsSolid()
-                ? Luminance(ParseColor(v.BackgroundColor)) >= 0.55 ? VisualizerDarkInk : Colors.White
+                ? SolidBackgroundLuminance() >= 0.55 ? VisualizerDarkInk : Colors.White
                 : measuredLight ? VisualizerDarkInk : Colors.White,
         };
+    }
+
+    /// <summary>How light a color background is; for a gradient, the middle of its two colors.</summary>
+    double SolidBackgroundLuminance()
+    {
+        var v = Visualizer;
+        var light = Luminance(ParseColor(v.BackgroundColor));
+        return VisualizerMediaStore.IsHexColor(v.BackgroundColor2) ? (light + Luminance(ParseColor(v.BackgroundColor2))) / 2 : light;
     }
 
     /// <summary>True when the lyrics ink is dark, so light surfaces suit the chrome.</summary>
@@ -67,6 +75,7 @@ public partial class FullscreenWindow
     bool BackgroundIsSolid()
     {
         var v = Visualizer;
+        if (v.BackgroundKind == VisualizerBackgroundKind.Cover) return !VisualizerCoverFlow.HasSource;
         return v.BackgroundKind == VisualizerBackgroundKind.Color || VisualizerMediaStore.Resolve(v.BackgroundFile) is null;
     }
 
@@ -160,7 +169,7 @@ public partial class FullscreenWindow
         if (!force && (!ShouldRunVisualizer() || DateTime.UtcNow < _contrastSettleUntil)) return;
 
         var v = Visualizer;
-        var animated = v.BackgroundKind is VisualizerBackgroundKind.Gif or VisualizerBackgroundKind.Video;
+        var animated = v.BackgroundKind is VisualizerBackgroundKind.Gif or VisualizerBackgroundKind.Video or VisualizerBackgroundKind.Cover;
         var w = VisualizerLayer.ActualWidth;
         var h = VisualizerLayer.ActualHeight;
         if (w < 2 || h < 2) return;
@@ -233,7 +242,12 @@ public partial class FullscreenWindow
     /// <summary>Renders the background (image, GIF frame or video frame) at 64x36; null when there is nothing to read.</summary>
     byte[]? SampleVisualizerBackground(double w, double h)
     {
-        FrameworkElement source = Visualizer.BackgroundKind == VisualizerBackgroundKind.Video ? ActiveVideo : VisualizerImage;
+        FrameworkElement source = Visualizer.BackgroundKind switch
+        {
+            VisualizerBackgroundKind.Video => ActiveVideo,
+            VisualizerBackgroundKind.Cover => VisualizerCoverFlow,
+            _ => VisualizerImage,
+        };
         if (!source.IsVisible || source.ActualWidth < 1) return null;
         try
         {
@@ -241,7 +255,7 @@ public partial class FullscreenWindow
             using (var dc = visual.RenderOpen())
             {
                 var rect = new Rect(0, 0, ContrastSampleWidth, ContrastSampleHeight);
-                dc.DrawRectangle(new SolidColorBrush(ParseColor(Visualizer.BackgroundColor)), null, rect);
+                dc.DrawRectangle(VisualizerBackgroundBrush(), null, rect);
                 // Viewbox in the element's own space: exactly the part of it that is on screen.
                 var origin = source.TransformToVisual(VisualizerLayer).Inverse?.Transform(new Point(0, 0)) ?? new Point(0, 0);
                 dc.DrawRectangle(new VisualBrush(source)

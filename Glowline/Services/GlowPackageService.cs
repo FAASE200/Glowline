@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using System.Linq;
 using Glowline.Models;
 using Glowline.Security;
+using L = Glowline.Models.LyricsStudioLimits;
 
 namespace Glowline.Services;
 
@@ -317,9 +318,10 @@ public static class GlowPackageService
             : null;
         if (background is null)
         {
-            // Without its file the visualizer falls back to its solid color.
+            // Without its file the visualizer falls back to its solid color (the animated cover needs none).
             visualizer.BackgroundFile = "";
-            visualizer.BackgroundKind = VisualizerBackgroundKind.Color;
+            if (visualizer.BackgroundKind != VisualizerBackgroundKind.Cover)
+                visualizer.BackgroundKind = VisualizerBackgroundKind.Color;
         }
         else
         {
@@ -463,7 +465,8 @@ public static class GlowPackageService
         Num(sb, "coverScale", p.Background.CoverScale); sb.Append(',');
         Str(sb, "particles", p.Background.Particles.ToString()); sb.Append(',');
         Num(sb, "particleIntensity", p.Background.ParticleIntensity); sb.Append(',');
-        Bool(sb, "beatReactive", p.Background.BeatReactive);
+        Bool(sb, "beatReactive", p.Background.BeatReactive); sb.Append(',');
+        Bool(sb, "animated", p.Background.Animated);
         sb.Append("},\"animations\":{");
         Str(sb, "wordAnimation", p.Animations.WordAnimation.ToString()); sb.Append(',');
         Num(sb, "wordDurationMs", p.Animations.WordDurationMs); sb.Append(',');
@@ -483,7 +486,10 @@ public static class GlowPackageService
         sb.Append("},\"visualizer\":{");
         var v = p.Visualizer ?? new DesignVisualizer();
         Bool(sb, "enabled", v.Enabled); sb.Append(',');
-        Str(sb, "backgroundKind", (backgroundEntry is null ? VisualizerBackgroundKind.Color : v.BackgroundKind).ToString()); sb.Append(',');
+        // The animated cover needs no file: it shows the cover of whatever song is playing.
+        var writtenKind = backgroundEntry is not null ? v.BackgroundKind
+            : v.BackgroundKind == VisualizerBackgroundKind.Cover ? VisualizerBackgroundKind.Cover : VisualizerBackgroundKind.Color;
+        Str(sb, "backgroundKind", writtenKind.ToString()); sb.Append(',');
         Str(sb, "backgroundColor", v.BackgroundColor); sb.Append(',');
         Str(sb, "backgroundFile", backgroundEntry ?? ""); sb.Append(',');
         Num(sb, "backgroundDim", v.BackgroundDim); sb.Append(',');
@@ -530,7 +536,35 @@ public static class GlowPackageService
         Num(sb, "creditsSpeed", v.CreditsSpeed); sb.Append(',');
         Str(sb, "creditsCase", v.CreditsCase.ToString()); sb.Append(',');
         Num(sb, "lyricsOrder", v.LyricsOrder); sb.Append(',');
-        Num(sb, "creditsOrder", v.CreditsOrder);
+        Num(sb, "creditsOrder", v.CreditsOrder); sb.Append(',');
+        Num(sb, "lyricsDistanceFade", v.LyricsDistanceFade); sb.Append(',');
+        Num(sb, "lyricsInactiveScale", v.LyricsInactiveScale); sb.Append(',');
+        Num(sb, "lyricsDistanceBlur", v.LyricsDistanceBlur); sb.Append(',');
+        Bool(sb, "lyricsDimUnsung", v.LyricsDimUnsung); sb.Append(',');
+        Bool(sb, "lyricsBleed", v.LyricsBleed); sb.Append(',');
+        Bool(sb, "lyricsMirrorX", v.LyricsMirrorX); sb.Append(',');
+        Bool(sb, "lyricsMirrorY", v.LyricsMirrorY); sb.Append(',');
+        Num(sb, "lyricsRotation", v.LyricsRotation); sb.Append(',');
+        Num(sb, "lyricsSkew", v.LyricsSkew); sb.Append(',');
+        Num(sb, "lyricsBlur", v.LyricsBlur); sb.Append(',');
+        Num(sb, "lyricsCondense", v.LyricsCondense); sb.Append(',');
+        Bool(sb, "lyricsPageMode", v.LyricsPageMode); sb.Append(',');
+        Num(sb, "lyricsPageLines", v.LyricsPageLines); sb.Append(',');
+        Str(sb, "lyricsHighlightStyle", v.LyricsHighlightStyle.ToString()); sb.Append(',');
+        Str(sb, "lyricsMarkerColor", v.LyricsMarkerColor); sb.Append(',');
+        Num(sb, "lyricsMarkerPadding", v.LyricsMarkerPadding); sb.Append(',');
+        Num(sb, "lyricsMarkerRadius", v.LyricsMarkerRadius); sb.Append(',');
+        Str(sb, "backgroundColor2", v.BackgroundColor2); sb.Append(',');
+        Num(sb, "backgroundGradientAngle", v.BackgroundGradientAngle); sb.Append(',');
+        Num(sb, "backgroundGrain", v.BackgroundGrain); sb.Append(',');
+        Bool(sb, "lyricsReveal", v.LyricsReveal); sb.Append(',');
+        Bool(sb, "lyricsNoGlide", v.LyricsNoGlide); sb.Append(',');
+        Str(sb, "backgroundReactSource", v.BackgroundReactSource.ToString()); sb.Append(',');
+        Num(sb, "backgroundReactZoom", v.BackgroundReactZoom); sb.Append(',');
+        Num(sb, "backgroundReactSpeed", v.BackgroundReactSpeed); sb.Append(',');
+        Num(sb, "backgroundReactFlash", v.BackgroundReactFlash); sb.Append(',');
+        Num(sb, "backgroundReactShake", v.BackgroundReactShake); sb.Append(',');
+        Num(sb, "backgroundReactSmooth", v.BackgroundReactSmooth);
         AppendLayers(sb, v, layerEntries);
         sb.Append("},");
         Bool(sb, "reduceMotion", p.ReduceMotion);
@@ -668,6 +702,7 @@ public static class GlowPackageService
                 profile.Background.Particles = GetEnum<ParticleKind>(bg, "particles", profile.Background.Particles);
                 profile.Background.ParticleIntensity = GetDouble(bg, "particleIntensity", 0, 2, profile.Background.ParticleIntensity);
                 profile.Background.BeatReactive = GetBool(bg, "beatReactive", profile.Background.BeatReactive);
+                profile.Background.Animated = GetBool(bg, "animated", profile.Background.Animated);
             }
 
             if (TryGetObject(p, "animations", out var anim))
@@ -696,23 +731,24 @@ public static class GlowPackageService
             {
                 var v = profile.Visualizer;
                 v.Enabled = GetBool(vis, "enabled", v.Enabled);
-                v.BackgroundKind = GetEnum<VisualizerBackgroundKind>(vis, "backgroundKind", v.BackgroundKind);
+                var declaredKind = GetEnum<VisualizerBackgroundKind>(vis, "backgroundKind", v.BackgroundKind);
                 v.BackgroundColor = GetColor(vis, "backgroundColor", v.BackgroundColor);
                 // Inside a package the file is always the package's own background entry.
                 var file = GetString(vis, "backgroundFile", "");
                 if (file.Length > 0 && !IsBackgroundEntryName(file))
                     throw new InvalidDataException($"The visualizer background '{file}' is not a valid package entry.");
                 v.BackgroundFile = file;
-                if (file.Length == 0) v.BackgroundKind = VisualizerBackgroundKind.Color;
+                if (file.Length == 0)
+                    v.BackgroundKind = declaredKind == VisualizerBackgroundKind.Cover ? VisualizerBackgroundKind.Cover : VisualizerBackgroundKind.Color;
                 else v.BackgroundKind = VisualizerMediaStore.KindForFile(file) ?? VisualizerBackgroundKind.Color;
                 v.BackgroundDim = GetDouble(vis, "backgroundDim", 0, 0.85, v.BackgroundDim);
                 v.ShowCredits = GetBool(vis, "showCredits", v.ShowCredits);
                 v.CreditsSize = GetDouble(vis, "creditsSize", 12, 48, v.CreditsSize);
                 v.CreditsAnimation = GetEnum<VisualizerCreditsAnimation>(vis, "creditsAnimation", v.CreditsAnimation);
-                v.LyricsX = GetDouble(vis, "lyricsX", 0, 1, v.LyricsX);
-                v.LyricsY = GetDouble(vis, "lyricsY", 0, 1, v.LyricsY);
-                v.LyricsWidthPercent = GetDouble(vis, "lyricsWidthPercent", 25, 95, v.LyricsWidthPercent);
-                v.LyricsScale = GetDouble(vis, "lyricsScale", 0.6, 1.8, v.LyricsScale);
+                v.LyricsX = GetDouble(vis, "lyricsX", L.X.Min, L.X.Max, v.LyricsX);
+                v.LyricsY = GetDouble(vis, "lyricsY", L.Y.Min, L.Y.Max, v.LyricsY);
+                v.LyricsWidthPercent = GetDouble(vis, "lyricsWidthPercent", L.WidthPercent.Min, L.WidthPercent.Max, v.LyricsWidthPercent);
+                v.LyricsScale = GetDouble(vis, "lyricsScale", L.Scale.Min, L.Scale.Max, v.LyricsScale);
                 v.LyricsFont = VisualizerMediaStore.SanitizeFontName(GetString(vis, "lyricsFont", v.LyricsFont));
                 v.VerseTransition = GetEnum<VisualizerVerseTransition>(vis, "verseTransition", v.VerseTransition);
                 v.LyricsColorMode = GetEnum<VisualizerLyricsColorMode>(vis, "lyricsColorMode", v.LyricsColorMode);
@@ -737,8 +773,8 @@ public static class GlowPackageService
                 v.LyricsWeight = weight;
                 v.LyricsAlign = GetEnum<VisualizerTextAlign>(vis, "lyricsAlign", v.LyricsAlign);
                 v.LyricsCase = GetEnum<VisualizerTextCase>(vis, "lyricsCase", v.LyricsCase);
-                v.LyricsHeightPercent = GetDouble(vis, "lyricsHeightPercent", 20, 90, v.LyricsHeightPercent);
-                v.LyricsLineHeight = GetDouble(vis, "lyricsLineHeight", 0.8, 2, v.LyricsLineHeight);
+                v.LyricsHeightPercent = GetDouble(vis, "lyricsHeightPercent", L.HeightPercent.Min, L.HeightPercent.Max, v.LyricsHeightPercent);
+                v.LyricsLineHeight = GetDouble(vis, "lyricsLineHeight", L.LineHeight.Min, L.LineHeight.Max, v.LyricsLineHeight);
                 v.LyricsSpacing = GetDouble(vis, "lyricsSpacing", 0, 80, v.LyricsSpacing);
                 v.LyricsInactiveOpacity = GetDouble(vis, "lyricsInactiveOpacity", 0.05, 1, v.LyricsInactiveOpacity);
                 v.LyricsHighlightColor = GetOptionalColor(vis, "lyricsHighlightColor", v.LyricsHighlightColor);
@@ -760,6 +796,34 @@ public static class GlowPackageService
                 v.CreditsCase = GetEnum<VisualizerTextCase>(vis, "creditsCase", v.CreditsCase);
                 v.LyricsOrder = GetDouble(vis, "lyricsOrder", -1000, 1000, v.LyricsOrder);
                 v.CreditsOrder = GetDouble(vis, "creditsOrder", -1000, 1000, v.CreditsOrder);
+                v.LyricsDistanceFade = GetDouble(vis, "lyricsDistanceFade", L.DistanceFade.Min, L.DistanceFade.Max, v.LyricsDistanceFade);
+                v.LyricsInactiveScale = GetDouble(vis, "lyricsInactiveScale", L.InactiveScale.Min, L.InactiveScale.Max, v.LyricsInactiveScale);
+                v.LyricsDistanceBlur = GetDouble(vis, "lyricsDistanceBlur", L.DistanceBlur.Min, L.DistanceBlur.Max, v.LyricsDistanceBlur);
+                v.LyricsDimUnsung = GetBool(vis, "lyricsDimUnsung", v.LyricsDimUnsung);
+                v.LyricsBleed = GetBool(vis, "lyricsBleed", v.LyricsBleed);
+                v.LyricsMirrorX = GetBool(vis, "lyricsMirrorX", v.LyricsMirrorX);
+                v.LyricsMirrorY = GetBool(vis, "lyricsMirrorY", v.LyricsMirrorY);
+                v.LyricsRotation = GetDouble(vis, "lyricsRotation", L.Rotation.Min, L.Rotation.Max, v.LyricsRotation);
+                v.LyricsSkew = GetDouble(vis, "lyricsSkew", L.Skew.Min, L.Skew.Max, v.LyricsSkew);
+                v.LyricsBlur = GetDouble(vis, "lyricsBlur", L.Blur.Min, L.Blur.Max, v.LyricsBlur);
+                v.LyricsCondense = GetDouble(vis, "lyricsCondense", L.Condense.Min, L.Condense.Max, v.LyricsCondense);
+                v.LyricsPageMode = GetBool(vis, "lyricsPageMode", v.LyricsPageMode);
+                v.LyricsPageLines = (int)GetIntInRange(vis, "lyricsPageLines", L.MinPageLines, L.MaxPageLines, v.LyricsPageLines);
+                v.LyricsHighlightStyle = GetEnum<LyricsHighlightStyle>(vis, "lyricsHighlightStyle", v.LyricsHighlightStyle);
+                v.LyricsMarkerColor = GetColor(vis, "lyricsMarkerColor", v.LyricsMarkerColor);
+                v.LyricsMarkerPadding = GetDouble(vis, "lyricsMarkerPadding", L.MarkerPadding.Min, L.MarkerPadding.Max, v.LyricsMarkerPadding);
+                v.LyricsMarkerRadius = GetDouble(vis, "lyricsMarkerRadius", L.MarkerRadius.Min, L.MarkerRadius.Max, v.LyricsMarkerRadius);
+                v.BackgroundColor2 = GetOptionalColor(vis, "backgroundColor2", v.BackgroundColor2);
+                v.BackgroundGradientAngle = GetDouble(vis, "backgroundGradientAngle", L.GradientAngle.Min, L.GradientAngle.Max, v.BackgroundGradientAngle);
+                v.BackgroundGrain = GetDouble(vis, "backgroundGrain", L.Grain.Min, L.Grain.Max, v.BackgroundGrain);
+                v.LyricsReveal = GetBool(vis, "lyricsReveal", v.LyricsReveal);
+                v.LyricsNoGlide = GetBool(vis, "lyricsNoGlide", v.LyricsNoGlide);
+                v.BackgroundReactSource = GetEnum<ReactionSource>(vis, "backgroundReactSource", v.BackgroundReactSource);
+                v.BackgroundReactZoom = GetDouble(vis, "backgroundReactZoom", BackgroundReaction.Zoom.Min, BackgroundReaction.Zoom.Max, v.BackgroundReactZoom);
+                v.BackgroundReactSpeed = GetDouble(vis, "backgroundReactSpeed", BackgroundReaction.Speed.Min, BackgroundReaction.Speed.Max, v.BackgroundReactSpeed);
+                v.BackgroundReactFlash = GetDouble(vis, "backgroundReactFlash", BackgroundReaction.Flash.Min, BackgroundReaction.Flash.Max, v.BackgroundReactFlash);
+                v.BackgroundReactShake = GetDouble(vis, "backgroundReactShake", BackgroundReaction.Shake.Min, BackgroundReaction.Shake.Max, v.BackgroundReactShake);
+                v.BackgroundReactSmooth = GetDouble(vis, "backgroundReactSmooth", BackgroundReaction.Smooth.Min, BackgroundReaction.Smooth.Max, v.BackgroundReactSmooth);
                 ParseLayers(vis, v);
             }
 

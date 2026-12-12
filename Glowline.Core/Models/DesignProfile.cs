@@ -15,7 +15,8 @@ public enum VerseTransition { Fade, Slide, Roll, Scale, None }
 public enum CoverAnimation { None, Float, Breathe, Tilt, Parallax, Beat }
 public enum EasingKind { EaseOut, EaseInOut, Linear, Spring, Bounce }
 public enum ChromeStyle { Rounded, Minimal, Hidden }
-public enum VisualizerBackgroundKind { Color, Image, Gif, Video }
+/// <summary>Cover: the song's own cover, animated and blurred (no file).</summary>
+public enum VisualizerBackgroundKind { Color, Image, Gif, Video, Cover }
 
 public enum VisualizerCreditsAnimation { Fade, Letters, LettersLoop }
 
@@ -26,7 +27,8 @@ public enum VisualizerLyricsColorMode { Auto, White, Black, Custom }
 /// <summary>How the visualizer background fills the screen.</summary>
 public enum VisualizerBackgroundFit { Cover, Contain, Stretch, Original }
 
-public enum VisualizerTextAlign { Left, Center, Right }
+/// <summary>Justify spreads the words of each wrapped line across the whole width (lyrics only).</summary>
+public enum VisualizerTextAlign { Left, Center, Right, Justify }
 
 public enum VisualizerTextCase { Normal, Upper, Lower }
 
@@ -194,6 +196,7 @@ public sealed class DesignBackground : DesignModel
     private ParticleKind _particles = ParticleKind.None;
     private double _particleIntensity = 0.5;
     private bool _beatReactive = true;
+    private bool _animated = true;
 
     public BackgroundKind Kind { get => _kind; set => Set(ref _kind, value); }
     public double Blur { get => _blur; set => Set(ref _blur, value); }
@@ -202,6 +205,8 @@ public sealed class DesignBackground : DesignModel
     public ParticleKind Particles { get => _particles; set => Set(ref _particles, value); }
     public double ParticleIntensity { get => _particleIntensity; set => Set(ref _particleIntensity, value); }
     public bool BeatReactive { get => _beatReactive; set => Set(ref _beatReactive, value); }
+    /// <summary>The blurred cover moves (big copies drifting and turning, as in Apple Music) instead of standing still.</summary>
+    public bool Animated { get => _animated; set => Set(ref _animated, value); }
 }
 
 public sealed class DesignAnimations : DesignModel
@@ -299,6 +304,35 @@ public sealed class DesignVisualizer : DesignModel
     private VisualizerTextCase _creditsCase = VisualizerTextCase.Normal;
     private double _lyricsOrder;
     private double _creditsOrder = 1;
+    // Lyric studio (see LyricsStudioLimits for the ranges).
+    private double _lyricsDistanceFade = 1;
+    private double _lyricsInactiveScale = 0.96;
+    private double _lyricsDistanceBlur = 1;
+    private bool _lyricsDimUnsung = true;
+    private bool _lyricsBleed;
+    private bool _lyricsMirrorX;
+    private bool _lyricsMirrorY;
+    private double _lyricsRotation;
+    private double _lyricsSkew;
+    private double _lyricsBlur;
+    private double _lyricsCondense = 1;
+    private bool _lyricsPageMode;
+    private int _lyricsPageLines = LyricsStudioLimits.DefaultPageLines;
+    private LyricsHighlightStyle _lyricsHighlightStyle = LyricsHighlightStyle.Color;
+    private string _lyricsMarkerColor = LyricsStudioLimits.DefaultMarkerColor;
+    private double _lyricsMarkerPadding = 0.15;
+    private double _lyricsMarkerRadius = 0.35;
+    private string _backgroundColor2 = "";
+    private double _backgroundGradientAngle = 90;
+    private double _backgroundGrain;
+    private bool _lyricsReveal;
+    private bool _lyricsNoGlide;
+    private ReactionSource _backgroundReactSource = ReactionSource.Beat;
+    private double _backgroundReactZoom;
+    private double _backgroundReactSpeed;
+    private double _backgroundReactFlash;
+    private double _backgroundReactShake;
+    private double _backgroundReactSmooth = BackgroundReaction.Smooth.Default;
 
     /// <summary>
     /// Everything placed on the visualizer besides the lyrics and the credits: the cover,
@@ -423,6 +457,57 @@ public sealed class DesignVisualizer : DesignModel
     public double CreditsSpeed { get => _creditsSpeed; set => Set(ref _creditsSpeed, value); }
     public VisualizerTextCase CreditsCase { get => _creditsCase; set => Set(ref _creditsCase, value); }
 
+    /// <summary>How much lines fade with their distance from the middle of the box: 0 keeps every line as clear as the rest.</summary>
+    public double LyricsDistanceFade { get => _lyricsDistanceFade; set => Set(ref _lyricsDistanceFade, value); }
+    /// <summary>Size of the lines that are not being sung, next to the current one (1 = same size).</summary>
+    public double LyricsInactiveScale { get => _lyricsInactiveScale; set => Set(ref _lyricsInactiveScale, value); }
+    /// <summary>How out of focus lines get with their distance from the current one (0 = sharp, 1 = the default).</summary>
+    public double LyricsDistanceBlur { get => _lyricsDistanceBlur; set => Set(ref _lyricsDistanceBlur, value); }
+    /// <summary>Whether the words of the current line not sung yet are dimmed.</summary>
+    public bool LyricsDimUnsung { get => _lyricsDimUnsung; set => Set(ref _lyricsDimUnsung, value); }
+    /// <summary>The lyrics box may run past the window edges and loses its inner margin.</summary>
+    public bool LyricsBleed { get => _lyricsBleed; set => Set(ref _lyricsBleed, value); }
+    public bool LyricsMirrorX { get => _lyricsMirrorX; set => Set(ref _lyricsMirrorX, value); }
+    public bool LyricsMirrorY { get => _lyricsMirrorY; set => Set(ref _lyricsMirrorY, value); }
+    /// <summary>Rotation of the whole lyrics block, in degrees.</summary>
+    public double LyricsRotation { get => _lyricsRotation; set => Set(ref _lyricsRotation, value); }
+    /// <summary>Horizontal slant of the whole lyrics block, in degrees.</summary>
+    public double LyricsSkew { get => _lyricsSkew; set => Set(ref _lyricsSkew, value); }
+    /// <summary>Blur of the whole lyrics block, in pixels at 1080p.</summary>
+    public double LyricsBlur { get => _lyricsBlur; set => Set(ref _lyricsBlur, value); }
+    /// <summary>Horizontal scale of the letters: below 1 narrows (condensed type), above 1 widens.</summary>
+    public double LyricsCondense { get => _lyricsCondense; set => Set(ref _lyricsCondense, value); }
+    /// <summary>Shows a whole page of lines that holds still instead of a list that scrolls with the song.</summary>
+    public bool LyricsPageMode { get => _lyricsPageMode; set => Set(ref _lyricsPageMode, value); }
+    public int LyricsPageLines { get => _lyricsPageLines; set => Set(ref _lyricsPageLines, value); }
+    public LyricsHighlightStyle LyricsHighlightStyle { get => _lyricsHighlightStyle; set => Set(ref _lyricsHighlightStyle, value); }
+    public string LyricsMarkerColor { get => _lyricsMarkerColor; set => Set(ref _lyricsMarkerColor, value ?? LyricsStudioLimits.DefaultMarkerColor); }
+    /// <summary>Room around the words inside the highlighter mark, as a share of the text size.</summary>
+    public double LyricsMarkerPadding { get => _lyricsMarkerPadding; set => Set(ref _lyricsMarkerPadding, value); }
+    /// <summary>Roundness of the highlighter mark (0 square, 1 pill).</summary>
+    public double LyricsMarkerRadius { get => _lyricsMarkerRadius; set => Set(ref _lyricsMarkerRadius, value); }
+    /// <summary>"" for a flat background color, otherwise the second color of a gradient.</summary>
+    public string BackgroundColor2 { get => _backgroundColor2; set => Set(ref _backgroundColor2, value ?? ""); }
+    public double BackgroundGradientAngle { get => _backgroundGradientAngle; set => Set(ref _backgroundGradientAngle, value); }
+    /// <summary>Strength of a still film grain over the background (0 = none).</summary>
+    public double BackgroundGrain { get => _backgroundGrain; set => Set(ref _backgroundGrain, value); }
+    /// <summary>Words show up in place only as they are sung, and the lines still to come stay hidden.</summary>
+    public bool LyricsReveal { get => _lyricsReveal; set => Set(ref _lyricsReveal, value); }
+    /// <summary>The lines jump straight to the next verse: no glide, no easing, no verse transition at all.</summary>
+    public bool LyricsNoGlide { get => _lyricsNoGlide; set => Set(ref _lyricsNoGlide, value); }
+    /// <summary>What part of the music moves the background (see <see cref="BackgroundReaction"/>).</summary>
+    public ReactionSource BackgroundReactSource { get => _backgroundReactSource; set => Set(ref _backgroundReactSource, value); }
+    /// <summary>How much the background zooms in with the music (0 = none).</summary>
+    public double BackgroundReactZoom { get => _backgroundReactZoom; set => Set(ref _backgroundReactZoom, value); }
+    /// <summary>How much faster a video or GIF background plays with the music (1 = up to twice as fast).</summary>
+    public double BackgroundReactSpeed { get => _backgroundReactSpeed; set => Set(ref _backgroundReactSpeed, value); }
+    /// <summary>How bright the background flashes with the music.</summary>
+    public double BackgroundReactFlash { get => _backgroundReactFlash; set => Set(ref _backgroundReactFlash, value); }
+    /// <summary>How much the background shakes with the music.</summary>
+    public double BackgroundReactShake { get => _backgroundReactShake; set => Set(ref _backgroundReactShake, value); }
+    /// <summary>How slowly the background settles after a hit (0 snappy, 1 slow).</summary>
+    public double BackgroundReactSmooth { get => _backgroundReactSmooth; set => Set(ref _backgroundReactSmooth, value); }
+
     /// <summary>Copies every visualizer setting from <paramref name="other"/>.</summary>
     public void CopyFrom(DesignVisualizer other)
     {
@@ -476,6 +561,34 @@ public sealed class DesignVisualizer : DesignModel
         CreditsCase = other.CreditsCase;
         LyricsOrder = other.LyricsOrder;
         CreditsOrder = other.CreditsOrder;
+        LyricsDistanceFade = other.LyricsDistanceFade;
+        LyricsInactiveScale = other.LyricsInactiveScale;
+        LyricsDistanceBlur = other.LyricsDistanceBlur;
+        LyricsDimUnsung = other.LyricsDimUnsung;
+        LyricsBleed = other.LyricsBleed;
+        LyricsMirrorX = other.LyricsMirrorX;
+        LyricsMirrorY = other.LyricsMirrorY;
+        LyricsRotation = other.LyricsRotation;
+        LyricsSkew = other.LyricsSkew;
+        LyricsBlur = other.LyricsBlur;
+        LyricsCondense = other.LyricsCondense;
+        LyricsPageMode = other.LyricsPageMode;
+        LyricsPageLines = other.LyricsPageLines;
+        LyricsHighlightStyle = other.LyricsHighlightStyle;
+        LyricsMarkerColor = other.LyricsMarkerColor;
+        LyricsMarkerPadding = other.LyricsMarkerPadding;
+        LyricsMarkerRadius = other.LyricsMarkerRadius;
+        BackgroundColor2 = other.BackgroundColor2;
+        BackgroundGradientAngle = other.BackgroundGradientAngle;
+        BackgroundGrain = other.BackgroundGrain;
+        LyricsReveal = other.LyricsReveal;
+        LyricsNoGlide = other.LyricsNoGlide;
+        BackgroundReactSource = other.BackgroundReactSource;
+        BackgroundReactZoom = other.BackgroundReactZoom;
+        BackgroundReactSpeed = other.BackgroundReactSpeed;
+        BackgroundReactFlash = other.BackgroundReactFlash;
+        BackgroundReactShake = other.BackgroundReactShake;
+        BackgroundReactSmooth = other.BackgroundReactSmooth;
         Layers = other.Layers.Select(l => l.Clone()).ToList();
     }
 }

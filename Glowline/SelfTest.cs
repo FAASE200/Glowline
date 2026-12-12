@@ -71,8 +71,8 @@ internal static partial class SelfTest
             w.VeilColor = "javascript"; w.CreditsColor = "#12345"; w.LyricsFontFile = @"C:\Windows\x.ttf";
             w.LyricsWeight = "Heavy; drop"; w.CreditsSpeed = 0; w.BackgroundFocusX = -3;
             var n = new DesignService(wild).Active.Visualizer;
-            check(n.BackgroundZoom == 3 && n.BackgroundBlur == 0 && n.BackgroundSpeed == 2 && n.LyricsHeightPercent == 90 &&
-                  n.LyricsLineHeight == 0.8 && n.LyricsSpacing == 0 && n.LyricsInactiveOpacity == 1 && n.VeilWidth == 3 &&
+            check(n.BackgroundZoom == 3 && n.BackgroundBlur == 0 && n.BackgroundSpeed == 2 && n.LyricsHeightPercent == 150 &&
+                  n.LyricsLineHeight == 0.6 && n.LyricsSpacing == 0 && n.LyricsInactiveOpacity == 1 && n.VeilWidth == 3 &&
                   n.VeilColor == "" && n.CreditsColor == "" && n.LyricsFontFile == "" && n.CreditsSpeed == 0.5 &&
                   n.BackgroundFocusX == 0 && n.LyricsWeight != "Heavy; drop",
                 "visualizer options are clamped and sanitized");
