@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Glowline.Localization;
@@ -284,6 +285,7 @@ public partial class FullscreenWindow
         if (Math.Abs(VisualizerLyricsSlot.Margin.Left - inset) > 0.5)
             VisualizerLyricsSlot.Margin = new Thickness(inset, 0, inset, 0);
 
+        ApplyVisualizerLyricsTransform();
         PlaceVisualizerCredits();
         LayoutVisualizerBackground();
         LayoutScene();
@@ -296,6 +298,47 @@ public partial class FullscreenWindow
         {
             _keepingMenuClear = true;
             try { KeepVisualizerMenuClearOfDock(); } finally { _keepingMenuClear = false; }
+        }
+    }
+
+    // The transform last applied to the lyrics block, so a relayout with nothing changed touches nothing.
+    (double ScaleX, double ScaleY, double Rotation, double Skew, double Blur) _lyricsFx = (1, 1, 0, 0, 0);
+    readonly BlurEffect _lyricsFxBlur = new() { RenderingBias = RenderingBias.Performance };
+
+    /// <summary>
+    /// Mirror, condensed letters, rotation, slant and blur of the whole lyrics block. Mirror and condensing are a
+    /// layout transform (the lines wrap at the narrower width); rotation and slant only turn the drawing. With every
+    /// value at its default nothing is set, so the block costs exactly what it did before.
+    /// </summary>
+    void ApplyVisualizerLyricsTransform()
+    {
+        var v = Visualizer;
+        var condense = LyricsStudioLimits.Condense.Clamp(v.LyricsCondense);
+        var fx = (ScaleX: (v.LyricsMirrorX ? -1 : 1) * condense, ScaleY: v.LyricsMirrorY ? -1.0 : 1.0,
+            Rotation: LyricsStudioLimits.Rotation.Clamp(v.LyricsRotation), Skew: LyricsStudioLimits.Skew.Clamp(v.LyricsSkew),
+            Blur: Math.Round(LyricsStudioLimits.Blur.Clamp(v.LyricsBlur) * VisualizerViewportScale() * 4) / 4);
+        if (fx == _lyricsFx) return;
+        _lyricsFx = fx;
+        VisualizerLyricsFx.LayoutTransform = fx.ScaleX == 1 && fx.ScaleY == 1 ? Transform.Identity : new ScaleTransform(fx.ScaleX, fx.ScaleY);
+        if (fx.Rotation == 0 && fx.Skew == 0)
+        {
+            VisualizerLyricsFx.RenderTransform = Transform.Identity;
+        }
+        else
+        {
+            var group = new TransformGroup();
+            group.Children.Add(new SkewTransform(-fx.Skew, 0));
+            group.Children.Add(new RotateTransform(fx.Rotation));
+            VisualizerLyricsFx.RenderTransform = group;
+        }
+        if (fx.Blur > 0)
+        {
+            _lyricsFxBlur.Radius = fx.Blur;
+            VisualizerLyricsFx.Effect = _lyricsFxBlur;
+        }
+        else
+        {
+            VisualizerLyricsFx.Effect = null;
         }
     }
 

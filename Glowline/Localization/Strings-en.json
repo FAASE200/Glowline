@@ -772,5 +772,13 @@
   "VisualizerDimUnsung": "Dim the words still to come",
   "VisualizerDimUnsungTip": "Off: the whole line keeps the text color",
   "VisualizerBleed": "Run past the edges",
-  "VisualizerBleedTip": "The text may go past the window and is cut by its edge, with no inner margin"
+  "VisualizerBleedTip": "The text may go past the window and is cut by its edge, with no inner margin",
+  "VisualizerTransformSection": "Shape",
+  "VisualizerMirrorX": "Mirror horizontally",
+  "VisualizerMirrorY": "Mirror vertically",
+  "VisualizerCondense": "Letter width",
+  "VisualizerCondenseTip": "Below 100 % any font gets narrower (like a Narrow or Condensed cut)",
+  "VisualizerRotation": "Rotation",
+  "VisualizerSkew": "Slant",
+  "VisualizerTextBlur": "Text blur"
 }

@@ -772,5 +772,13 @@
   "VisualizerDimUnsung": "Приглушать ещё не спетые слова",
   "VisualizerDimUnsungTip": "Выкл.: вся строка цвета текста",
   "VisualizerBleed": "Выходить за края",
-  "VisualizerBleedTip": "Текст может выходить за окно и обрезается краем, без внутреннего отступа"
+  "VisualizerBleedTip": "Текст может выходить за окно и обрезается краем, без внутреннего отступа",
+  "VisualizerTransformSection": "Форма",
+  "VisualizerMirrorX": "Отразить по горизонтали",
+  "VisualizerMirrorY": "Отразить по вертикали",
+  "VisualizerCondense": "Ширина букв",
+  "VisualizerCondenseTip": "Меньше 100 % — любой шрифт становится уже (как Narrow или Condensed)",
+  "VisualizerRotation": "Поворот",
+  "VisualizerSkew": "Наклон",
+  "VisualizerTextBlur": "Размытие текста"
 }

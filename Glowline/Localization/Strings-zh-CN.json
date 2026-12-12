@@ -772,5 +772,13 @@
   "VisualizerDimUnsung": "淡化尚未唱到的词",
   "VisualizerDimUnsungTip": "关闭：整行保持文字颜色",
   "VisualizerBleed": "超出边缘",
-  "VisualizerBleedTip": "文字可超出窗口并被边缘裁切，无内边距"
+  "VisualizerBleedTip": "文字可超出窗口并被边缘裁切，无内边距",
+  "VisualizerTransformSection": "形状",
+  "VisualizerMirrorX": "水平镜像",
+  "VisualizerMirrorY": "垂直镜像",
+  "VisualizerCondense": "字母宽度",
+  "VisualizerCondenseTip": "低于 100 % 时任何字体都会变窄（类似 Narrow/Condensed）",
+  "VisualizerRotation": "旋转",
+  "VisualizerSkew": "倾斜",
+  "VisualizerTextBlur": "文字模糊"
 }

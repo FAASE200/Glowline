@@ -772,5 +772,13 @@
   "VisualizerDimUnsung": "まだ歌っていない単語を薄くする",
   "VisualizerDimUnsungTip": "オフ: 行全体が文字色のまま",
   "VisualizerBleed": "端からはみ出す",
-  "VisualizerBleedTip": "文字がウィンドウからはみ出し、端で切れます（内側の余白なし）"
+  "VisualizerBleedTip": "文字がウィンドウからはみ出し、端で切れます（内側の余白なし）",
+  "VisualizerTransformSection": "形",
+  "VisualizerMirrorX": "左右反転",
+  "VisualizerMirrorY": "上下反転",
+  "VisualizerCondense": "文字の幅",
+  "VisualizerCondenseTip": "100 % 未満でどのフォントも細くなります（Narrow や Condensed 風）",
+  "VisualizerRotation": "回転",
+  "VisualizerSkew": "傾き",
+  "VisualizerTextBlur": "文字のぼかし"
 }

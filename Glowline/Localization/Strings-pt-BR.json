@@ -772,5 +772,13 @@
   "VisualizerDimUnsung": "Esmaecer as palavras que faltam",
   "VisualizerDimUnsungTip": "Desligado: a linha toda mantém a cor do texto",
   "VisualizerBleed": "Passar das bordas",
-  "VisualizerBleedTip": "O texto pode sair da janela e é cortado pela borda, sem margem interna"
+  "VisualizerBleedTip": "O texto pode sair da janela e é cortado pela borda, sem margem interna",
+  "VisualizerTransformSection": "Forma",
+  "VisualizerMirrorX": "Espelhar na horizontal",
+  "VisualizerMirrorY": "Espelhar na vertical",
+  "VisualizerCondense": "Largura das letras",
+  "VisualizerCondenseTip": "Abaixo de 100 % qualquer fonte fica mais estreita (como uma Narrow ou Condensed)",
+  "VisualizerRotation": "Rotação",
+  "VisualizerSkew": "Inclinação",
+  "VisualizerTextBlur": "Desfoque do texto"
 }

@@ -772,5 +772,13 @@
   "VisualizerDimUnsung": "아직 안 부른 단어 흐리게",
   "VisualizerDimUnsungTip": "끄면 줄 전체가 글자 색을 유지합니다",
   "VisualizerBleed": "가장자리 밖으로",
-  "VisualizerBleedTip": "글자가 창 밖으로 나가 가장자리에서 잘립니다(안쪽 여백 없음)"
+  "VisualizerBleedTip": "글자가 창 밖으로 나가 가장자리에서 잘립니다(안쪽 여백 없음)",
+  "VisualizerTransformSection": "모양",
+  "VisualizerMirrorX": "좌우 반전",
+  "VisualizerMirrorY": "상하 반전",
+  "VisualizerCondense": "글자 폭",
+  "VisualizerCondenseTip": "100 % 미만이면 어떤 글꼴이든 좁아집니다(Narrow·Condensed처럼)",
+  "VisualizerRotation": "회전",
+  "VisualizerSkew": "기울기",
+  "VisualizerTextBlur": "글자 흐림"
 }

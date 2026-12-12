@@ -380,6 +380,7 @@ public partial class FullscreenWindow
         }, Percent);
 
         BuildLyricsLineProfile(more);
+        BuildLyricsTransform(more);
 
         more.Children.Add(VizSubhead("VisualizerVeil"));
         VizSlider(more, "VisualizerVeilStrength", 5, 100, () => Visualizer.VeilOpacity * 100, value =>
@@ -438,6 +439,40 @@ public partial class FullscreenWindow
             Visualizer.LyricsDimUnsung = value;
             LyricsTextOptionChanged();
         }, "VisualizerDimUnsungTip");
+    }
+
+    /// <summary>Mirror, condensed letters, rotation, slant and blur of the whole lyrics block.</summary>
+    void BuildLyricsTransform(Panel more)
+    {
+        more.Children.Add(VizSubhead("VisualizerTransformSection"));
+        void Changed()
+        {
+            LayoutVisualizer();
+            PersistVisualizer();
+        }
+        VizSwitch(more, "VisualizerMirrorX", () => Visualizer.LyricsMirrorX, value => { Visualizer.LyricsMirrorX = value; Changed(); });
+        VizSwitch(more, "VisualizerMirrorY", () => Visualizer.LyricsMirrorY, value => { Visualizer.LyricsMirrorY = value; Changed(); });
+        VizSlider(more, "VisualizerCondense", 50, 150, () => Visualizer.LyricsCondense * 100, value =>
+        {
+            Visualizer.LyricsCondense = Math.Round(value) / 100;
+            Changed();
+        }, Percent, "VisualizerCondenseTip");
+        static string Degrees(double v) => Math.Round(v).ToString("0", CultureInfo.CurrentCulture) + "°";
+        VizSlider(more, "VisualizerRotation", -45, 45, () => Visualizer.LyricsRotation, value =>
+        {
+            Visualizer.LyricsRotation = Math.Round(value);
+            Changed();
+        }, Degrees);
+        VizSlider(more, "VisualizerSkew", -30, 30, () => Visualizer.LyricsSkew, value =>
+        {
+            Visualizer.LyricsSkew = Math.Round(value);
+            Changed();
+        }, Degrees);
+        VizSlider(more, "VisualizerTextBlur", 0, 20, () => Visualizer.LyricsBlur, value =>
+        {
+            Visualizer.LyricsBlur = Math.Round(value * 2) / 2;
+            Changed();
+        }, v => (Math.Round(v * 2) / 2).ToString("0.#", CultureInfo.CurrentCulture));
     }
 
     void BuildCreditsOptions()
@@ -1158,6 +1193,12 @@ public partial class FullscreenWindow
                 v.LyricsDistanceBlur = d.LyricsDistanceBlur;
                 v.LyricsDimUnsung = d.LyricsDimUnsung;
                 v.LyricsBleed = d.LyricsBleed;
+                v.LyricsMirrorX = d.LyricsMirrorX;
+                v.LyricsMirrorY = d.LyricsMirrorY;
+                v.LyricsCondense = d.LyricsCondense;
+                v.LyricsRotation = d.LyricsRotation;
+                v.LyricsSkew = d.LyricsSkew;
+                v.LyricsBlur = d.LyricsBlur;
                 break;
             case VisualizerMenuKind.Credits:
                 v.ShowCredits = d.ShowCredits;

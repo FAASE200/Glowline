@@ -772,5 +772,13 @@
   "VisualizerDimUnsung": "Noch nicht gesungene Wörter abdunkeln",
   "VisualizerDimUnsungTip": "Aus: die ganze Zeile hat die Textfarbe",
   "VisualizerBleed": "Über den Rand hinaus",
-  "VisualizerBleedTip": "Der Text darf über das Fenster hinausgehen und wird am Rand abgeschnitten, ohne Innenabstand"
+  "VisualizerBleedTip": "Der Text darf über das Fenster hinausgehen und wird am Rand abgeschnitten, ohne Innenabstand",
+  "VisualizerTransformSection": "Form",
+  "VisualizerMirrorX": "Horizontal spiegeln",
+  "VisualizerMirrorY": "Vertikal spiegeln",
+  "VisualizerCondense": "Buchstabenbreite",
+  "VisualizerCondenseTip": "Unter 100 % wird jede Schrift schmaler (wie Narrow/Condensed)",
+  "VisualizerRotation": "Drehung",
+  "VisualizerSkew": "Neigung",
+  "VisualizerTextBlur": "Unschärfe des Textes"
 }

@@ -772,5 +772,13 @@
   "VisualizerDimUnsung": "Attenua le parole ancora da cantare",
   "VisualizerDimUnsungTip": "Disattivato: tutta la riga mantiene il colore del testo",
   "VisualizerBleed": "Oltre i bordi",
-  "VisualizerBleedTip": "Il testo può uscire dalla finestra ed è tagliato dal bordo, senza margine interno"
+  "VisualizerBleedTip": "Il testo può uscire dalla finestra ed è tagliato dal bordo, senza margine interno",
+  "VisualizerTransformSection": "Forma",
+  "VisualizerMirrorX": "Specchia in orizzontale",
+  "VisualizerMirrorY": "Specchia in verticale",
+  "VisualizerCondense": "Larghezza delle lettere",
+  "VisualizerCondenseTip": "Sotto il 100 % ogni font si stringe (come un Narrow o Condensed)",
+  "VisualizerRotation": "Rotazione",
+  "VisualizerSkew": "Inclinazione",
+  "VisualizerTextBlur": "Sfocatura del testo"
 }

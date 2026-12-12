@@ -772,5 +772,13 @@
   "VisualizerDimUnsung": "Atténuer les mots à venir",
   "VisualizerDimUnsungTip": "Désactivé : toute la ligne garde la couleur du texte",
   "VisualizerBleed": "Déborder des bords",
-  "VisualizerBleedTip": "Le texte peut dépasser de la fenêtre et est coupé par le bord, sans marge intérieure"
+  "VisualizerBleedTip": "Le texte peut dépasser de la fenêtre et est coupé par le bord, sans marge intérieure",
+  "VisualizerTransformSection": "Forme",
+  "VisualizerMirrorX": "Miroir horizontal",
+  "VisualizerMirrorY": "Miroir vertical",
+  "VisualizerCondense": "Largeur des lettres",
+  "VisualizerCondenseTip": "Sous 100 % toute police devient plus étroite (comme une Narrow ou Condensed)",
+  "VisualizerRotation": "Rotation",
+  "VisualizerSkew": "Inclinaison",
+  "VisualizerTextBlur": "Flou du texte"
 }

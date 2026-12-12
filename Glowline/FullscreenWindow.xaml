@@ -755,7 +755,9 @@
                     <Canvas IsHitTestVisible="False">
                         <Border x:Name="VisualizerLyricsVeil"/>
                     </Canvas>
-                    <Grid x:Name="VisualizerLyricsSlot"/>
+                    <Grid x:Name="VisualizerLyricsFx" RenderTransformOrigin="0.5,0.5">
+                        <Grid x:Name="VisualizerLyricsSlot"/>
+                    </Grid>
                     <Grid x:Name="VisualizerLyricsHandle" Background="#01000000" Visibility="Collapsed"
                           Cursor="SizeAll" ToolTip="{loc:T VisualizerLyricsHandleTip}">
                         <Rectangle Stroke="#D9FFFFFF" StrokeThickness="1.5" StrokeDashArray="5 4"
