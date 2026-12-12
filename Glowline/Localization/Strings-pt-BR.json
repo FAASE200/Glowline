@@ -770,5 +770,7 @@
   "VisualizerDistanceBlur": "Desfoque das linhas distantes",
   "VisualizerDistanceBlurTip": "0 % mantém todas as linhas nítidas",
   "VisualizerDimUnsung": "Esmaecer as palavras que faltam",
-  "VisualizerDimUnsungTip": "Desligado: a linha toda mantém a cor do texto"
+  "VisualizerDimUnsungTip": "Desligado: a linha toda mantém a cor do texto",
+  "VisualizerBleed": "Passar das bordas",
+  "VisualizerBleedTip": "O texto pode sair da janela e é cortado pela borda, sem margem interna"
 }

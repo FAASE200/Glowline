@@ -770,5 +770,7 @@
   "VisualizerDistanceBlur": "Размытие дальних строк",
   "VisualizerDistanceBlurTip": "0 % — все строки резкие",
   "VisualizerDimUnsung": "Приглушать ещё не спетые слова",
-  "VisualizerDimUnsungTip": "Выкл.: вся строка цвета текста"
+  "VisualizerDimUnsungTip": "Выкл.: вся строка цвета текста",
+  "VisualizerBleed": "Выходить за края",
+  "VisualizerBleedTip": "Текст может выходить за окно и обрезается краем, без внутреннего отступа"
 }

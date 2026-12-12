@@ -58,7 +58,7 @@ public partial class FullscreenWindow
 
     DesignVisualizer Visualizer => App.Designs.Active.Visualizer;
 
-    double VisualizerLyricsScale() => _visualizerActive ? Math.Clamp(Visualizer.LyricsScale, 0.6, 1.8) : 1;
+    double VisualizerLyricsScale() => _visualizerActive ? LyricsStudioLimits.Scale.Clamp(Visualizer.LyricsScale) : 1;
 
     string VisualizerLyricsFont() => _visualizerActive ? Visualizer.LyricsFont : "";
 
@@ -274,13 +274,13 @@ public partial class FullscreenWindow
         ApplyTextStyle(force: false);
         ApplyVisualizerCreditsStyle();
 
-        var boxW = Math.Round(w * Math.Clamp(v.LyricsWidthPercent, 25, 95) / 100.0);
-        var boxH = Math.Round(Math.Clamp(h * Math.Clamp(v.LyricsHeightPercent, 20, 90) / 100.0, Math.Min(160, h), h));
+        var boxW = Math.Round(w * LyricsStudioLimits.WidthPercent.Clamp(v.LyricsWidthPercent) / 100.0);
+        var boxH = Math.Round(Math.Clamp(h * LyricsStudioLimits.HeightPercent.Clamp(v.LyricsHeightPercent) / 100.0, Math.Min(160, h), h * 1.5));
         if (Math.Abs(VisualizerLyricsBox.Width - boxW) > 0.5) VisualizerLyricsBox.Width = boxW;
         if (Math.Abs(VisualizerLyricsBox.Height - boxH) > 0.5) VisualizerLyricsBox.Height = boxH;
         PlaceLyricsBox(w, h, boxW, boxH);
         // Keep the words (and their backdrop) off the very edge of the box, which can touch the window.
-        var inset = Math.Round(Math.Clamp(_baseFontSize * 0.8, 8, 64));
+        var inset = v.LyricsBleed ? 0 : Math.Round(Math.Clamp(_baseFontSize * 0.8, 8, 64));
         if (Math.Abs(VisualizerLyricsSlot.Margin.Left - inset) > 0.5)
             VisualizerLyricsSlot.Margin = new Thickness(inset, 0, inset, 0);
 
@@ -327,8 +327,18 @@ public partial class FullscreenWindow
     void PlaceLyricsBox(double w, double h, double boxW, double boxH)
     {
         var v = Visualizer;
-        var left = Math.Clamp(v.LyricsX * w - boxW / 2, 0, Math.Max(0, w - boxW));
-        var top = Math.Clamp(v.LyricsY * h - boxH / 2, 0, Math.Max(0, h - boxH));
+        double left, top;
+        if (v.LyricsBleed)
+        {
+            // The box may run past the window: the words are cut by the edge, like a poster.
+            left = LyricsStudioLimits.X.Clamp(v.LyricsX) * w - boxW / 2;
+            top = LyricsStudioLimits.Y.Clamp(v.LyricsY) * h - boxH / 2;
+        }
+        else
+        {
+            left = Math.Clamp(v.LyricsX * w - boxW / 2, Math.Min(0, w - boxW), Math.Max(0, w - boxW));
+            top = Math.Clamp(v.LyricsY * h - boxH / 2, Math.Min(0, h - boxH), Math.Max(0, h - boxH));
+        }
         Canvas.SetLeft(VisualizerLyricsBox, Math.Round(left));
         Canvas.SetTop(VisualizerLyricsBox, Math.Round(top));
     }
@@ -906,7 +916,7 @@ public partial class FullscreenWindow
         _loadingVisualizerMenu = true;
         var v = Visualizer;
         VisualizerDimSlider.Value = Math.Round(Math.Clamp(v.BackgroundDim, 0, 0.85) * 100);
-        VisualizerLyricsSizeSlider.Value = Math.Round(Math.Clamp(v.LyricsScale, 0.6, 1.8) * 100);
+        VisualizerLyricsSizeSlider.Value = Math.Round(LyricsStudioLimits.Scale.Clamp(v.LyricsScale) * 100);
 
         VisualizerShowCreditsCheck.IsChecked = v.ShowCredits;
         VisualizerCreditsSizeSlider.Value = Math.Clamp(v.CreditsSize, 12, 48);
@@ -1051,8 +1061,8 @@ public partial class FullscreenWindow
         // Keeps the whole block on screen and snaps to the center lines.
         var boxW = VisualizerLyricsBox.ActualWidth;
         var boxH = VisualizerLyricsBox.ActualHeight;
-        var minX = Math.Min(0.5, boxW / 2 / w);
-        var minY = Math.Min(0.5, boxH / 2 / h);
+        var minX = Visualizer.LyricsBleed ? LyricsStudioLimits.X.Min : Math.Min(0.5, boxW / 2 / w);
+        var minY = Visualizer.LyricsBleed ? LyricsStudioLimits.Y.Min : Math.Min(0.5, boxH / 2 / h);
         var x = Math.Clamp(_lyricsDragX + dx / w, minX, 1 - minX);
         var y = Math.Clamp(_lyricsDragY + dy / h, minY, 1 - minY);
         if (Math.Abs(x - 0.5) * w < 10) x = 0.5;

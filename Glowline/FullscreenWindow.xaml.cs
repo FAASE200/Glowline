@@ -523,7 +523,7 @@ public partial class FullscreenWindow : Window
         _spacing = _visualizerActive
             ? Math.Clamp(Visualizer.LyricsSpacing, 0, 80) * viewport
             : Math.Clamp(design.Lyrics.Spacing, 0, 80) * Math.Max(0.85, scale);
-        var lineHeight = _visualizerActive ? Math.Clamp(Visualizer.LyricsLineHeight, 0.8, 2.0) : Math.Clamp(design.Typography.LineHeight, 0.8, 2.0);
+        var lineHeight = _visualizerActive ? LyricsStudioLimits.LineHeight.Clamp(Visualizer.LyricsLineHeight) : Math.Clamp(design.Typography.LineHeight, 0.8, 2.0);
         _scrollRate = TextStyle.ScrollRate(s);
         _wordFade = TimeSpan.FromMilliseconds(Math.Clamp(design.Animations.WordDurationMs, 40, 500));
 

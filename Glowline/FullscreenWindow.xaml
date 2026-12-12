@@ -856,7 +856,7 @@
                                 <!-- Lyrics -->
                                 <StackPanel x:Name="VisualizerLyricsPanel" Margin="0,10,0,0">
                                     <TextBlock Text="{loc:T Size}" FontSize="12" Foreground="{DynamicResource SettingsMuted}"/>
-                                    <Slider x:Name="VisualizerLyricsSizeSlider" Minimum="60" Maximum="180" SmallChange="1"
+                                    <Slider x:Name="VisualizerLyricsSizeSlider" Minimum="60" Maximum="400" SmallChange="1"
                                             Margin="0,4,0,0" Style="{StaticResource SettingsSlider}"/>
                                     <TextBlock Text="{loc:T VisualizerLyricsFont}" FontSize="12" Margin="0,10,0,0"
                                                Foreground="{DynamicResource SettingsMuted}"/>

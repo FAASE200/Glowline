@@ -770,5 +770,7 @@
   "VisualizerDistanceBlur": "Unschärfe der fernen Zeilen",
   "VisualizerDistanceBlurTip": "0 % hält alle Zeilen scharf",
   "VisualizerDimUnsung": "Noch nicht gesungene Wörter abdunkeln",
-  "VisualizerDimUnsungTip": "Aus: die ganze Zeile hat die Textfarbe"
+  "VisualizerDimUnsungTip": "Aus: die ganze Zeile hat die Textfarbe",
+  "VisualizerBleed": "Über den Rand hinaus",
+  "VisualizerBleedTip": "Der Text darf über das Fenster hinausgehen und wird am Rand abgeschnitten, ohne Innenabstand"
 }

@@ -770,5 +770,7 @@
   "VisualizerDistanceBlur": "远处行模糊",
   "VisualizerDistanceBlurTip": "0 % 时所有行都清晰",
   "VisualizerDimUnsung": "淡化尚未唱到的词",
-  "VisualizerDimUnsungTip": "关闭：整行保持文字颜色"
+  "VisualizerDimUnsungTip": "关闭：整行保持文字颜色",
+  "VisualizerBleed": "超出边缘",
+  "VisualizerBleedTip": "文字可超出窗口并被边缘裁切，无内边距"
 }

@@ -770,5 +770,7 @@
   "VisualizerDistanceBlur": "Blur of distant lines",
   "VisualizerDistanceBlurTip": "0 % keeps every line sharp",
   "VisualizerDimUnsung": "Dim the words still to come",
-  "VisualizerDimUnsungTip": "Off: the whole line keeps the text color"
+  "VisualizerDimUnsungTip": "Off: the whole line keeps the text color",
+  "VisualizerBleed": "Run past the edges",
+  "VisualizerBleedTip": "The text may go past the window and is cut by its edge, with no inner margin"
 }

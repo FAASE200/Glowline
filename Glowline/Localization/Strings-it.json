@@ -770,5 +770,7 @@
   "VisualizerDistanceBlur": "Sfocatura delle righe lontane",
   "VisualizerDistanceBlurTip": "0 % mantiene tutte le righe a fuoco",
   "VisualizerDimUnsung": "Attenua le parole ancora da cantare",
-  "VisualizerDimUnsungTip": "Disattivato: tutta la riga mantiene il colore del testo"
+  "VisualizerDimUnsungTip": "Disattivato: tutta la riga mantiene il colore del testo",
+  "VisualizerBleed": "Oltre i bordi",
+  "VisualizerBleedTip": "Il testo può uscire dalla finestra ed è tagliato dal bordo, senza margine interno"
 }

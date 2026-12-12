@@ -306,18 +306,24 @@ public partial class FullscreenWindow
         _ = ink;
 
         var more = VizMore(VisualizerLyricsMore);
-        VizSlider(more, "VisualizerWidth", 25, 95, () => Visualizer.LyricsWidthPercent, value =>
+        VizSlider(more, "VisualizerWidth", 25, 150, () => Visualizer.LyricsWidthPercent, value =>
         {
             Visualizer.LyricsWidthPercent = Math.Round(value);
             LayoutVisualizer();
             PersistVisualizer();
         }, Percent);
-        VizSlider(more, "VisualizerHeight", 20, 90, () => Visualizer.LyricsHeightPercent, value =>
+        VizSlider(more, "VisualizerHeight", 20, 150, () => Visualizer.LyricsHeightPercent, value =>
         {
             Visualizer.LyricsHeightPercent = Math.Round(value);
             LayoutVisualizer();
             PersistVisualizer();
         }, Percent);
+        VizSwitch(more, "VisualizerBleed", () => Visualizer.LyricsBleed, value =>
+        {
+            Visualizer.LyricsBleed = value;
+            LayoutVisualizer();
+            PersistVisualizer();
+        }, "VisualizerBleedTip");
         VizSegments(more, "VisualizerAlign", AlignOptions(), 3, () => Visualizer.LyricsAlign, value =>
         {
             Visualizer.LyricsAlign = value;
@@ -340,7 +346,7 @@ public partial class FullscreenWindow
             Visualizer.LyricsCase = value;
             LyricsTextOptionChanged();
         });
-        VizSlider(more, "VisualizerLineHeight", 80, 200, () => Visualizer.LyricsLineHeight * 100, value =>
+        VizSlider(more, "VisualizerLineHeight", 60, 200, () => Visualizer.LyricsLineHeight * 100, value =>
         {
             Visualizer.LyricsLineHeight = Math.Round(value) / 100;
             LyricsTextOptionChanged();
@@ -1151,6 +1157,7 @@ public partial class FullscreenWindow
                 v.LyricsInactiveScale = d.LyricsInactiveScale;
                 v.LyricsDistanceBlur = d.LyricsDistanceBlur;
                 v.LyricsDimUnsung = d.LyricsDimUnsung;
+                v.LyricsBleed = d.LyricsBleed;
                 break;
             case VisualizerMenuKind.Credits:
                 v.ShowCredits = d.ShowCredits;

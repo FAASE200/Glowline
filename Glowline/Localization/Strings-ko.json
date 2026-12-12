@@ -770,5 +770,7 @@
   "VisualizerDistanceBlur": "먼 줄 흐림",
   "VisualizerDistanceBlurTip": "0 %면 모든 줄이 또렷합니다",
   "VisualizerDimUnsung": "아직 안 부른 단어 흐리게",
-  "VisualizerDimUnsungTip": "끄면 줄 전체가 글자 색을 유지합니다"
+  "VisualizerDimUnsungTip": "끄면 줄 전체가 글자 색을 유지합니다",
+  "VisualizerBleed": "가장자리 밖으로",
+  "VisualizerBleedTip": "글자가 창 밖으로 나가 가장자리에서 잘립니다(안쪽 여백 없음)"
 }
