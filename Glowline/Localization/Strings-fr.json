@@ -792,5 +792,11 @@
   "VisualizerHighlightUnderline": "Soulignement",
   "VisualizerMarkerColor": "Couleur du surligneur",
   "VisualizerMarkerPadding": "Marge autour des mots",
-  "VisualizerMarkerRadius": "Arrondi"
+  "VisualizerMarkerRadius": "Arrondi",
+  "VisualizerGradientColor": "Deuxième couleur (dégradé)",
+  "VisualizerGradientColorTip": "S’applique au fond de couleur, sans image ni vidéo",
+  "VisualizerGradientNone": "Aucune",
+  "VisualizerGradientAngle": "Angle du dégradé",
+  "VisualizerGrain": "Grain",
+  "VisualizerGrainTip": "Un grain de film fixe sur le fond"
 }

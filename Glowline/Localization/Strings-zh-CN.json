@@ -792,5 +792,11 @@
   "VisualizerHighlightUnderline": "下划线",
   "VisualizerMarkerColor": "荧光笔颜色",
   "VisualizerMarkerPadding": "词语周围留白",
-  "VisualizerMarkerRadius": "圆角"
+  "VisualizerMarkerRadius": "圆角",
+  "VisualizerGradientColor": "第二种颜色（渐变）",
+  "VisualizerGradientColorTip": "适用于无图片或视频时的纯色背景",
+  "VisualizerGradientNone": "无",
+  "VisualizerGradientAngle": "渐变角度",
+  "VisualizerGrain": "颗粒",
+  "VisualizerGrainTip": "背景上的静态胶片颗粒"
 }

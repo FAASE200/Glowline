@@ -447,10 +447,69 @@ public partial class FullscreenWindow
     // ------------------------------------------------------------------
     // Background: solid color, image, GIF or looped video
 
+    /// <summary>The color behind everything: flat, or a two-color gradient at the design's angle.</summary>
+    Brush VisualizerBackgroundBrush()
+    {
+        var v = Visualizer;
+        var c1 = ParseColor(v.BackgroundColor);
+        if (!VisualizerMediaStore.IsHexColor(v.BackgroundColor2)) return new SolidColorBrush(c1);
+        var radians = LyricsStudioLimits.GradientAngle.Clamp(v.BackgroundGradientAngle) * Math.PI / 180;
+        var dx = Math.Cos(radians) / 2;
+        var dy = Math.Sin(radians) / 2;
+        return new LinearGradientBrush(c1, ParseColor(v.BackgroundColor2), new Point(0.5 - dx, 0.5 - dy), new Point(0.5 + dx, 0.5 + dy));
+    }
+
+    static ImageBrush? _grainBrush;
+
+    /// <summary>
+    /// A still film grain over the background: one 256x256 noise tile made once and repeated, so it costs nothing per
+    /// frame. Hidden (and never made) while the design has no grain.
+    /// </summary>
+    void ApplyVisualizerGrain()
+    {
+        var amount = LyricsStudioLimits.Grain.Clamp(Visualizer.BackgroundGrain);
+        if (amount <= 0)
+        {
+            VisualizerGrain.Visibility = Visibility.Collapsed;
+            return;
+        }
+        if (_grainBrush is null)
+        {
+            const int size = 256;
+            var pixels = new byte[size * size * 4];
+            var random = new Random(7);
+            for (var i = 0; i < pixels.Length; i += 4)
+            {
+                // Half the grains lighten, half darken; premultiplied BGRA.
+                var light = random.Next(2) == 0;
+                var alpha = (byte)random.Next(0, 110);
+                var value = light ? alpha : (byte)0;
+                pixels[i] = value;
+                pixels[i + 1] = value;
+                pixels[i + 2] = value;
+                pixels[i + 3] = alpha;
+            }
+            var tile = BitmapSource.Create(size, size, 96, 96, PixelFormats.Pbgra32, null, pixels, size * 4);
+            tile.Freeze();
+            _grainBrush = new ImageBrush(tile)
+            {
+                TileMode = TileMode.Tile,
+                Viewport = new Rect(0, 0, size, size),
+                ViewportUnits = BrushMappingMode.Absolute,
+                Stretch = Stretch.None,
+            };
+            _grainBrush.Freeze();
+        }
+        VisualizerGrain.Background = _grainBrush;
+        VisualizerGrain.Opacity = amount;
+        VisualizerGrain.Visibility = Visibility.Visible;
+    }
+
     void LoadVisualizerBackground()
     {
         var v = Visualizer;
-        VisualizerLayer.Background = new SolidColorBrush(ParseColor(v.BackgroundColor));
+        VisualizerLayer.Background = VisualizerBackgroundBrush();
+        ApplyVisualizerGrain();
         var path = v.BackgroundKind == VisualizerBackgroundKind.Color
             ? null
             : VisualizerMediaStore.Resolve(v.BackgroundFile);

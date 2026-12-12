@@ -747,6 +747,7 @@
                     </RadialGradientBrush>
                 </Border.Background>
             </Border>
+            <Border x:Name="VisualizerGrain" Opacity="0" Visibility="Collapsed" IsHitTestVisible="False"/>
             <Border x:Name="VisualizerBackgroundHit" Background="Transparent" IsHitTestVisible="False"
                     Cursor="Hand" ToolTip="{loc:T VisualizerBackgroundHitTip}"/>
 

@@ -56,9 +56,17 @@ public partial class FullscreenWindow
             VisualizerLyricsColorMode.Black => VisualizerDarkInk,
             VisualizerLyricsColorMode.Custom => VisualizerMediaStore.IsHexColor(v.LyricsColor) ? ParseColor(v.LyricsColor) : Colors.White,
             _ => BackgroundIsSolid()
-                ? Luminance(ParseColor(v.BackgroundColor)) >= 0.55 ? VisualizerDarkInk : Colors.White
+                ? SolidBackgroundLuminance() >= 0.55 ? VisualizerDarkInk : Colors.White
                 : measuredLight ? VisualizerDarkInk : Colors.White,
         };
+    }
+
+    /// <summary>How light a color background is; for a gradient, the middle of its two colors.</summary>
+    double SolidBackgroundLuminance()
+    {
+        var v = Visualizer;
+        var light = Luminance(ParseColor(v.BackgroundColor));
+        return VisualizerMediaStore.IsHexColor(v.BackgroundColor2) ? (light + Luminance(ParseColor(v.BackgroundColor2))) / 2 : light;
     }
 
     /// <summary>True when the lyrics ink is dark, so light surfaces suit the chrome.</summary>
@@ -241,7 +249,7 @@ public partial class FullscreenWindow
             using (var dc = visual.RenderOpen())
             {
                 var rect = new Rect(0, 0, ContrastSampleWidth, ContrastSampleHeight);
-                dc.DrawRectangle(new SolidColorBrush(ParseColor(Visualizer.BackgroundColor)), null, rect);
+                dc.DrawRectangle(VisualizerBackgroundBrush(), null, rect);
                 // Viewbox in the element's own space: exactly the part of it that is on screen.
                 var origin = source.TransformToVisual(VisualizerLayer).Inverse?.Transform(new Point(0, 0)) ?? new Point(0, 0);
                 dc.DrawRectangle(new VisualBrush(source)

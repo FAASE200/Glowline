@@ -792,5 +792,11 @@
   "VisualizerHighlightUnderline": "Подчёркивание",
   "VisualizerMarkerColor": "Цвет маркера",
   "VisualizerMarkerPadding": "Отступ вокруг слов",
-  "VisualizerMarkerRadius": "Скругление"
+  "VisualizerMarkerRadius": "Скругление",
+  "VisualizerGradientColor": "Второй цвет (градиент)",
+  "VisualizerGradientColorTip": "Для цветного фона без картинки или видео",
+  "VisualizerGradientNone": "Нет",
+  "VisualizerGradientAngle": "Угол градиента",
+  "VisualizerGrain": "Зерно",
+  "VisualizerGrainTip": "Неподвижное плёночное зерно поверх фона"
 }

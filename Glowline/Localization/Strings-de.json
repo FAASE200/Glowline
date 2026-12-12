@@ -792,5 +792,11 @@
   "VisualizerHighlightUnderline": "Unterstrich",
   "VisualizerMarkerColor": "Markerfarbe",
   "VisualizerMarkerPadding": "Abstand um die Wörter",
-  "VisualizerMarkerRadius": "Rundung"
+  "VisualizerMarkerRadius": "Rundung",
+  "VisualizerGradientColor": "Zweite Farbe (Verlauf)",
+  "VisualizerGradientColorTip": "Gilt für den Farbhintergrund, ohne Bild oder Video",
+  "VisualizerGradientNone": "Keine",
+  "VisualizerGradientAngle": "Verlaufswinkel",
+  "VisualizerGrain": "Körnung",
+  "VisualizerGrainTip": "Ein ruhiges Filmkorn über dem Hintergrund"
 }

@@ -792,5 +792,11 @@
   "VisualizerHighlightUnderline": "Underline",
   "VisualizerMarkerColor": "Marker color",
   "VisualizerMarkerPadding": "Room around the words",
-  "VisualizerMarkerRadius": "Roundness"
+  "VisualizerMarkerRadius": "Roundness",
+  "VisualizerGradientColor": "Second color (gradient)",
+  "VisualizerGradientColorTip": "Applies to the color background, without a picture or video",
+  "VisualizerGradientNone": "None",
+  "VisualizerGradientAngle": "Gradient angle",
+  "VisualizerGrain": "Grain",
+  "VisualizerGrainTip": "A still film grain over the background"
 }

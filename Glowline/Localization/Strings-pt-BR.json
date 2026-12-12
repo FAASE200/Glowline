@@ -792,5 +792,11 @@
   "VisualizerHighlightUnderline": "Sublinhado",
   "VisualizerMarkerColor": "Cor do marca-texto",
   "VisualizerMarkerPadding": "Folga em volta das palavras",
-  "VisualizerMarkerRadius": "Arredondamento"
+  "VisualizerMarkerRadius": "Arredondamento",
+  "VisualizerGradientColor": "Segunda cor (degradê)",
+  "VisualizerGradientColorTip": "Vale para o fundo de cor, sem imagem nem vídeo",
+  "VisualizerGradientNone": "Nenhuma",
+  "VisualizerGradientAngle": "Ângulo do degradê",
+  "VisualizerGrain": "Granulado",
+  "VisualizerGrainTip": "Um granulado de filme parado sobre o fundo"
 }

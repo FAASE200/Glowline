@@ -792,5 +792,11 @@
   "VisualizerHighlightUnderline": "Sottolineato",
   "VisualizerMarkerColor": "Colore dell’evidenziatore",
   "VisualizerMarkerPadding": "Spazio intorno alle parole",
-  "VisualizerMarkerRadius": "Arrotondamento"
+  "VisualizerMarkerRadius": "Arrotondamento",
+  "VisualizerGradientColor": "Secondo colore (sfumatura)",
+  "VisualizerGradientColorTip": "Vale per lo sfondo a colore, senza immagine o video",
+  "VisualizerGradientNone": "Nessuno",
+  "VisualizerGradientAngle": "Angolo della sfumatura",
+  "VisualizerGrain": "Grana",
+  "VisualizerGrainTip": "Una grana da pellicola ferma sullo sfondo"
 }

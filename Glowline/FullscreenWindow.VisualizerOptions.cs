@@ -250,6 +250,7 @@ public partial class FullscreenWindow
                 ? Visualizer.BackgroundColor : ""));
 
         var more = VizMore(VisualizerBackgroundMore);
+        BuildBackgroundExtras(more);
         VizSlider(more, "VisualizerPositionX", 0, 100, () => Visualizer.BackgroundFocusX * 100, value =>
         {
             Visualizer.BackgroundFocusX = value / 100;
@@ -709,6 +710,39 @@ public partial class FullscreenWindow
 
     // ------------------------------------------------------------------
     // What each kind of change re-applies
+
+    /// <summary>A second color that turns the plain background into a gradient, its angle, and a still film grain.</summary>
+    void BuildBackgroundExtras(Panel more)
+    {
+        void Repaint()
+        {
+            VisualizerLayer.Background = VisualizerBackgroundBrush();
+            if (Visualizer.LyricsColorMode == VisualizerLyricsColorMode.Auto) RepaintVisualizerInk();
+            InvalidateVisualizerContrast();
+            PersistVisualizer();
+        }
+        more.Children.Add(VizLabel("VisualizerGradientColor", "VisualizerGradientColorTip"));
+        var row = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+        var host = new StackPanel();
+        more.Children.Add(row);
+        more.Children.Add(host);
+        VizColorRow(row, host, "VisualizerGradientNone", null, () => Visualizer.BackgroundColor2, hex =>
+        {
+            Visualizer.BackgroundColor2 = hex;
+            Repaint();
+        });
+        VizSlider(more, "VisualizerGradientAngle", 0, 360, () => Visualizer.BackgroundGradientAngle, value =>
+        {
+            Visualizer.BackgroundGradientAngle = Math.Round(value);
+            Repaint();
+        }, v => Math.Round(v).ToString("0", CultureInfo.CurrentCulture) + "°");
+        VizSlider(more, "VisualizerGrain", 0, 100, () => Visualizer.BackgroundGrain * 100, value =>
+        {
+            Visualizer.BackgroundGrain = Math.Round(value) / 100;
+            ApplyVisualizerGrain();
+            PersistVisualizer();
+        }, Percent, "VisualizerGrainTip");
+    }
 
     void BackgroundOptionChanged()
     {
@@ -1209,6 +1243,11 @@ public partial class FullscreenWindow
                 v.BackgroundSpeed = d.BackgroundSpeed;
                 v.BackgroundBlurredBars = d.BackgroundBlurredBars;
                 v.BackgroundDim = d.BackgroundDim;
+                v.BackgroundColor2 = d.BackgroundColor2;
+                v.BackgroundGradientAngle = d.BackgroundGradientAngle;
+                v.BackgroundGrain = d.BackgroundGrain;
+                VisualizerLayer.Background = VisualizerBackgroundBrush();
+                ApplyVisualizerGrain();
                 break;
             case VisualizerMenuKind.Lyrics:
                 v.LyricsX = d.LyricsX;

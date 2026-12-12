@@ -792,5 +792,11 @@
   "VisualizerHighlightUnderline": "Subrayado",
   "VisualizerMarkerColor": "Color del marcador",
   "VisualizerMarkerPadding": "Holgura alrededor de las palabras",
-  "VisualizerMarkerRadius": "Redondez"
+  "VisualizerMarkerRadius": "Redondez",
+  "VisualizerGradientColor": "Segundo color (degradado)",
+  "VisualizerGradientColorTip": "Se aplica al fondo de color, sin imagen ni video",
+  "VisualizerGradientNone": "Ninguno",
+  "VisualizerGradientAngle": "Ángulo del degradado",
+  "VisualizerGrain": "Grano",
+  "VisualizerGrainTip": "Un grano de película quieto sobre el fondo"
 }

@@ -792,5 +792,11 @@
   "VisualizerHighlightUnderline": "밑줄",
   "VisualizerMarkerColor": "형광펜 색",
   "VisualizerMarkerPadding": "단어 주변 여백",
-  "VisualizerMarkerRadius": "둥글기"
+  "VisualizerMarkerRadius": "둥글기",
+  "VisualizerGradientColor": "두 번째 색(그라데이션)",
+  "VisualizerGradientColorTip": "이미지나 동영상이 없을 때 색 배경에 적용됩니다",
+  "VisualizerGradientNone": "없음",
+  "VisualizerGradientAngle": "그라데이션 각도",
+  "VisualizerGrain": "그레인",
+  "VisualizerGrainTip": "배경 위에 고정된 필름 그레인"
 }

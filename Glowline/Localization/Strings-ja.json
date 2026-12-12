@@ -792,5 +792,11 @@
   "VisualizerHighlightUnderline": "下線",
   "VisualizerMarkerColor": "マーカーの色",
   "VisualizerMarkerPadding": "単語まわりの余白",
-  "VisualizerMarkerRadius": "角の丸み"
+  "VisualizerMarkerRadius": "角の丸み",
+  "VisualizerGradientColor": "2つ目の色（グラデーション）",
+  "VisualizerGradientColorTip": "画像や動画がないときの色の背景に適用されます",
+  "VisualizerGradientNone": "なし",
+  "VisualizerGradientAngle": "グラデーションの角度",
+  "VisualizerGrain": "粒子",
+  "VisualizerGrainTip": "背景に静止したフィルム粒子を重ねます"
 }
