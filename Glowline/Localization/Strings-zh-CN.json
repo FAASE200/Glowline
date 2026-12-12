@@ -820,5 +820,10 @@
   "VisualizerNoGlide": "歌词行之间不滑动",
   "VisualizerNoGlideTip": "歌词直接跳到下一行，没有任何动画。",
   "VisualizerCover": "动态封面",
-  "VisualizerCoverTip": "歌曲封面模糊并像 Apple Music 一样流动，随音乐变化。"
+  "VisualizerCoverTip": "歌曲封面模糊并像 Apple Music 一样流动，随音乐变化。",
+  "WhatsNew102Cover": "动态封面：歌词后面的模糊封面现在会像 Apple Music 一样流动，并跟随节拍。",
+  "WhatsNew102Studio": "设计编辑器：超大歌词、可超出窗口的文本框、镜像、压缩、倾斜和模糊、分页模式，以及为正在唱的词加上荧光笔或下划线。",
+  "WhatsNew102Music": "跟随音乐的背景：设计中的视频或 GIF 可以随每个节拍加速、放大、闪烁或抖动。动态封面也可以作为设计背景。",
+  "WhatsNew102Lime": "新模板 Lime：在荧光绿背景上，小写单词随着演唱逐个出现在原位。",
+  "WhatsNew102More": "此外：渐变和胶片颗粒背景、两端对齐文本，以及关闭歌词行间滑动的选项。"
 }

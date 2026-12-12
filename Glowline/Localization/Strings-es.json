@@ -820,5 +820,10 @@
   "VisualizerNoGlide": "Sin deslizamiento entre versos",
   "VisualizerNoGlideTip": "Las líneas saltan directo al siguiente verso, sin ninguna animación.",
   "VisualizerCover": "Carátula animada",
-  "VisualizerCoverTip": "La carátula de la canción, desenfocada y en movimiento como en Apple Music. Sigue la música."
+  "VisualizerCoverTip": "La carátula de la canción, desenfocada y en movimiento como en Apple Music. Sigue la música.",
+  "WhatsNew102Cover": "Carátula animada: la carátula desenfocada detrás de la letra ahora se mueve como en Apple Music y sigue el ritmo.",
+  "WhatsNew102Studio": "Editor de diseños: letras enormes, un cuadro que puede salirse de la ventana, espejo, condensado, inclinación y desenfoque, modo página, y un marcador o subrayado para las palabras cantadas.",
+  "WhatsNew102Music": "Fondos que siguen la música: el video o GIF de un diseño puede acelerarse, acercarse, destellar o temblar con cada beat. La carátula animada también puede ser el fondo de un diseño.",
+  "WhatsNew102Lime": "Nuevo template Lime: palabras en minúscula sobre verde ácido que aparecen en su sitio a medida que se cantan.",
+  "WhatsNew102More": "Además: fondos con degradado y grano de película, texto justificado y una opción para quitar el deslizamiento entre versos."
 }

@@ -820,5 +820,10 @@
   "VisualizerNoGlide": "Nessuno scorrimento tra i versi",
   "VisualizerNoGlideTip": "Le righe saltano direttamente al verso successivo, senza alcuna animazione.",
   "VisualizerCover": "Copertina animata",
-  "VisualizerCoverTip": "La copertina del brano, sfocata e in movimento come in Apple Music. Segue la musica."
+  "VisualizerCoverTip": "La copertina del brano, sfocata e in movimento come in Apple Music. Segue la musica.",
+  "WhatsNew102Cover": "Copertina animata: la copertina sfocata dietro il testo ora si muove come in Apple Music e segue il ritmo.",
+  "WhatsNew102Studio": "Editor dei design: testo enorme, un riquadro che può uscire dalla finestra, specchio, condensato, inclinazione e sfocatura, modalità pagina e un evidenziatore o una sottolineatura per le parole cantate.",
+  "WhatsNew102Music": "Sfondi che seguono la musica: il video o la GIF di un design possono accelerare, zoomare, lampeggiare o tremare a ogni battito. Anche la copertina animata può fare da sfondo.",
+  "WhatsNew102Lime": "Nuovo modello Lime: parole minuscole su verde acido che compaiono al loro posto mentre vengono cantate.",
+  "WhatsNew102More": "Inoltre: sfondi sfumati e con grana pellicola, testo giustificato e un'opzione per togliere lo scorrimento tra i versi."
 }

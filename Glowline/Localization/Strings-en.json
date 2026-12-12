@@ -820,5 +820,10 @@
   "VisualizerNoGlide": "No glide between verses",
   "VisualizerNoGlideTip": "The lines jump straight to the next verse, with no animation at all.",
   "VisualizerCover": "Animated cover",
-  "VisualizerCoverTip": "The song's cover, blurred and moving like Apple Music. It follows the music."
+  "VisualizerCoverTip": "The song's cover, blurred and moving like Apple Music. It follows the music.",
+  "WhatsNew102Cover": "Animated cover: the blurred cover behind the lyrics now moves like in Apple Music and follows the beat.",
+  "WhatsNew102Studio": "Design editor: huge lyrics, a box that can run past the window, mirror, condense, slant and blur, page mode, and a marker or underline for the sung words.",
+  "WhatsNew102Music": "Backgrounds that follow the music: a design's video or GIF can speed up, zoom, flash or shake on every beat. The animated cover can be a design's background too.",
+  "WhatsNew102Lime": "New Lime template: lowercase words on acid green that appear in place as they are sung.",
+  "WhatsNew102More": "Also: gradient and film grain backgrounds, justified text, and an option to turn off the glide between verses."
 }

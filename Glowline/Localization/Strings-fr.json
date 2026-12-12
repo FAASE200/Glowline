@@ -820,5 +820,10 @@
   "VisualizerNoGlide": "Pas de glissement entre les vers",
   "VisualizerNoGlideTip": "Les lignes passent directement au vers suivant, sans aucune animation.",
   "VisualizerCover": "Pochette animée",
-  "VisualizerCoverTip": "La pochette du titre, floue et en mouvement comme dans Apple Music. Elle suit la musique."
+  "VisualizerCoverTip": "La pochette du titre, floue et en mouvement comme dans Apple Music. Elle suit la musique.",
+  "WhatsNew102Cover": "Pochette animée : la pochette floue derrière les paroles bouge désormais comme dans Apple Music et suit le rythme.",
+  "WhatsNew102Studio": "Éditeur de designs : paroles géantes, un cadre qui peut dépasser la fenêtre, miroir, condensé, inclinaison et flou, mode page, et un surligneur ou un soulignement pour les mots chantés.",
+  "WhatsNew102Music": "Des fonds qui suivent la musique : la vidéo ou le GIF d'un design peut accélérer, zoomer, flasher ou trembler à chaque temps. La pochette animée peut aussi servir de fond.",
+  "WhatsNew102Lime": "Nouveau modèle Lime : des mots en minuscules sur vert acide qui apparaissent à leur place au fil du chant.",
+  "WhatsNew102More": "Et aussi : fonds en dégradé et grain de film, texte justifié et une option pour désactiver le glissement entre les vers."
 }

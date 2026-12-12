@@ -820,5 +820,10 @@
   "VisualizerNoGlide": "Sem deslizar entre versos",
   "VisualizerNoGlideTip": "As linhas pulam direto para o próximo verso, sem nenhuma animação.",
   "VisualizerCover": "Capa animada",
-  "VisualizerCoverTip": "A capa da música, desfocada e em movimento como no Apple Music. Segue a música."
+  "VisualizerCoverTip": "A capa da música, desfocada e em movimento como no Apple Music. Segue a música.",
+  "WhatsNew102Cover": "Capa animada: a capa desfocada atrás da letra agora se move como no Apple Music e segue a batida.",
+  "WhatsNew102Studio": "Editor de designs: letras enormes, uma caixa que pode passar da janela, espelhar, condensar, inclinar e desfocar, modo página e um marca-texto ou sublinhado para as palavras cantadas.",
+  "WhatsNew102Music": "Fundos que seguem a música: o vídeo ou GIF de um design pode acelerar, aproximar, piscar ou tremer a cada batida. A capa animada também pode ser o fundo de um design.",
+  "WhatsNew102Lime": "Novo modelo Lime: palavras em minúsculas sobre verde-ácido que aparecem no lugar conforme são cantadas.",
+  "WhatsNew102More": "E também: fundos em degradê e granulado de filme, texto justificado e uma opção para tirar o deslizar entre versos."
 }

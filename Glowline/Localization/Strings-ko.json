@@ -820,5 +820,10 @@
   "VisualizerNoGlide": "구절 사이 슬라이드 없음",
   "VisualizerNoGlideTip": "애니메이션 없이 다음 구절로 바로 넘어갑니다.",
   "VisualizerCover": "움직이는 커버",
-  "VisualizerCoverTip": "곡 커버를 흐리게 하여 Apple Music처럼 움직입니다. 음악에 반응합니다."
+  "VisualizerCoverTip": "곡 커버를 흐리게 하여 Apple Music처럼 움직입니다. 음악에 반응합니다.",
+  "WhatsNew102Cover": "움직이는 커버: 가사 뒤의 흐린 커버가 이제 Apple Music처럼 움직이고 비트에 반응합니다.",
+  "WhatsNew102Studio": "디자인 편집기: 아주 큰 가사, 창 밖으로 나갈 수 있는 상자, 반전·압축·기울임·흐림, 페이지 모드, 부르는 단어의 형광펜이나 밑줄.",
+  "WhatsNew102Music": "음악을 따르는 배경: 디자인의 동영상이나 GIF가 비트마다 빨라지거나 확대, 번쩍임, 흔들림을 보여 줍니다. 움직이는 커버도 배경으로 쓸 수 있습니다.",
+  "WhatsNew102Lime": "새 템플릿 Lime: 형광 초록 위에 소문자 단어가 불리는 순간 제자리에 나타납니다.",
+  "WhatsNew102More": "그 밖에: 그라데이션과 필름 그레인 배경, 양쪽 맞춤, 구절 사이 슬라이드를 끄는 옵션."
 }
