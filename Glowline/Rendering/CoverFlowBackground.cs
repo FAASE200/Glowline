@@ -22,11 +22,20 @@ public sealed class CoverFlowBackground : Grid
     const double BlurRadius = 18;
     const int SourceSide = 160;
 
+    // Every copy is laid out once at this size; it is only moved, turned and scaled afterwards, by transforms,
+    // so a frame never asks WPF for a new layout.
+    const double PieceSide = 100;
+    // The motion is slow and blurred: 30 updates a second look the same as 60 or 144 and cost half or less.
+    const double MinStep = 1.0 / 30;
+
     readonly Canvas _stage;
     readonly Image[] _pieces;
+    readonly ScaleTransform[] _sizes;
     readonly RotateTransform[] _rotations;
+    readonly TranslateTransform[] _moves;
     readonly ScaleTransform _pulse = new();
     double _time;
+    double _sincePlaced;
     ImageSource? _followed;
     Image? _follow;
 
@@ -44,11 +53,27 @@ public sealed class CoverFlowBackground : Grid
             Effect = new BlurEffect { Radius = BlurRadius, KernelType = KernelType.Gaussian, RenderingBias = RenderingBias.Performance },
         };
         _pieces = new Image[CoverFlow.Count];
+        _sizes = new ScaleTransform[CoverFlow.Count];
         _rotations = new RotateTransform[CoverFlow.Count];
+        _moves = new TranslateTransform[CoverFlow.Count];
         for (var i = 0; i < _pieces.Length; i++)
         {
+            _sizes[i] = new ScaleTransform();
             _rotations[i] = new RotateTransform();
-            var piece = new Image { Stretch = Stretch.UniformToFill, RenderTransform = _rotations[i] };
+            _moves[i] = new TranslateTransform();
+            var transform = new TransformGroup();
+            transform.Children.Add(_sizes[i]);
+            transform.Children.Add(_rotations[i]);
+            transform.Children.Add(_moves[i]);
+            var piece = new Image
+            {
+                Width = PieceSide,
+                Height = PieceSide,
+                Stretch = Stretch.UniformToFill,
+                // Turned and scaled around its own middle.
+                RenderTransformOrigin = new Point(0.5, 0.5),
+                RenderTransform = transform,
+            };
             RenderOptions.SetBitmapScalingMode(piece, BitmapScalingMode.Linear);
             _pieces[i] = piece;
             _stage.Children.Add(piece);
@@ -82,9 +107,30 @@ public sealed class CoverFlowBackground : Grid
     /// <summary>Shows this cover (any size): it is made small and more colorful first. Null clears it.</summary>
     public void SetSource(ImageSource? source)
     {
-        var prepared = source is BitmapSource bitmap ? Prepare(bitmap) : null;
+        var (prepared, average) = PrepareShared(source as BitmapSource);
         foreach (var piece in _pieces) piece.Source = prepared;
-        if (prepared is not null) _stage.Background = new SolidColorBrush(Average(prepared));
+        _stage.Background = prepared is null ? Brushes.Black : average;
+        _sincePlaced = MinStep;
+    }
+
+    // The window has up to three of these following the same picture: the work is done once for all.
+    static BitmapSource? _lastSource;
+    static (BitmapSource? Image, Brush Average) _lastPrepared = (null, Brushes.Black);
+
+    static (BitmapSource? Image, Brush Average) PrepareShared(BitmapSource? source)
+    {
+        if (source is null) return (null, Brushes.Black);
+        if (ReferenceEquals(source, _lastSource)) return _lastPrepared;
+        var prepared = Prepare(source);
+        Brush average = Brushes.Black;
+        if (prepared is not null)
+        {
+            average = new SolidColorBrush(Average(prepared));
+            average.Freeze();
+        }
+        _lastSource = source;
+        _lastPrepared = (prepared, average);
+        return _lastPrepared;
     }
 
     /// <summary>Keeps showing whatever picture <paramref name="image"/> shows, and fades with it.</summary>
@@ -107,11 +153,20 @@ public sealed class CoverFlowBackground : Grid
     public void Advance(double dt, double speed, double zoom)
     {
         if (Visibility != Visibility.Visible || !HasSource) return;
-        if (double.IsFinite(dt) && double.IsFinite(speed)) _time += Math.Clamp(dt, 0, 0.25) * Math.Clamp(speed, 0, 8);
+        if (double.IsFinite(dt) && double.IsFinite(speed))
+        {
+            dt = Math.Clamp(dt, 0, 0.25);
+            _time += dt * Math.Clamp(speed, 0, 8);
+            _sincePlaced += dt;
+        }
         if (_time > 1e6) _time = 0;
-        Place();
         var z = double.IsFinite(zoom) ? Math.Clamp(zoom, 0.5, 3) : 1;
-        if (Math.Abs(_pulse.ScaleX - z) > 0.0005) _pulse.ScaleX = _pulse.ScaleY = z;
+        var pulseChanged = Math.Abs(_pulse.ScaleX - z) > 0.002;
+        // Redrawn at most 30 times a second, unless the beat is pushing it.
+        if (_sincePlaced < MinStep && !pulseChanged) return;
+        _sincePlaced = 0;
+        Place();
+        if (pulseChanged) _pulse.ScaleX = _pulse.ScaleY = z;
     }
 
     void Place()
@@ -119,16 +174,12 @@ public sealed class CoverFlowBackground : Grid
         for (var i = 0; i < _pieces.Length; i++)
         {
             var p = CoverFlow.At(i, _time);
-            var side = p.Size * ShowW;
-            var piece = _pieces[i];
-            piece.Width = side;
-            piece.Height = side;
-            Canvas.SetLeft(piece, Margin + p.X * ShowW - side / 2);
-            Canvas.SetTop(piece, Margin + p.Y * ShowH - side / 2);
-            var r = _rotations[i];
-            r.CenterX = side / 2;
-            r.CenterY = side / 2;
-            r.Angle = p.Angle;
+            var scale = p.Size * ShowW / PieceSide;
+            _sizes[i].ScaleX = _sizes[i].ScaleY = scale;
+            _rotations[i].Angle = p.Angle;
+            // The piece sits at the stage's origin; this puts its middle on the path.
+            _moves[i].X = Margin + p.X * ShowW - PieceSide / 2;
+            _moves[i].Y = Margin + p.Y * ShowH - PieceSide / 2;
         }
     }
 
