@@ -551,7 +551,14 @@ public static class GlowPackageService
         Num(sb, "lyricsMarkerRadius", v.LyricsMarkerRadius); sb.Append(',');
         Str(sb, "backgroundColor2", v.BackgroundColor2); sb.Append(',');
         Num(sb, "backgroundGradientAngle", v.BackgroundGradientAngle); sb.Append(',');
-        Num(sb, "backgroundGrain", v.BackgroundGrain);
+        Num(sb, "backgroundGrain", v.BackgroundGrain); sb.Append(',');
+        Bool(sb, "lyricsReveal", v.LyricsReveal); sb.Append(',');
+        Str(sb, "backgroundReactSource", v.BackgroundReactSource.ToString()); sb.Append(',');
+        Num(sb, "backgroundReactZoom", v.BackgroundReactZoom); sb.Append(',');
+        Num(sb, "backgroundReactSpeed", v.BackgroundReactSpeed); sb.Append(',');
+        Num(sb, "backgroundReactFlash", v.BackgroundReactFlash); sb.Append(',');
+        Num(sb, "backgroundReactShake", v.BackgroundReactShake); sb.Append(',');
+        Num(sb, "backgroundReactSmooth", v.BackgroundReactSmooth);
         AppendLayers(sb, v, layerEntries);
         sb.Append("},");
         Bool(sb, "reduceMotion", p.ReduceMotion);
@@ -801,6 +808,13 @@ public static class GlowPackageService
                 v.BackgroundColor2 = GetOptionalColor(vis, "backgroundColor2", v.BackgroundColor2);
                 v.BackgroundGradientAngle = GetDouble(vis, "backgroundGradientAngle", L.GradientAngle.Min, L.GradientAngle.Max, v.BackgroundGradientAngle);
                 v.BackgroundGrain = GetDouble(vis, "backgroundGrain", L.Grain.Min, L.Grain.Max, v.BackgroundGrain);
+                v.LyricsReveal = GetBool(vis, "lyricsReveal", v.LyricsReveal);
+                v.BackgroundReactSource = GetEnum<ReactionSource>(vis, "backgroundReactSource", v.BackgroundReactSource);
+                v.BackgroundReactZoom = GetDouble(vis, "backgroundReactZoom", BackgroundReaction.Zoom.Min, BackgroundReaction.Zoom.Max, v.BackgroundReactZoom);
+                v.BackgroundReactSpeed = GetDouble(vis, "backgroundReactSpeed", BackgroundReaction.Speed.Min, BackgroundReaction.Speed.Max, v.BackgroundReactSpeed);
+                v.BackgroundReactFlash = GetDouble(vis, "backgroundReactFlash", BackgroundReaction.Flash.Min, BackgroundReaction.Flash.Max, v.BackgroundReactFlash);
+                v.BackgroundReactShake = GetDouble(vis, "backgroundReactShake", BackgroundReaction.Shake.Min, BackgroundReaction.Shake.Max, v.BackgroundReactShake);
+                v.BackgroundReactSmooth = GetDouble(vis, "backgroundReactSmooth", BackgroundReaction.Smooth.Min, BackgroundReaction.Smooth.Max, v.BackgroundReactSmooth);
                 ParseLayers(vis, v);
             }
 

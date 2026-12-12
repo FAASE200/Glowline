@@ -804,5 +804,20 @@
   "VisualizerTemplateApply": "Utiliser « {0} »",
   "VisualizerTemplateMirror": "Miroir acide",
   "VisualizerTemplateLyricVideo": "Clip à paroles",
-  "VisualizerTemplatePage": "Page surlignée"
+  "VisualizerTemplatePage": "Page surlignée",
+  "VisualizerAlignJustify": "Justifié",
+  "VisualizerReveal": "Révéler les mots quand ils sont chantés",
+  "VisualizerRevealTip": "Chaque mot apparaît à sa place quand il est chanté ; les lignes suivantes restent cachées",
+  "VisualizerMusicSection": "Avec la musique",
+  "VisualizerMusicSource": "Réagit à",
+  "VisualizerMusicSourceTip": "Beat : chaque frappe. Pulsation : au tempo détecté. Basses, énergie, médiums, aigus : le volume de cette partie",
+  "VisualizerMusicSpeed": "Lire plus vite",
+  "VisualizerMusicSpeedTip": "Un fond vidéo ou GIF accélère avec la musique",
+  "VisualizerMusicZoom": "Zoom",
+  "VisualizerMusicFlash": "Flash",
+  "VisualizerMusicShake": "Secousse",
+  "VisualizerMusicSmooth": "Retour au calme",
+  "VisualizerMusicSmoothTip": "La lenteur avec laquelle le fond se calme après une frappe",
+  "VisualizerMusicHint": "Suit la musique en cours grâce à SoundSense (réglages).",
+  "VisualizerTemplateReveal": "Mot à mot"
 }

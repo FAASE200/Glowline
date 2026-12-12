@@ -158,7 +158,7 @@ public partial class FullscreenWindow
 
     TimeSpan GifDelay(TimeSpan delay)
     {
-        var speed = _visualizerActive ? Math.Clamp(Visualizer.BackgroundSpeed, 0.25, 2) : 1;
+        var speed = _visualizerActive ? BackgroundPlaybackRate() : 1;
         return TimeSpan.FromMilliseconds(Math.Max(15, delay.TotalMilliseconds / speed));
     }
 

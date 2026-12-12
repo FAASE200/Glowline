@@ -804,5 +804,20 @@
   "VisualizerTemplateApply": "Use “{0}”",
   "VisualizerTemplateMirror": "Acid mirror",
   "VisualizerTemplateLyricVideo": "Lyric video",
-  "VisualizerTemplatePage": "Highlighted page"
+  "VisualizerTemplatePage": "Highlighted page",
+  "VisualizerAlignJustify": "Justify",
+  "VisualizerReveal": "Reveal words as they are sung",
+  "VisualizerRevealTip": "Each word appears in its place when it is sung; the lines still to come stay hidden",
+  "VisualizerMusicSection": "With the music",
+  "VisualizerMusicSource": "Reacts to",
+  "VisualizerMusicSourceTip": "Beat: every hit. Pulse: locked to the detected tempo. Bass, energy, mids, highs: how loud that part is",
+  "VisualizerMusicSpeed": "Play faster",
+  "VisualizerMusicSpeedTip": "A video or GIF background speeds up with the music",
+  "VisualizerMusicZoom": "Zoom",
+  "VisualizerMusicFlash": "Flash",
+  "VisualizerMusicShake": "Shake",
+  "VisualizerMusicSmooth": "Settle time",
+  "VisualizerMusicSmoothTip": "How slowly the background settles after a hit",
+  "VisualizerMusicHint": "Follows the music that is playing, through SoundSense (settings).",
+  "VisualizerTemplateReveal": "Word by word"
 }

@@ -44,7 +44,8 @@ public partial class FullscreenWindow
             var ink = VisualizerInk();
             _blockText = ink;
             // A design can keep the words still to come as dark as the rest (a page, a poster).
-            _wordDim = Visualizer.LyricsDimUnsung ? WithAlpha(ink, 0x59) : ink;
+            // Revealed lyrics keep the words still to come invisible (in their place) until they are sung.
+            _wordDim = Visualizer.LyricsReveal ? WithAlpha(ink, 0) : Visualizer.LyricsDimUnsung ? WithAlpha(ink, 0x59) : ink;
             _wordBright = VisualizerHighlightInk(ink);
             _backgroundVocal = WithAlpha(ink, 0x99);
             _statusText = WithAlpha(ink, 0x99);

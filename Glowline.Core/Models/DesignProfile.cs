@@ -26,7 +26,8 @@ public enum VisualizerLyricsColorMode { Auto, White, Black, Custom }
 /// <summary>How the visualizer background fills the screen.</summary>
 public enum VisualizerBackgroundFit { Cover, Contain, Stretch, Original }
 
-public enum VisualizerTextAlign { Left, Center, Right }
+/// <summary>Justify spreads the words of each wrapped line across the whole width (lyrics only).</summary>
+public enum VisualizerTextAlign { Left, Center, Right, Justify }
 
 public enum VisualizerTextCase { Normal, Upper, Lower }
 
@@ -320,6 +321,13 @@ public sealed class DesignVisualizer : DesignModel
     private string _backgroundColor2 = "";
     private double _backgroundGradientAngle = 90;
     private double _backgroundGrain;
+    private bool _lyricsReveal;
+    private ReactionSource _backgroundReactSource = ReactionSource.Beat;
+    private double _backgroundReactZoom;
+    private double _backgroundReactSpeed;
+    private double _backgroundReactFlash;
+    private double _backgroundReactShake;
+    private double _backgroundReactSmooth = BackgroundReaction.Smooth.Default;
 
     /// <summary>
     /// Everything placed on the visualizer besides the lyrics and the credits: the cover,
@@ -478,6 +486,20 @@ public sealed class DesignVisualizer : DesignModel
     public double BackgroundGradientAngle { get => _backgroundGradientAngle; set => Set(ref _backgroundGradientAngle, value); }
     /// <summary>Strength of a still film grain over the background (0 = none).</summary>
     public double BackgroundGrain { get => _backgroundGrain; set => Set(ref _backgroundGrain, value); }
+    /// <summary>Words show up in place only as they are sung, and the lines still to come stay hidden.</summary>
+    public bool LyricsReveal { get => _lyricsReveal; set => Set(ref _lyricsReveal, value); }
+    /// <summary>What part of the music moves the background (see <see cref="BackgroundReaction"/>).</summary>
+    public ReactionSource BackgroundReactSource { get => _backgroundReactSource; set => Set(ref _backgroundReactSource, value); }
+    /// <summary>How much the background zooms in with the music (0 = none).</summary>
+    public double BackgroundReactZoom { get => _backgroundReactZoom; set => Set(ref _backgroundReactZoom, value); }
+    /// <summary>How much faster a video or GIF background plays with the music (1 = up to twice as fast).</summary>
+    public double BackgroundReactSpeed { get => _backgroundReactSpeed; set => Set(ref _backgroundReactSpeed, value); }
+    /// <summary>How bright the background flashes with the music.</summary>
+    public double BackgroundReactFlash { get => _backgroundReactFlash; set => Set(ref _backgroundReactFlash, value); }
+    /// <summary>How much the background shakes with the music.</summary>
+    public double BackgroundReactShake { get => _backgroundReactShake; set => Set(ref _backgroundReactShake, value); }
+    /// <summary>How slowly the background settles after a hit (0 snappy, 1 slow).</summary>
+    public double BackgroundReactSmooth { get => _backgroundReactSmooth; set => Set(ref _backgroundReactSmooth, value); }
 
     /// <summary>Copies every visualizer setting from <paramref name="other"/>.</summary>
     public void CopyFrom(DesignVisualizer other)
@@ -552,6 +574,13 @@ public sealed class DesignVisualizer : DesignModel
         BackgroundColor2 = other.BackgroundColor2;
         BackgroundGradientAngle = other.BackgroundGradientAngle;
         BackgroundGrain = other.BackgroundGrain;
+        LyricsReveal = other.LyricsReveal;
+        BackgroundReactSource = other.BackgroundReactSource;
+        BackgroundReactZoom = other.BackgroundReactZoom;
+        BackgroundReactSpeed = other.BackgroundReactSpeed;
+        BackgroundReactFlash = other.BackgroundReactFlash;
+        BackgroundReactShake = other.BackgroundReactShake;
+        BackgroundReactSmooth = other.BackgroundReactSmooth;
         Layers = other.Layers.Select(l => l.Clone()).ToList();
     }
 }

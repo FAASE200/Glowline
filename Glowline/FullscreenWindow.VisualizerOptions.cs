@@ -250,6 +250,7 @@ public partial class FullscreenWindow
                 ? Visualizer.BackgroundColor : ""));
 
         var more = VizMore(VisualizerBackgroundMore);
+        BuildBackgroundMusic(more);
         BuildBackgroundExtras(more);
         VizSlider(more, "VisualizerPositionX", 0, 100, () => Visualizer.BackgroundFocusX * 100, value =>
         {
@@ -325,7 +326,7 @@ public partial class FullscreenWindow
             LayoutVisualizer();
             PersistVisualizer();
         }, "VisualizerBleedTip");
-        VizSegments(more, "VisualizerAlign", AlignOptions(), 3, () => Visualizer.LyricsAlign, value =>
+        VizSegments(more, "VisualizerAlign", LyricsAlignOptions(), 2, () => Visualizer.LyricsAlign, value =>
         {
             Visualizer.LyricsAlign = value;
             LyricsTextOptionChanged();
@@ -452,6 +453,11 @@ public partial class FullscreenWindow
             Visualizer.LyricsDimUnsung = value;
             LyricsTextOptionChanged();
         }, "VisualizerDimUnsungTip");
+        VizSwitch(more, "VisualizerReveal", () => Visualizer.LyricsReveal, value =>
+        {
+            Visualizer.LyricsReveal = value;
+            LyricsTextOptionChanged();
+        }, "VisualizerRevealTip");
     }
 
     /// <summary>How the sung words stand out: a color change, a highlighter mark behind them or an underline.</summary>
@@ -711,6 +717,51 @@ public partial class FullscreenWindow
     // ------------------------------------------------------------------
     // What each kind of change re-applies
 
+    /// <summary>The background moving with the music: what it listens to, and how much it zooms, speeds up, flashes and shakes.</summary>
+    void BuildBackgroundMusic(Panel more)
+    {
+        more.Children.Add(VizSubhead("VisualizerMusicSection"));
+        VizSegments(more, "VisualizerMusicSource", new (ReactionSource, object)[]
+            {
+                (ReactionSource.Beat, Loc.T("SceneSrcBeat")),
+                (ReactionSource.Bass, Loc.T("SceneSrcBass")),
+                (ReactionSource.Pulse, Loc.T("SceneSrcPulse")),
+                (ReactionSource.Energy, Loc.T("SceneSrcEnergy")),
+                (ReactionSource.Mid, Loc.T("SceneSrcMid")),
+                (ReactionSource.Treble, Loc.T("SceneSrcTreble")),
+            }, 3, () => Visualizer.BackgroundReactSource, value =>
+            {
+                Visualizer.BackgroundReactSource = value;
+                PersistVisualizer();
+            }, "VisualizerMusicSourceTip");
+        VizSlider(more, "VisualizerMusicSpeed", 0, 300, () => Visualizer.BackgroundReactSpeed * 100, value =>
+        {
+            Visualizer.BackgroundReactSpeed = Math.Round(value) / 100;
+            PersistVisualizer();
+        }, v => "+" + Percent(v), "VisualizerMusicSpeedTip");
+        VizSlider(more, "VisualizerMusicZoom", 0, 50, () => Visualizer.BackgroundReactZoom * 100, value =>
+        {
+            Visualizer.BackgroundReactZoom = Math.Round(value) / 100;
+            PersistVisualizer();
+        }, Percent);
+        VizSlider(more, "VisualizerMusicFlash", 0, 100, () => Visualizer.BackgroundReactFlash * 100, value =>
+        {
+            Visualizer.BackgroundReactFlash = Math.Round(value) / 100;
+            PersistVisualizer();
+        }, Percent);
+        VizSlider(more, "VisualizerMusicShake", 0, 100, () => Visualizer.BackgroundReactShake * 100, value =>
+        {
+            Visualizer.BackgroundReactShake = Math.Round(value) / 100;
+            PersistVisualizer();
+        }, Percent);
+        VizSlider(more, "VisualizerMusicSmooth", 0, 100, () => Visualizer.BackgroundReactSmooth * 100, value =>
+        {
+            Visualizer.BackgroundReactSmooth = Math.Round(value) / 100;
+            PersistVisualizer();
+        }, Percent, "VisualizerMusicSmoothTip");
+        more.Children.Add(VizHint("VisualizerMusicHint"));
+    }
+
     /// <summary>A second color that turns the plain background into a gradient, its angle, and a still film grain.</summary>
     void BuildBackgroundExtras(Panel more)
     {
@@ -940,6 +991,14 @@ public partial class FullscreenWindow
                 button.IsChecked = EqualityComparer<T>.Default.Equals(current, value);
         });
     }
+
+    static (VisualizerTextAlign, object)[] LyricsAlignOptions() => new (VisualizerTextAlign, object)[]
+    {
+        (VisualizerTextAlign.Left, Loc.T("VisualizerAlignLeft")),
+        (VisualizerTextAlign.Center, Loc.T("VisualizerAlignCenter")),
+        (VisualizerTextAlign.Right, Loc.T("VisualizerAlignRight")),
+        (VisualizerTextAlign.Justify, Loc.T("VisualizerAlignJustify")),
+    };
 
     static (VisualizerTextAlign, object)[] AlignOptions() => new (VisualizerTextAlign, object)[]
     {
@@ -1246,6 +1305,12 @@ public partial class FullscreenWindow
                 v.BackgroundColor2 = d.BackgroundColor2;
                 v.BackgroundGradientAngle = d.BackgroundGradientAngle;
                 v.BackgroundGrain = d.BackgroundGrain;
+                v.BackgroundReactSource = d.BackgroundReactSource;
+                v.BackgroundReactZoom = d.BackgroundReactZoom;
+                v.BackgroundReactSpeed = d.BackgroundReactSpeed;
+                v.BackgroundReactFlash = d.BackgroundReactFlash;
+                v.BackgroundReactShake = d.BackgroundReactShake;
+                v.BackgroundReactSmooth = d.BackgroundReactSmooth;
                 VisualizerLayer.Background = VisualizerBackgroundBrush();
                 ApplyVisualizerGrain();
                 break;
@@ -1280,6 +1345,7 @@ public partial class FullscreenWindow
                 v.LyricsDimUnsung = d.LyricsDimUnsung;
                 v.LyricsPageMode = d.LyricsPageMode;
                 v.LyricsPageLines = d.LyricsPageLines;
+                v.LyricsReveal = d.LyricsReveal;
                 v.LyricsHighlightStyle = d.LyricsHighlightStyle;
                 v.LyricsMarkerColor = d.LyricsMarkerColor;
                 v.LyricsMarkerPadding = d.LyricsMarkerPadding;

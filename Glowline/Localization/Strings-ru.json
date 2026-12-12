@@ -804,5 +804,20 @@
   "VisualizerTemplateApply": "Использовать «{0}»",
   "VisualizerTemplateMirror": "Кислотное зеркало",
   "VisualizerTemplateLyricVideo": "Лирик-видео",
-  "VisualizerTemplatePage": "Страница с маркером"
+  "VisualizerTemplatePage": "Страница с маркером",
+  "VisualizerAlignJustify": "По ширине",
+  "VisualizerReveal": "Показывать слова по мере пения",
+  "VisualizerRevealTip": "Каждое слово появляется на своём месте, когда его поют; следующие строки скрыты",
+  "VisualizerMusicSection": "Под музыку",
+  "VisualizerMusicSource": "Реагирует на",
+  "VisualizerMusicSourceTip": "Бит: каждый удар. Пульс: в найденном темпе. Басы, энергия, средние, высокие: громкость этой части",
+  "VisualizerMusicSpeed": "Ускорять",
+  "VisualizerMusicSpeedTip": "Фон-видео или GIF ускоряется под музыку",
+  "VisualizerMusicZoom": "Приближение",
+  "VisualizerMusicFlash": "Вспышка",
+  "VisualizerMusicShake": "Тряска",
+  "VisualizerMusicSmooth": "Затухание",
+  "VisualizerMusicSmoothTip": "Как медленно фон успокаивается после удара",
+  "VisualizerMusicHint": "Следует за играющей музыкой через SoundSense (настройки).",
+  "VisualizerTemplateReveal": "Слово за словом"
 }

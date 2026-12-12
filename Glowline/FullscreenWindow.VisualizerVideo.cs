@@ -188,7 +188,7 @@ public partial class FullscreenWindow
         Disarm();
     }
 
-    double VideoSpeed() => Math.Clamp(Visualizer.BackgroundSpeed, 0.25, 2);
+    double VideoSpeed() => BackgroundPlaybackRate();
 
     void VideoLoopFrame(object? sender, EventArgs e)
     {

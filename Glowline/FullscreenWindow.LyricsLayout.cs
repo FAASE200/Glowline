@@ -149,7 +149,8 @@ public partial class FullscreenWindow
                 BackgroundBrightColor = _wordBright,
                 Style = LyricWordStyle(App.Designs.Active.Animations.WordAnimation),
                 MotionStrength = Math.Clamp(App.Designs.Active.Animations.WordIntensity, 0, 1),
-                EnterFrom = App.Designs.Active.ReduceMotion ? null : _blockText,
+                // Revealed lyrics start from nothing: no fade from the line's resting color.
+                EnterFrom = App.Designs.Active.ReduceMotion || RevealOn ? null : _blockText,
             };
             highlight.SetLine(EffectiveLine(_lines[index]));
             if (MarkerStyle != LyricsHighlightStyle.Color)
@@ -170,6 +171,9 @@ public partial class FullscreenWindow
         }
         if (_visualizerActive) UpdateVisualizerVeil();
     }
+
+    /// <summary>Words show up only as they are sung and the lines still to come stay hidden (visualizer only).</summary>
+    bool RevealOn => _visualizerActive && Visualizer.LyricsReveal;
 
     /// <summary>The visualizer's highlighter style; the plain color change everywhere else.</summary>
     LyricsHighlightStyle MarkerStyle => _visualizerActive ? Visualizer.LyricsHighlightStyle : LyricsHighlightStyle.Color;

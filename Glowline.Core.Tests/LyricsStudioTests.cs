@@ -159,9 +159,86 @@ static class LyricsStudioTests
     }
 
     [Test]
+    static void BackgroundReactionIsOffByDefault()
+    {
+        var v = new DesignVisualizer();
+        Assert.False(BackgroundReaction.IsOn(v));
+        Assert.False(v.LyricsReveal);
+        Assert.Equal(ReactionSource.Beat, v.BackgroundReactSource);
+        Assert.Equal(BackgroundMotion.Still, BackgroundReaction.Motion(v, 1));
+    }
+
+    [Test]
+    static void BackgroundReactionValuesAreClamped()
+    {
+        var v = new DesignVisualizer
+        {
+            BackgroundReactSource = (ReactionSource)77,
+            BackgroundReactZoom = 40,
+            BackgroundReactSpeed = double.PositiveInfinity,
+            BackgroundReactFlash = -3,
+            BackgroundReactShake = double.NaN,
+            BackgroundReactSmooth = 9,
+            LyricsAlign = (VisualizerTextAlign)12,
+            CreditsAlign = VisualizerTextAlign.Justify,
+        };
+        LyricsStudioLimits.Normalize(v, IsHex);
+        Assert.Equal(ReactionSource.Beat, v.BackgroundReactSource);
+        Assert.Equal(0.5, v.BackgroundReactZoom);
+        Assert.Equal(0.0, v.BackgroundReactSpeed);
+        Assert.Equal(0.0, v.BackgroundReactFlash);
+        Assert.Equal(0.0, v.BackgroundReactShake);
+        Assert.Equal(1.0, v.BackgroundReactSmooth);
+        Assert.Equal(VisualizerTextAlign.Center, v.LyricsAlign);
+        Assert.Equal(VisualizerTextAlign.Left, v.CreditsAlign);
+
+        v.LyricsAlign = VisualizerTextAlign.Justify;
+        LyricsStudioLimits.Normalize(v, IsHex);
+        Assert.Equal(VisualizerTextAlign.Justify, v.LyricsAlign);
+    }
+
+    [Test]
+    static void BackgroundLevelRisesFastAndFallsSlowly()
+    {
+        var level = 0.0;
+        for (var i = 0; i < 6; i++) level = BackgroundReaction.Step(level, 1, 1 / 60.0, 0.35);
+        Assert.True(level > 0.95, $"rise {level}");
+        var snappy = level;
+        var slow = level;
+        for (var i = 0; i < 10; i++)
+        {
+            snappy = BackgroundReaction.Step(snappy, 0, 1 / 60.0, 0);
+            slow = BackgroundReaction.Step(slow, 0, 1 / 60.0, 1);
+        }
+        Assert.True(snappy < slow, $"snappy {snappy} slow {slow}");
+        Assert.True(slow > 0.5 && slow < 1);
+        // Bad input never escapes 0..1.
+        Assert.Equal(0.0, BackgroundReaction.Step(double.NaN, double.NaN, double.NaN, double.NaN));
+        Assert.True(BackgroundReaction.Step(0.5, 99, 99, -5) <= 1);
+    }
+
+    [Test]
+    static void BackgroundMotionFollowsTheLevel()
+    {
+        var v = new DesignVisualizer { BackgroundReactZoom = 0.2, BackgroundReactSpeed = 3, BackgroundReactFlash = 1, BackgroundReactShake = 0 };
+        Assert.True(BackgroundReaction.IsOn(v));
+        var still = BackgroundReaction.Motion(v, 0);
+        Assert.Equal(1.0, still.Zoom);
+        Assert.Equal(1.0, still.Speed);
+        Assert.Equal(0.0, still.Flash);
+        var hit = BackgroundReaction.Motion(v, 1);
+        Assert.True(Math.Abs(hit.Zoom - 1.2) < 1e-9);
+        Assert.Equal(4.0, hit.Speed);
+        Assert.True(hit.Flash > 0 && hit.Flash <= 1);
+        // Shaking zooms in a little more so the edges never show.
+        v.BackgroundReactShake = 1;
+        Assert.True(BackgroundReaction.Motion(v, 1).Zoom > hit.Zoom);
+    }
+
+    [Test]
     static void TemplatesStayInsideTheLimits()
     {
-        Assert.Equal(3, VisualizerTemplates.All.Count);
+        Assert.Equal(4, VisualizerTemplates.All.Count);
         foreach (var template in VisualizerTemplates.All)
         {
             var v = template.Create();

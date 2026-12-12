@@ -804,5 +804,20 @@
   "VisualizerTemplateApply": "「{0}」を使う",
   "VisualizerTemplateMirror": "アシッドミラー",
   "VisualizerTemplateLyricVideo": "リリックビデオ",
-  "VisualizerTemplatePage": "マーカーのページ"
+  "VisualizerTemplatePage": "マーカーのページ",
+  "VisualizerAlignJustify": "両端揃え",
+  "VisualizerReveal": "歌われた単語から表示",
+  "VisualizerRevealTip": "各単語は歌われた時にその位置に現れ、次の行は隠れたままです",
+  "VisualizerMusicSection": "音楽に合わせて",
+  "VisualizerMusicSource": "反応する音",
+  "VisualizerMusicSourceTip": "ビート: 毎回の打音。パルス: 検出したテンポ。低音・エネルギー・中音・高音: その帯域の大きさ",
+  "VisualizerMusicSpeed": "速く再生",
+  "VisualizerMusicSpeedTip": "動画やGIFの背景が音楽に合わせて速くなります",
+  "VisualizerMusicZoom": "ズーム",
+  "VisualizerMusicFlash": "フラッシュ",
+  "VisualizerMusicShake": "揺れ",
+  "VisualizerMusicSmooth": "戻る速さ",
+  "VisualizerMusicSmoothTip": "打音のあと背景が落ち着くまでの遅さ",
+  "VisualizerMusicHint": "SoundSense（設定）で再生中の音楽に合わせて動きます。",
+  "VisualizerTemplateReveal": "一語ずつ"
 }

@@ -156,7 +156,11 @@ internal static partial class SelfTest
                   RefusedManifest("too many page lines", "lyricsPageLines", "5000") &&
                   RefusedManifest("text grain", "backgroundGrain", "\"lots\"") &&
                   RefusedManifest("box far away", "lyricsX", "40") &&
-                  RefusedManifest("wide box", "lyricsWidthPercent", "1e9"),
+                  RefusedManifest("wide box", "lyricsWidthPercent", "1e9") &&
+                  RefusedManifest("background racing", "backgroundReactSpeed", "99") &&
+                  RefusedManifest("background zoom", "backgroundReactZoom", "-1") &&
+                  RefusedManifest("unknown music source", "backgroundReactSource", "\"Laser\"") &&
+                  RefusedManifest("unknown alignment", "lyricsAlign", "\"Diagonal\""),
                 "a package asking for lyric studio values out of range is refused");
 
             // Every built-in template can be shared as a .glow and comes back the same. The files are kept in the

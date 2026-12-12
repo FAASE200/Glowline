@@ -18,6 +18,7 @@ public static class VisualizerTemplates
         new VisualizerTemplate("Mirror", Mirror),
         new VisualizerTemplate("LyricVideo", LyricVideo),
         new VisualizerTemplate("Page", Page),
+        new VisualizerTemplate("Reveal", Reveal),
     };
 
     /// <summary>Plain text on a flat background: no veil, no shadow, no credits, every line equally visible.</summary>
@@ -91,6 +92,30 @@ public static class VisualizerTemplates
         v.LyricsShadow = 0.4;
         v.LyricsPageMode = true;
         v.LyricsPageLines = 2;
+        return v;
+    }
+
+    /// <summary>Acid green, plain lowercase words spread across a square block, each one showing up as it is sung.</summary>
+    static DesignVisualizer Reveal()
+    {
+        var v = Flat("#8ACE00", "#000000");
+        v.LyricsFont = "Arial";
+        v.LyricsWeight = "Normal";
+        v.LyricsCase = VisualizerTextCase.Lower;
+        v.LyricsAlign = VisualizerTextAlign.Justify;
+        v.LyricsReveal = true;
+        v.LyricsCondense = 0.88;
+        v.LyricsBlur = 1.2;
+        v.LyricsScale = 3.2;
+        v.LyricsLineHeight = 0.95;
+        v.LyricsX = 0.5;
+        v.LyricsY = 0.5;
+        v.LyricsWidthPercent = 52;
+        v.LyricsHeightPercent = 80;
+        v.LyricsPageMode = true;
+        v.LyricsPageLines = 3;
+        v.BackgroundReactSource = ReactionSource.Beat;
+        v.BackgroundReactFlash = 0.15;
         return v;
     }
 

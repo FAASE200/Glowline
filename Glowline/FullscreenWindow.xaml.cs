@@ -999,6 +999,7 @@ public partial class FullscreenWindow : Window
                 var fadeStrength = _visualizerActive ? Math.Clamp(Visualizer.LyricsDistanceFade, 0, 1) : 1;
                 var pageMode = PageModeOn;
                 var page = pageMode ? CurrentPage() : (0, -1);
+                var reveal = RevealOn;
                 for (var i = 0; i < _blocks.Count; i++)
                 {
                     var block = _blocks[i];
@@ -1019,6 +1020,12 @@ public partial class FullscreenWindow : Window
                     if (emphasis) ApplyLineEmphasis(i, block, active);
                     if (!intro && i == _hoverLine && i != _currentLine)
                         opacity = Math.Min(1, opacity + 0.22 * fade * pageAlpha);
+                    // Revealed lyrics: the lines still to come are not there yet.
+                    if (reveal && (i > _currentLine || intro))
+                    {
+                        opacity = 0;
+                        block.IsHitTestVisible = false;
+                    }
                     if (pageAlpha <= 0) block.IsHitTestVisible = false;
                     if (Math.Abs(block.Opacity - opacity) > 0.003)
                         block.Opacity = opacity;

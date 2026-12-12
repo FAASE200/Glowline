@@ -804,5 +804,20 @@
   "VisualizerTemplateApply": "“{0}” 사용",
   "VisualizerTemplateMirror": "애시드 미러",
   "VisualizerTemplateLyricVideo": "리릭 비디오",
-  "VisualizerTemplatePage": "형광펜 페이지"
+  "VisualizerTemplatePage": "형광펜 페이지",
+  "VisualizerAlignJustify": "양쪽 정렬",
+  "VisualizerReveal": "부를 때 단어 나타내기",
+  "VisualizerRevealTip": "단어는 불릴 때 제자리에 나타나고, 다음 줄은 숨겨집니다",
+  "VisualizerMusicSection": "음악에 맞춰",
+  "VisualizerMusicSource": "반응 대상",
+  "VisualizerMusicSourceTip": "비트: 매 타격. 펄스: 감지된 템포. 저음·에너지·중음·고음: 해당 대역의 크기",
+  "VisualizerMusicSpeed": "더 빠르게 재생",
+  "VisualizerMusicSpeedTip": "동영상이나 GIF 배경이 음악에 맞춰 빨라집니다",
+  "VisualizerMusicZoom": "확대",
+  "VisualizerMusicFlash": "플래시",
+  "VisualizerMusicShake": "흔들림",
+  "VisualizerMusicSmooth": "잦아드는 시간",
+  "VisualizerMusicSmoothTip": "타격 후 배경이 가라앉는 속도",
+  "VisualizerMusicHint": "SoundSense(설정)로 재생 중인 음악을 따라갑니다.",
+  "VisualizerTemplateReveal": "한 단어씩"
 }

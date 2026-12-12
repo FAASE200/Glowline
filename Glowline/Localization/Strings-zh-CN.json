@@ -804,5 +804,20 @@
   "VisualizerTemplateApply": "使用“{0}”",
   "VisualizerTemplateMirror": "酸性镜像",
   "VisualizerTemplateLyricVideo": "歌词视频",
-  "VisualizerTemplatePage": "荧光笔页面"
+  "VisualizerTemplatePage": "荧光笔页面",
+  "VisualizerAlignJustify": "两端对齐",
+  "VisualizerReveal": "演唱时逐词显示",
+  "VisualizerRevealTip": "每个词在演唱时出现在原位，后面的行保持隐藏",
+  "VisualizerMusicSection": "随音乐",
+  "VisualizerMusicSource": "响应",
+  "VisualizerMusicSourceTip": "节拍：每一下。脉冲：跟随检测到的速度。低音、能量、中音、高音：该部分的响度",
+  "VisualizerMusicSpeed": "加快播放",
+  "VisualizerMusicSpeedTip": "视频或 GIF 背景随音乐加速",
+  "VisualizerMusicZoom": "缩放",
+  "VisualizerMusicFlash": "闪光",
+  "VisualizerMusicShake": "抖动",
+  "VisualizerMusicSmooth": "回落时间",
+  "VisualizerMusicSmoothTip": "每次敲击后背景平静下来的快慢",
+  "VisualizerMusicHint": "通过 SoundSense（设置）跟随正在播放的音乐。",
+  "VisualizerTemplateReveal": "逐词"
 }

@@ -97,6 +97,11 @@ public static class LyricsStudioLimits
         v.BackgroundColor2 = v.BackgroundColor2 is { Length: > 0 } second && isHexColor(second) ? second : "";
         v.BackgroundGradientAngle = GradientAngle.Clamp(v.BackgroundGradientAngle);
         v.BackgroundGrain = Grain.Clamp(v.BackgroundGrain);
+
+        if (!Enum.IsDefined(v.LyricsAlign)) v.LyricsAlign = VisualizerTextAlign.Center;
+        // Justify is for the lyrics; the credits line keeps one of the three plain alignments.
+        if (!Enum.IsDefined(v.CreditsAlign) || v.CreditsAlign == VisualizerTextAlign.Justify) v.CreditsAlign = VisualizerTextAlign.Left;
+        BackgroundReaction.Normalize(v);
     }
 
     /// <summary>

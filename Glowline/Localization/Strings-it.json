@@ -804,5 +804,20 @@
   "VisualizerTemplateApply": "Usa «{0}»",
   "VisualizerTemplateMirror": "Specchio acido",
   "VisualizerTemplateLyricVideo": "Lyric video",
-  "VisualizerTemplatePage": "Pagina evidenziata"
+  "VisualizerTemplatePage": "Pagina evidenziata",
+  "VisualizerAlignJustify": "Giustificato",
+  "VisualizerReveal": "Rivela le parole mentre vengono cantate",
+  "VisualizerRevealTip": "Ogni parola appare al suo posto quando viene cantata; le righe successive restano nascoste",
+  "VisualizerMusicSection": "Con la musica",
+  "VisualizerMusicSource": "Reagisce a",
+  "VisualizerMusicSourceTip": "Beat: ogni colpo. Pulsazione: al tempo rilevato. Bassi, energia, medi, acuti: quanto è forte quella parte",
+  "VisualizerMusicSpeed": "Riproduci più veloce",
+  "VisualizerMusicSpeedTip": "Uno sfondo video o GIF accelera con la musica",
+  "VisualizerMusicZoom": "Zoom",
+  "VisualizerMusicFlash": "Lampo",
+  "VisualizerMusicShake": "Scossa",
+  "VisualizerMusicSmooth": "Tempo di rilascio",
+  "VisualizerMusicSmoothTip": "Quanto lentamente lo sfondo si calma dopo un colpo",
+  "VisualizerMusicHint": "Segue la musica in riproduzione tramite SoundSense (impostazioni).",
+  "VisualizerTemplateReveal": "Parola per parola"
 }

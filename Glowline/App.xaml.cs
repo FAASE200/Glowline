@@ -1092,6 +1092,7 @@ public partial class App : Application
                 fullscreen.DebugSetVisualizer(true, null, editing: true);
                 await Task.Delay(400);
                 SnapshotWindow(fullscreen, Path.Combine(dir, "visualizer-edit.png"), Colors.Black);
+                Log.Write("visualizer background motion: " + fullscreen.DebugBackgroundMotion());
                 foreach (var menu in new[] { "background", "lyrics", "credits" })
                 {
                     fullscreen.DebugSetVisualizer(true, null, editing: true, menu: menu);

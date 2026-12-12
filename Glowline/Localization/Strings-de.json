@@ -804,5 +804,20 @@
   "VisualizerTemplateApply": "„{0}“ verwenden",
   "VisualizerTemplateMirror": "Saure Spiegelung",
   "VisualizerTemplateLyricVideo": "Lyric-Video",
-  "VisualizerTemplatePage": "Markierte Seite"
+  "VisualizerTemplatePage": "Markierte Seite",
+  "VisualizerAlignJustify": "Blocksatz",
+  "VisualizerReveal": "Wörter beim Singen enthüllen",
+  "VisualizerRevealTip": "Jedes Wort erscheint an seinem Platz, wenn es gesungen wird; kommende Zeilen bleiben verborgen",
+  "VisualizerMusicSection": "Mit der Musik",
+  "VisualizerMusicSource": "Reagiert auf",
+  "VisualizerMusicSourceTip": "Beat: jeder Schlag. Puls: im erkannten Tempo. Bass, Energie, Mitten, Höhen: wie laut dieser Teil ist",
+  "VisualizerMusicSpeed": "Schneller abspielen",
+  "VisualizerMusicSpeedTip": "Ein Video- oder GIF-Hintergrund läuft mit der Musik schneller",
+  "VisualizerMusicZoom": "Zoom",
+  "VisualizerMusicFlash": "Blitz",
+  "VisualizerMusicShake": "Wackeln",
+  "VisualizerMusicSmooth": "Nachklingen",
+  "VisualizerMusicSmoothTip": "Wie langsam der Hintergrund nach einem Schlag zur Ruhe kommt",
+  "VisualizerMusicHint": "Reagiert auf die laufende Musik über SoundSense (Einstellungen).",
+  "VisualizerTemplateReveal": "Wort für Wort"
 }

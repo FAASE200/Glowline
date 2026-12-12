@@ -381,6 +381,7 @@ public partial class FullscreenWindow
             {
                 VisualizerTextAlign.Left => TextAlignment.Left,
                 VisualizerTextAlign.Right => TextAlignment.Right,
+                VisualizerTextAlign.Justify => TextAlignment.Justify,
                 _ => TextAlignment.Center,
             }
             : _centeredTheme ? TextAlignment.Center : MapAlignment(App.Designs.Active.Lyrics.Alignment);
