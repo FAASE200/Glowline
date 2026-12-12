@@ -784,5 +784,13 @@
   "VisualizerPageMode": "Modalità pagina",
   "VisualizerPageModeTip": "Mostra una pagina intera di righe ferma invece di un elenco che scorre",
   "VisualizerPageLines": "Righe per pagina",
-  "VisualizerPageLinesTip": "Anche una lunga pausa inizia una nuova pagina"
+  "VisualizerPageLinesTip": "Anche una lunga pausa inizia una nuova pagina",
+  "VisualizerHighlightStyle": "Evidenziazione",
+  "VisualizerHighlightStyleTip": "Come risaltano le parole cantate",
+  "VisualizerHighlightColorOnly": "Colore",
+  "VisualizerHighlightMarker": "Evidenziatore",
+  "VisualizerHighlightUnderline": "Sottolineato",
+  "VisualizerMarkerColor": "Colore dell’evidenziatore",
+  "VisualizerMarkerPadding": "Spazio intorno alle parole",
+  "VisualizerMarkerRadius": "Arrotondamento"
 }

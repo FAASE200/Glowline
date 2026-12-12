@@ -784,5 +784,13 @@
   "VisualizerPageMode": "페이지 모드",
   "VisualizerPageModeTip": "흘러가는 목록 대신 멈춰 있는 한 페이지 분량의 줄을 보여줍니다",
   "VisualizerPageLines": "페이지당 줄 수",
-  "VisualizerPageLinesTip": "긴 쉼에서도 새 페이지가 시작됩니다"
+  "VisualizerPageLinesTip": "긴 쉼에서도 새 페이지가 시작됩니다",
+  "VisualizerHighlightStyle": "강조",
+  "VisualizerHighlightStyleTip": "부른 단어를 강조하는 방식",
+  "VisualizerHighlightColorOnly": "색",
+  "VisualizerHighlightMarker": "형광펜",
+  "VisualizerHighlightUnderline": "밑줄",
+  "VisualizerMarkerColor": "형광펜 색",
+  "VisualizerMarkerPadding": "단어 주변 여백",
+  "VisualizerMarkerRadius": "둥글기"
 }

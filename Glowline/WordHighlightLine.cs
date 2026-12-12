@@ -18,6 +18,8 @@ public sealed class WordHighlightLine
     readonly List<WordMotion?> _motions = new();
     readonly List<Run> _backgroundRuns = new();
     readonly List<SolidColorBrush> _backgroundBrushes = new();
+    // The text of each word (or of the whole line when it has no word timing), for the highlighter mark.
+    readonly List<(TextPointer Start, TextPointer End)> _wordRanges = new();
     readonly Color _dim;
     readonly Color _bright;
 
@@ -99,6 +101,9 @@ public sealed class WordHighlightLine
         _motions.Clear();
         _backgroundRuns.Clear();
         _backgroundBrushes.Clear();
+        _wordRanges.Clear();
+        Marker?.Clear();
+        Marker = null;
         _backgroundWords = Array.Empty<LrcWord>();
         _painted = -2;
         _backgroundPainted = -2;
@@ -117,7 +122,9 @@ public sealed class WordHighlightLine
 
                 if (Style == WordAnimationStyle.Fade)
                 {
-                    _target.Inlines.Add(new Run(text) { Foreground = brush });
+                    var run = new Run(text) { Foreground = brush };
+                    _target.Inlines.Add(run);
+                    _wordRanges.Add((run.ContentStart, run.ContentEnd));
                     _motions.Add(null);
                 }
                 else
@@ -127,10 +134,12 @@ public sealed class WordHighlightLine
                         Text = text,
                         Foreground = brush,
                     };
-                    _target.Inlines.Add(new InlineUIContainer(child)
+                    var container = new InlineUIContainer(child)
                     {
                         BaselineAlignment = BaselineAlignment.TextTop,
-                    });
+                    };
+                    _target.Inlines.Add(container);
+                    _wordRanges.Add((container.ElementStart, container.ElementEnd));
                     var motion = new WordMotion(child);
                     if (Style == WordAnimationStyle.Blur)
                     {
@@ -149,7 +158,11 @@ public sealed class WordHighlightLine
         {
             _words = Array.Empty<LrcWord>();
             if (line is not null && line.Text.Length > 0)
-                _target.Inlines.Add(new Run(line.Text));
+            {
+                var run = new Run(line.Text);
+                _target.Inlines.Add(run);
+                _wordRanges.Add((run.ContentStart, run.ContentEnd));
+            }
         }
 
         if (line is not null && line.Background.Length > 0)
@@ -195,8 +208,21 @@ public sealed class WordHighlightLine
         }
     }
 
+    /// <summary>The highlighter mark behind the sung words, when the design asks for one.</summary>
+    public LyricsMarker? Marker { get; private set; }
+
+    /// <summary>Puts a highlighter mark (or an underline) behind the words as they are sung. Call after <see cref="SetLine"/>.</summary>
+    public void EnableMarker(LyricsHighlightStyle style, Color color, double padding, double roundness)
+    {
+        Marker?.Clear();
+        Marker = style == LyricsHighlightStyle.Color || _wordRanges.Count == 0
+            ? null
+            : new LyricsMarker(_target, _words, new List<(TextPointer, TextPointer)>(_wordRanges), style, color, padding, roundness);
+    }
+
     public void Paint(double position, bool animate)
     {
+        Marker?.Update(position);
         if (_words.Count == 0 && _backgroundWords.Count == 0) return;
 
         if (position < _lastPosition - 0.35)

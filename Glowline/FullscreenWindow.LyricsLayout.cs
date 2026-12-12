@@ -54,6 +54,7 @@ public partial class FullscreenWindow
                 FontWeight = _fontWeight,
                 FontSize = _baseFontSize,
                 TextAlignment = CurrentLyricAlignment(),
+                Padding = LyricsBlockPadding(),
                 Background = Brushes.Transparent,
                 Opacity = 0,
                 Visibility = Visibility.Hidden,
@@ -128,6 +129,8 @@ public partial class FullscreenWindow
             MeasureBlock(previous);
         }
 
+        // The highlighter mark of the line that just ended goes with it.
+        _wordLine?.Marker?.Clear();
         _wordLine = null;
         if (index >= 0 && index < _blocks.Count)
         {
@@ -144,11 +147,18 @@ public partial class FullscreenWindow
                 BackgroundColor = _backgroundVocal,
                 // Backing vocals used to light up in plain white, invisible on light backgrounds.
                 BackgroundBrightColor = _wordBright,
-                Style = EffectiveWordStyle(App.Designs.Active.Animations.WordAnimation),
+                Style = LyricWordStyle(App.Designs.Active.Animations.WordAnimation),
                 MotionStrength = Math.Clamp(App.Designs.Active.Animations.WordIntensity, 0, 1),
                 EnterFrom = App.Designs.Active.ReduceMotion ? null : _blockText,
             };
             highlight.SetLine(EffectiveLine(_lines[index]));
+            if (MarkerStyle != LyricsHighlightStyle.Color)
+            {
+                var v = Visualizer;
+                highlight.EnableMarker(MarkerStyle,
+                    VisualizerMediaStore.IsHexColor(v.LyricsMarkerColor) ? ParseColor(v.LyricsMarkerColor) : ParseColor(LyricsStudioLimits.DefaultMarkerColor),
+                    LyricsStudioLimits.MarkerPadding.Clamp(v.LyricsMarkerPadding), LyricsStudioLimits.MarkerRadius.Clamp(v.LyricsMarkerRadius));
+            }
             _wordLine = highlight;
             MeasureBlock(index);
         }
@@ -159,6 +169,21 @@ public partial class FullscreenWindow
             AnimateVerseTransition();
         }
         if (_visualizerActive) UpdateVisualizerVeil();
+    }
+
+    /// <summary>The visualizer's highlighter style; the plain color change everywhere else.</summary>
+    LyricsHighlightStyle MarkerStyle => _visualizerActive ? Visualizer.LyricsHighlightStyle : LyricsHighlightStyle.Color;
+
+    /// <summary>The word animation in use: a highlighter mark needs words laid out as plain text runs.</summary>
+    WordAnimationStyle LyricWordStyle(LyricAnimation animation) =>
+        MarkerStyle == LyricsHighlightStyle.Color ? EffectiveWordStyle(animation) : WordAnimationStyle.Fade;
+
+    /// <summary>Room around every line for the highlighter mark's rounded ends (none without a mark).</summary>
+    Thickness LyricsBlockPadding()
+    {
+        if (MarkerStyle == LyricsHighlightStyle.Color) return default;
+        var room = LyricsMarker.SideRoom(_baseFontSize, LyricsStudioLimits.MarkerPadding.Clamp(Visualizer.LyricsMarkerPadding));
+        return new Thickness(room, room * 0.4, room, room * 0.4);
     }
 
     Effect? CurrentLineGlow => App.LowResources ? null : _centeredTheme ? _fusionGlow : _darkGlow;

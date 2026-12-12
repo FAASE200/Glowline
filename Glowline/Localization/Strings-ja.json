@@ -784,5 +784,13 @@
   "VisualizerPageMode": "ページモード",
   "VisualizerPageModeTip": "流れるリストの代わりに、止まったページ単位で行を表示します",
   "VisualizerPageLines": "1ページの行数",
-  "VisualizerPageLinesTip": "長い間奏でも新しいページになります"
+  "VisualizerPageLinesTip": "長い間奏でも新しいページになります",
+  "VisualizerHighlightStyle": "ハイライト",
+  "VisualizerHighlightStyleTip": "歌った単語の目立たせ方",
+  "VisualizerHighlightColorOnly": "色",
+  "VisualizerHighlightMarker": "マーカー",
+  "VisualizerHighlightUnderline": "下線",
+  "VisualizerMarkerColor": "マーカーの色",
+  "VisualizerMarkerPadding": "単語まわりの余白",
+  "VisualizerMarkerRadius": "角の丸み"
 }

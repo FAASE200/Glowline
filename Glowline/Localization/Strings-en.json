@@ -784,5 +784,13 @@
   "VisualizerPageMode": "Page mode",
   "VisualizerPageModeTip": "Shows a whole page of lines that holds still instead of a list that scrolls",
   "VisualizerPageLines": "Lines per page",
-  "VisualizerPageLinesTip": "A long pause also starts a new page"
+  "VisualizerPageLinesTip": "A long pause also starts a new page",
+  "VisualizerHighlightStyle": "Highlight",
+  "VisualizerHighlightStyleTip": "How the sung words stand out",
+  "VisualizerHighlightColorOnly": "Color",
+  "VisualizerHighlightMarker": "Marker",
+  "VisualizerHighlightUnderline": "Underline",
+  "VisualizerMarkerColor": "Marker color",
+  "VisualizerMarkerPadding": "Room around the words",
+  "VisualizerMarkerRadius": "Roundness"
 }

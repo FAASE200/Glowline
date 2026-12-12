@@ -784,5 +784,13 @@
   "VisualizerPageMode": "Seitenmodus",
   "VisualizerPageModeTip": "Zeigt eine ganze Seite Zeilen, die stillsteht, statt einer Liste, die mitläuft",
   "VisualizerPageLines": "Zeilen pro Seite",
-  "VisualizerPageLinesTip": "Eine lange Pause beginnt ebenfalls eine neue Seite"
+  "VisualizerPageLinesTip": "Eine lange Pause beginnt ebenfalls eine neue Seite",
+  "VisualizerHighlightStyle": "Hervorhebung",
+  "VisualizerHighlightStyleTip": "Wie sich die gesungenen Wörter abheben",
+  "VisualizerHighlightColorOnly": "Farbe",
+  "VisualizerHighlightMarker": "Marker",
+  "VisualizerHighlightUnderline": "Unterstrich",
+  "VisualizerMarkerColor": "Markerfarbe",
+  "VisualizerMarkerPadding": "Abstand um die Wörter",
+  "VisualizerMarkerRadius": "Rundung"
 }

@@ -784,5 +784,13 @@
   "VisualizerPageMode": "页面模式",
   "VisualizerPageModeTip": "显示一整页静止的歌词，而不是滚动的列表",
   "VisualizerPageLines": "每页行数",
-  "VisualizerPageLinesTip": "较长的间奏也会开始新的一页"
+  "VisualizerPageLinesTip": "较长的间奏也会开始新的一页",
+  "VisualizerHighlightStyle": "高亮",
+  "VisualizerHighlightStyleTip": "已唱词语的突出方式",
+  "VisualizerHighlightColorOnly": "颜色",
+  "VisualizerHighlightMarker": "荧光笔",
+  "VisualizerHighlightUnderline": "下划线",
+  "VisualizerMarkerColor": "荧光笔颜色",
+  "VisualizerMarkerPadding": "词语周围留白",
+  "VisualizerMarkerRadius": "圆角"
 }

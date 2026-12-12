@@ -784,5 +784,13 @@
   "VisualizerPageMode": "Mode page",
   "VisualizerPageModeTip": "Affiche une page entière de lignes immobile au lieu d’une liste qui défile",
   "VisualizerPageLines": "Lignes par page",
-  "VisualizerPageLinesTip": "Une longue pause commence aussi une nouvelle page"
+  "VisualizerPageLinesTip": "Une longue pause commence aussi une nouvelle page",
+  "VisualizerHighlightStyle": "Surlignage",
+  "VisualizerHighlightStyleTip": "Comment les mots chantés ressortent",
+  "VisualizerHighlightColorOnly": "Couleur",
+  "VisualizerHighlightMarker": "Surligneur",
+  "VisualizerHighlightUnderline": "Soulignement",
+  "VisualizerMarkerColor": "Couleur du surligneur",
+  "VisualizerMarkerPadding": "Marge autour des mots",
+  "VisualizerMarkerRadius": "Arrondi"
 }

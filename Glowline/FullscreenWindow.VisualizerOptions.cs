@@ -372,6 +372,7 @@ public partial class FullscreenWindow
             RepaintVisualizerInk();
             PersistVisualizer();
         });
+        BuildLyricsHighlighter(more);
         VizSlider(more, "VisualizerShadow", 0, 100, () => Visualizer.LyricsShadow * 100, value =>
         {
             Visualizer.LyricsShadow = Math.Round(value) / 100;
@@ -450,6 +451,41 @@ public partial class FullscreenWindow
             Visualizer.LyricsDimUnsung = value;
             LyricsTextOptionChanged();
         }, "VisualizerDimUnsungTip");
+    }
+
+    /// <summary>How the sung words stand out: a color change, a highlighter mark behind them or an underline.</summary>
+    void BuildLyricsHighlighter(Panel more)
+    {
+        VizSegments(more, "VisualizerHighlightStyle", new (LyricsHighlightStyle, object)[]
+            {
+                (LyricsHighlightStyle.Color, Loc.T("VisualizerHighlightColorOnly")),
+                (LyricsHighlightStyle.Marker, Loc.T("VisualizerHighlightMarker")),
+                (LyricsHighlightStyle.Underline, Loc.T("VisualizerHighlightUnderline")),
+            }, 3, () => Visualizer.LyricsHighlightStyle, value =>
+            {
+                Visualizer.LyricsHighlightStyle = value;
+                LyricsTextOptionChanged();
+            }, "VisualizerHighlightStyleTip");
+        more.Children.Add(VizLabel("VisualizerMarkerColor"));
+        var row = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+        var host = new StackPanel();
+        more.Children.Add(row);
+        more.Children.Add(host);
+        VizColorRow(row, host, null, null, () => Visualizer.LyricsMarkerColor, hex =>
+        {
+            Visualizer.LyricsMarkerColor = hex.Length > 0 ? hex : LyricsStudioLimits.DefaultMarkerColor;
+            LyricsTextOptionChanged();
+        });
+        VizSlider(more, "VisualizerMarkerPadding", 0, 60, () => Visualizer.LyricsMarkerPadding * 100, value =>
+        {
+            Visualizer.LyricsMarkerPadding = Math.Round(value) / 100;
+            LyricsTextOptionChanged();
+        }, Percent);
+        VizSlider(more, "VisualizerMarkerRadius", 0, 100, () => Visualizer.LyricsMarkerRadius * 100, value =>
+        {
+            Visualizer.LyricsMarkerRadius = Math.Round(value) / 100;
+            LyricsTextOptionChanged();
+        }, Percent);
     }
 
     /// <summary>Mirror, condensed letters, rotation, slant and blur of the whole lyrics block.</summary>
@@ -1205,6 +1241,10 @@ public partial class FullscreenWindow
                 v.LyricsDimUnsung = d.LyricsDimUnsung;
                 v.LyricsPageMode = d.LyricsPageMode;
                 v.LyricsPageLines = d.LyricsPageLines;
+                v.LyricsHighlightStyle = d.LyricsHighlightStyle;
+                v.LyricsMarkerColor = d.LyricsMarkerColor;
+                v.LyricsMarkerPadding = d.LyricsMarkerPadding;
+                v.LyricsMarkerRadius = d.LyricsMarkerRadius;
                 v.LyricsBleed = d.LyricsBleed;
                 v.LyricsMirrorX = d.LyricsMirrorX;
                 v.LyricsMirrorY = d.LyricsMirrorY;

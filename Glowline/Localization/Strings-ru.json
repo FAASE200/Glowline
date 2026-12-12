@@ -784,5 +784,13 @@
   "VisualizerPageMode": "Режим страницы",
   "VisualizerPageModeTip": "Показывает целую неподвижную страницу строк вместо прокручиваемого списка",
   "VisualizerPageLines": "Строк на странице",
-  "VisualizerPageLinesTip": "Долгая пауза тоже начинает новую страницу"
+  "VisualizerPageLinesTip": "Долгая пауза тоже начинает новую страницу",
+  "VisualizerHighlightStyle": "Выделение",
+  "VisualizerHighlightStyleTip": "Как выделяются спетые слова",
+  "VisualizerHighlightColorOnly": "Цвет",
+  "VisualizerHighlightMarker": "Маркер",
+  "VisualizerHighlightUnderline": "Подчёркивание",
+  "VisualizerMarkerColor": "Цвет маркера",
+  "VisualizerMarkerPadding": "Отступ вокруг слов",
+  "VisualizerMarkerRadius": "Скругление"
 }

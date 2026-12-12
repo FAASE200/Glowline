@@ -549,6 +549,7 @@ public partial class FullscreenWindow : Window
         }
 
         var alignment = CurrentLyricAlignment();
+        var blockPadding = LyricsBlockPadding();
         foreach (var block in _blocks)
         {
             block.FontFamily = _fontFamily;
@@ -556,12 +557,13 @@ public partial class FullscreenWindow : Window
             block.FontSize = _baseFontSize;
             block.LineHeight = _baseFontSize * lineHeight;
             block.TextAlignment = alignment;
+            block.Padding = blockPadding;
         }
 
         if (_wordLine is not null)
         {
             _wordLine.FadeTime = _wordFade;
-            _wordLine.Style = EffectiveWordStyle(design.Animations.WordAnimation);
+            _wordLine.Style = LyricWordStyle(design.Animations.WordAnimation);
             _wordLine.MotionStrength = Math.Clamp(design.Animations.WordIntensity, 0, 1);
         }
         if (_blocks.Count > 0)
