@@ -145,10 +145,6 @@ public sealed class DesignService
         v.BackgroundDim = Clamp(v.BackgroundDim, 0, 0.85, 0.3);
         v.CreditsSize = Clamp(v.CreditsSize, 12, 48, 22);
         if (!Enum.IsDefined(v.CreditsAnimation)) v.CreditsAnimation = VisualizerCreditsAnimation.Letters;
-        v.LyricsX = Clamp(v.LyricsX, 0, 1, 0.5);
-        v.LyricsY = Clamp(v.LyricsY, 0, 1, 0.55);
-        v.LyricsWidthPercent = Clamp(v.LyricsWidthPercent, 25, 95, 64);
-        v.LyricsScale = Clamp(v.LyricsScale, 0.6, 1.8, 1);
         v.LyricsFont = VisualizerMediaStore.SanitizeFontName(v.LyricsFont);
         if (!Enum.IsDefined(v.VerseTransition)) v.VerseTransition = VisualizerVerseTransition.Rise;
         if (!Enum.IsDefined(v.LyricsColorMode)) v.LyricsColorMode = VisualizerLyricsColorMode.Auto;
@@ -164,8 +160,6 @@ public sealed class DesignService
         v.LyricsWeight = VisualizerMediaStore.SanitizeFontWeight(v.LyricsWeight);
         if (!Enum.IsDefined(v.LyricsAlign)) v.LyricsAlign = VisualizerTextAlign.Center;
         if (!Enum.IsDefined(v.LyricsCase)) v.LyricsCase = VisualizerTextCase.Normal;
-        v.LyricsHeightPercent = Clamp(v.LyricsHeightPercent, 20, 90, 48);
-        v.LyricsLineHeight = Clamp(v.LyricsLineHeight, 0.8, 2, 1.2);
         v.LyricsSpacing = Clamp(v.LyricsSpacing, 0, 80, 24);
         v.LyricsInactiveOpacity = Clamp(v.LyricsInactiveOpacity, 0.05, 1, 0.42);
         v.LyricsHighlightColor = VisualizerMediaStore.OptionalColor(v.LyricsHighlightColor);
@@ -184,6 +178,8 @@ public sealed class DesignService
         if (!Enum.IsDefined(v.CreditsCase)) v.CreditsCase = VisualizerTextCase.Normal;
         v.LyricsOrder = Clamp(v.LyricsOrder, -1000, 1000, 0);
         v.CreditsOrder = Clamp(v.CreditsOrder, -1000, 1000, 1);
+        // Box, size, line profile, page mode, highlighter, transforms and background extras.
+        LyricsStudioLimits.Normalize(v, VisualizerMediaStore.IsHexColor);
         NormalizeLayers(v);
     }
 

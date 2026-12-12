@@ -97,6 +97,67 @@ internal static partial class SelfTest
             check(Refused("mz as png", z => Put(z, "img-2.png", fakeProgram)),
                 "a program disguised as a picture is refused");
 
+            // The lyric studio options travel in a package and come back exactly.
+            var studio = new DesignProfile { Name = "Studio" };
+            var sv = studio.Visualizer;
+            sv.LyricsScale = 3.4; sv.LyricsLineHeight = 0.7; sv.LyricsX = 1.1; sv.LyricsY = -0.1; sv.LyricsWidthPercent = 130;
+            sv.LyricsHeightPercent = 140; sv.LyricsDistanceFade = 0; sv.LyricsInactiveScale = 1; sv.LyricsDistanceBlur = 0;
+            sv.LyricsDimUnsung = false; sv.LyricsBleed = true; sv.LyricsMirrorX = true; sv.LyricsRotation = -6; sv.LyricsSkew = 4;
+            sv.LyricsBlur = 1.5; sv.LyricsCondense = 0.82; sv.LyricsPageMode = true; sv.LyricsPageLines = 7;
+            sv.LyricsHighlightStyle = LyricsHighlightStyle.Marker; sv.LyricsMarkerColor = "#F2E600"; sv.LyricsMarkerPadding = 0.2;
+            sv.LyricsMarkerRadius = 0.5; sv.BackgroundColor2 = "#FF6A3C"; sv.BackgroundGradientAngle = 30; sv.BackgroundGrain = 0.35;
+            var studioPath = Path.Combine(root, "studio.glow");
+            GlowPackageService.ExportAsync(studio, null, studioPath).GetAwaiter().GetResult();
+            var sb2 = GlowPackageService.ImportAsync(studioPath).GetAwaiter().GetResult().Profile.Visualizer;
+            check(sb2.LyricsScale == 3.4 && sb2.LyricsLineHeight == 0.7 && sb2.LyricsX == 1.1 && sb2.LyricsY == -0.1 &&
+                  sb2.LyricsWidthPercent == 130 && sb2.LyricsHeightPercent == 140 && sb2.LyricsDistanceFade == 0 &&
+                  sb2.LyricsInactiveScale == 1 && sb2.LyricsDistanceBlur == 0 && !sb2.LyricsDimUnsung && sb2.LyricsBleed &&
+                  sb2.LyricsMirrorX && !sb2.LyricsMirrorY && sb2.LyricsRotation == -6 && sb2.LyricsSkew == 4 && sb2.LyricsBlur == 1.5 &&
+                  sb2.LyricsCondense == 0.82 && sb2.LyricsPageMode && sb2.LyricsPageLines == 7 &&
+                  sb2.LyricsHighlightStyle == LyricsHighlightStyle.Marker && sb2.LyricsMarkerColor == "#F2E600" &&
+                  sb2.LyricsMarkerPadding == 0.2 && sb2.LyricsMarkerRadius == 0.5 && sb2.BackgroundColor2 == "#FF6A3C" &&
+                  sb2.BackgroundGradientAngle == 30 && sb2.BackgroundGrain == 0.35,
+                "the lyric studio options round-trip through a package");
+
+            // A package whose manifest asks for studio values out of range is refused, not clamped silently.
+            bool RefusedManifest(string label, string key, string value)
+            {
+                var path = Path.Combine(root, Guid.NewGuid().ToString("N")[..6] + ".glow");
+                using (var source = ZipFile.OpenRead(good))
+                using (var target = ZipFile.Open(path, ZipArchiveMode.Create))
+                {
+                    foreach (var entry in source.Entries)
+                    {
+                        byte[] data;
+                        using (var s = entry.Open())
+                        using (var ms = new MemoryStream()) { s.CopyTo(ms); data = ms.ToArray(); }
+                        if (entry.FullName == "manifest.json")
+                        {
+                            var json = Encoding.UTF8.GetString(data);
+                            var edited = System.Text.RegularExpressions.Regex.Replace(json,
+                                "\"" + key + "\":(\"[^\"]*\"|[^,}]*)", "\"" + key + "\":" + value);
+                            if (edited == json) { Console.WriteLine("  key not found: " + key); return false; }
+                            data = Encoding.UTF8.GetBytes(edited);
+                        }
+                        using var t = target.CreateEntry(entry.FullName, CompressionLevel.SmallestSize).Open();
+                        t.Write(data);
+                    }
+                }
+                try { GlowPackageService.ImportAsync(path).GetAwaiter().GetResult(); }
+                catch (InvalidDataException) { return true; }
+                Console.WriteLine("  accepted: " + label);
+                return false;
+            }
+            check(RefusedManifest("huge scale", "lyricsScale", "99") &&
+                  RefusedManifest("negative blur", "lyricsBlur", "-1") &&
+                  RefusedManifest("unknown highlight", "lyricsHighlightStyle", "\"Laser\"") &&
+                  RefusedManifest("bad marker color", "lyricsMarkerColor", "\"url(x)\"") &&
+                  RefusedManifest("too many page lines", "lyricsPageLines", "5000") &&
+                  RefusedManifest("text grain", "backgroundGrain", "\"lots\"") &&
+                  RefusedManifest("box far away", "lyricsX", "40") &&
+                  RefusedManifest("wide box", "lyricsWidthPercent", "1e9"),
+                "a package asking for lyric studio values out of range is refused");
+
             var leftovers = Directory.Exists(Path.Combine(SettingsService.DataDir, "staging"))
                 ? Directory.GetDirectories(Path.Combine(SettingsService.DataDir, "staging")).Length
                 : 0;

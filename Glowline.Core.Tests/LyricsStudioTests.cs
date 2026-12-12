@@ -1,0 +1,166 @@
+using System.Reflection;
+using System.Text.RegularExpressions;
+using Glowline.Models;
+
+namespace Glowline.Core.Tests;
+
+static class LyricsStudioTests
+{
+    static readonly Regex Hex = new("^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$");
+    static bool IsHex(string value) => value is not null && Hex.IsMatch(value);
+
+    [Test]
+    static void DefaultsKeepTheOriginalLook()
+    {
+        var v = new DesignVisualizer();
+        Assert.Near(1, v.LyricsDistanceFade);
+        Assert.Near(0.96, v.LyricsInactiveScale);
+        Assert.Near(1, v.LyricsDistanceBlur);
+        Assert.True(v.LyricsDimUnsung);
+        Assert.False(v.LyricsBleed || v.LyricsMirrorX || v.LyricsMirrorY || v.LyricsPageMode);
+        Assert.Near(0, v.LyricsRotation);
+        Assert.Near(0, v.LyricsSkew);
+        Assert.Near(0, v.LyricsBlur);
+        Assert.Near(1, v.LyricsCondense);
+        Assert.Equal(LyricsHighlightStyle.Color, v.LyricsHighlightStyle);
+        Assert.Equal("", v.BackgroundColor2);
+        Assert.Near(0, v.BackgroundGrain);
+    }
+
+    [Test]
+    static void DefaultsAreInsideTheirOwnRanges()
+    {
+        var v = new DesignVisualizer();
+        var before = Snapshot(v);
+        LyricsStudioLimits.Normalize(v, IsHex);
+        Assert.Equal(before, Snapshot(v));
+    }
+
+    [Test]
+    static void AHostileDesignIsPulledBackInRange()
+    {
+        var v = new DesignVisualizer
+        {
+            LyricsScale = 1e9, LyricsLineHeight = -5, LyricsWidthPercent = 9999, LyricsHeightPercent = 0,
+            LyricsX = double.PositiveInfinity, LyricsY = -40,
+            LyricsDistanceFade = 50, LyricsInactiveScale = 0, LyricsDistanceBlur = 1e6,
+            LyricsRotation = 7200, LyricsSkew = -900, LyricsBlur = 5000, LyricsCondense = 0.0001,
+            LyricsPageLines = int.MaxValue, LyricsMarkerPadding = 99, LyricsMarkerRadius = -1,
+            BackgroundGradientAngle = 1e5, BackgroundGrain = 30,
+        };
+        LyricsStudioLimits.Normalize(v, IsHex);
+        Assert.Near(4, v.LyricsScale);
+        Assert.Near(0.6, v.LyricsLineHeight);
+        Assert.Near(150, v.LyricsWidthPercent);
+        Assert.Near(20, v.LyricsHeightPercent);
+        Assert.Near(0.5, v.LyricsX); // not a finite number: the default
+        Assert.Near(-0.3, v.LyricsY);
+        Assert.Near(1, v.LyricsDistanceFade);
+        Assert.Near(0.5, v.LyricsInactiveScale);
+        Assert.Near(2, v.LyricsDistanceBlur);
+        Assert.Near(45, v.LyricsRotation);
+        Assert.Near(-30, v.LyricsSkew);
+        Assert.Near(20, v.LyricsBlur);
+        Assert.Near(0.5, v.LyricsCondense);
+        Assert.Equal(LyricsStudioLimits.MaxPageLines, v.LyricsPageLines);
+        Assert.Near(0.6, v.LyricsMarkerPadding);
+        Assert.Near(0, v.LyricsMarkerRadius);
+        Assert.Near(360, v.BackgroundGradientAngle);
+        Assert.Near(1, v.BackgroundGrain);
+    }
+
+    [Test]
+    static void NotANumberBecomesTheDefault()
+    {
+        var v = new DesignVisualizer { LyricsScale = double.NaN, LyricsBlur = double.NaN, BackgroundGrain = double.NegativeInfinity };
+        LyricsStudioLimits.Normalize(v, IsHex);
+        Assert.Near(1, v.LyricsScale);
+        Assert.Near(0, v.LyricsBlur);
+        Assert.Near(0, v.BackgroundGrain);
+    }
+
+    [Test]
+    static void BrokenColorsAndUnknownStylesAreReplaced()
+    {
+        var v = new DesignVisualizer
+        {
+            LyricsMarkerColor = "url(file:///C:/Windows/win.ini)",
+            BackgroundColor2 = "javascript:alert(1)",
+            LyricsHighlightStyle = (LyricsHighlightStyle)77,
+            LyricsPageLines = -3,
+        };
+        LyricsStudioLimits.Normalize(v, IsHex);
+        Assert.Equal(LyricsStudioLimits.DefaultMarkerColor, v.LyricsMarkerColor);
+        Assert.Equal("", v.BackgroundColor2);
+        Assert.Equal(LyricsHighlightStyle.Color, v.LyricsHighlightStyle);
+        Assert.Equal(1, v.LyricsPageLines);
+
+        var ok = new DesignVisualizer { LyricsMarkerColor = "#00FF00", BackgroundColor2 = "#FF8800" };
+        LyricsStudioLimits.Normalize(ok, IsHex);
+        Assert.Equal("#00FF00", ok.LyricsMarkerColor);
+        Assert.Equal("#FF8800", ok.BackgroundColor2);
+    }
+
+    [Test]
+    static void RangesRefuseWhatTheyDoNotHold()
+    {
+        Assert.False(LyricsStudioLimits.Scale.Contains(double.NaN));
+        Assert.False(LyricsStudioLimits.Scale.Contains(4.01));
+        Assert.True(LyricsStudioLimits.Scale.Contains(4));
+        Assert.False(LyricsStudioLimits.Blur.Contains(-0.1));
+        // Every range holds its own default, so a missing field is always valid.
+        foreach (var field in typeof(LyricsStudioLimits).GetFields(BindingFlags.Public | BindingFlags.Static))
+            if (field.GetValue(null) is StudioRange r)
+                Assert.True(r.Min <= r.Default && r.Default <= r.Max, field.Name);
+    }
+
+    [Test]
+    static void CopyFromCarriesEveryStudioValue()
+    {
+        var source = new DesignVisualizer
+        {
+            LyricsDistanceFade = 0, LyricsInactiveScale = 1, LyricsDistanceBlur = 0, LyricsDimUnsung = false,
+            LyricsBleed = true, LyricsMirrorX = true, LyricsMirrorY = true, LyricsRotation = 12, LyricsSkew = -8,
+            LyricsBlur = 3, LyricsCondense = 0.8, LyricsPageMode = true, LyricsPageLines = 6,
+            LyricsHighlightStyle = LyricsHighlightStyle.Marker, LyricsMarkerColor = "#112233",
+            LyricsMarkerPadding = 0.3, LyricsMarkerRadius = 0.9, BackgroundColor2 = "#445566",
+            BackgroundGradientAngle = 135, BackgroundGrain = 0.4, LyricsScale = 3.2,
+        };
+        var copy = new DesignVisualizer();
+        copy.CopyFrom(source);
+        Assert.Equal(Snapshot(source), Snapshot(copy));
+    }
+
+    [Test]
+    static void PagesHoldAtMostTheChosenNumberOfLines()
+    {
+        static bool Never(int _) => false;
+        Assert.Equal((0, 3), LyricsStudioLimits.PageOf(0, 10, 4, Never));
+        Assert.Equal((0, 3), LyricsStudioLimits.PageOf(3, 10, 4, Never));
+        Assert.Equal((4, 7), LyricsStudioLimits.PageOf(5, 10, 4, Never));
+        Assert.Equal((8, 9), LyricsStudioLimits.PageOf(9, 10, 4, Never));
+        Assert.Equal((2, 2), LyricsStudioLimits.PageOf(2, 10, 1, Never));
+    }
+
+    [Test]
+    static void APauseStartsANewPage()
+    {
+        // A long pause after line 1: lines 0-1 are one page, the next page starts at line 2.
+        Assert.Equal((0, 1), LyricsStudioLimits.PageOf(1, 10, 4, i => i == 1));
+        Assert.Equal((2, 5), LyricsStudioLimits.PageOf(4, 10, 4, i => i == 1));
+    }
+
+    [Test]
+    static void PagesSurviveOddInput()
+    {
+        Assert.Equal((0, -1), LyricsStudioLimits.PageOf(3, 0, 4, _ => false));
+        Assert.Equal((0, 0), LyricsStudioLimits.PageOf(-5, 3, 0, _ => false));
+        Assert.Equal((0, 7), LyricsStudioLimits.PageOf(99, 8, 1000, _ => false));
+    }
+
+    static string Snapshot(DesignVisualizer v) => string.Join("|",
+        typeof(DesignVisualizer).GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(p => p.CanRead && p.CanWrite && p.Name != nameof(DesignVisualizer.Layers))
+            .OrderBy(p => p.Name)
+            .Select(p => p.Name + "=" + Convert.ToString(p.GetValue(v), System.Globalization.CultureInfo.InvariantCulture)));
+}
