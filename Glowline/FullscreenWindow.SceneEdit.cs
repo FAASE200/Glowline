@@ -154,11 +154,14 @@ public partial class FullscreenWindow
         var box = _selBox!;
         var iw = item.Width > 0 ? item.Width : Math.Max(2, layer.Width * VisualizerLayer.ActualWidth);
         var ih = item.Height > 0 ? item.Height : Math.Max(2, layer.Height * VisualizerLayer.ActualHeight);
+        var loop = item.Loop;
+        var (left, top) = (Canvas.GetLeft(item.Root) + iw * (1 - loop.Scale) / 2 + loop.X * VisualizerLayer.ActualWidth, Canvas.GetTop(item.Root) + ih * (1 - loop.Scale) / 2 + loop.Y * VisualizerLayer.ActualHeight);
+        (iw, ih) = (Math.Max(2, iw * loop.Scale), Math.Max(2, ih * loop.Scale));
         box.Width = iw;
         box.Height = ih;
-        Canvas.SetLeft(box, Canvas.GetLeft(item.Root));
-        Canvas.SetTop(box, Canvas.GetTop(item.Root));
-        ((RotateTransform)box.RenderTransform).Angle = layer.Rotation;
+        Canvas.SetLeft(box, left);
+        Canvas.SetTop(box, top);
+        ((RotateTransform)box.RenderTransform).Angle = layer.Rotation + loop.RotationZ;
         box.Visibility = Visibility.Visible;
 
         var editable = !layer.Locked;
@@ -177,7 +180,7 @@ public partial class FullscreenWindow
         _rotateHandle!.Visibility = editable ? Visibility.Visible : Visibility.Collapsed;
         _rotateStem!.Visibility = editable ? Visibility.Visible : Visibility.Collapsed;
         // Above the layer, or below it when there is no room left at the top of the picture.
-        var below = Canvas.GetTop(item.Root) < reach + size;
+        var below = top < reach + size;
         Canvas.SetLeft(_rotateHandle, iw / 2 - size / 2);
         Canvas.SetTop(_rotateHandle, (below ? ih + reach : -reach) - size / 2);
         _rotateStem.X1 = _rotateStem.X2 = iw / 2;
@@ -206,6 +209,7 @@ public partial class FullscreenWindow
         _dragStart = layer.Clone();
         _dragMouse0 = e.GetPosition(VisualizerCanvas);
         _dragMoved = false;
+        BeginKeyDrag();
         CloseColorPicker();
     }
 
@@ -227,6 +231,13 @@ public partial class FullscreenWindow
             _dragMoved = true;
         }
 
+        if (DragLayerKey(layer, m, w, h, shift))
+        {
+            BuilderValuesChanged();
+            return;
+        }
+        // Its loop has it somewhere else right now: the pointer counts from its own place.
+        if (_drag != SceneDragMode.Move && _scene.TryGetValue(layer.Id, out var away)) m -= new Vector(away.Loop.X * w, away.Loop.Y * h);
         switch (_drag)
         {
             case SceneDragMode.Move:
@@ -399,7 +410,7 @@ public partial class FullscreenWindow
     internal bool HandleSceneKey(KeyEventArgs e)
     {
         if (!_visualizerEditing || !_visualizerActive) return false;
-        if (HandleStageKey(e)) return true;
+        if (HandleLoopKey(e) || HandleStageKey(e)) return true;
         var layer = SelectedLayer;
         if (layer is null) return false;
         var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);

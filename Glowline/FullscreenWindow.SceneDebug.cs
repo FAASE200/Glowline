@@ -115,14 +115,42 @@ public partial class FullscreenWindow
     /// <summary>Feeds the 3D lyrics; null gives them back to the song.</summary>
     public void DebugStageLyrics(Func<(IReadOnlyList<LrcLine> Lines, double Position)>? probe) => _lyricProbe = probe;
 
+    public bool DebugStageDrawn => _stage is { Live: true, Pictures: > 0 };
+
     public bool DebugFlatLyricsHidden => _flatLyricsHidden;
 
-    public void DebugSelectClip(string row, SongMoments part)
+    /// <param name="row">An id, "#camera", the place of a 3D object in the list, or "layer" for the last flat one.</param>
+    public void DebugSelectLoop(string row, int key = -1)
     {
-        _clipPart = part;
+        if (row == "layer") row = Visualizer.Layers[^1].Id;
+        else if (row.Length < 3 && int.TryParse(row, out var i)) row = Stage.Objects[i].Id;
         SelectRow(row);
-        BuilderRefresh(structure: true);
-        PlayClipPreview();
+        if (key >= 0 && LoopOf(row) is { } loop) SelectLoopKey(row, loop.Keys[key]);
+    }
+
+    /// <summary>What of the 3D engine is in memory.</summary>
+    public static string DebugEngine()
+    {
+        GC.Collect();
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        var modules = process.Modules.Cast<System.Diagnostics.ProcessModule>().Select(m => m.ModuleName.ToLowerInvariant()).ToHashSet();
+        var parts = AppDomain.CurrentDomain.GetAssemblies().Count(a => a.GetName().Name is { } n && (n.StartsWith("Vortice", StringComparison.Ordinal) || n.StartsWith("SharpGen", StringComparison.Ordinal) || n == "LibTessDotNet"));
+        return $"libraries={parts} compiler={modules.Any(m => m.StartsWith("d3dcompiler", StringComparison.Ordinal))} d3d11={modules.Contains("d3d11.dll")} private={process.PrivateMemorySize64 >> 20} MB threads={process.Threads.Count}";
+    }
+
+    public void DebugDockPage(bool motion)
+    {
+        _dockMotion = motion;
+        RebuildDock();
+        DirectorInspectorScroll.ScrollToTop();
+    }
+
+    public Task DebugImportAsync(string path, bool solid) => ImportFilesAsync(new[] { path }, solid ? ImportAs.Solid : ImportAs.Flat);
+
+    public void DebugEditStage(Action<Stage3D> edit)
+    {
+        edit(Stage);
+        StageStructureChanged(_selectedStageId);
     }
 
     public void DebugAddStage(string key)
@@ -159,6 +187,58 @@ public partial class FullscreenWindow
         if (source is null) return false;
         var args = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.KeyDownEvent };
         return HandleSceneKey(args);
+    }
+
+    /// <summary>The timeline is only there for loops, and its keys can be added, moved and edited on the picture.</summary>
+    async Task CheckLoopsAsync(Action<bool, string> check)
+    {
+        check(_timeline.Rows.Count == 0 && DirectorTimeline.Visibility == Visibility.Collapsed, "without loops there is no timeline");
+        var ball = Stage.Objects[0];
+        SelectStage(ball.Id);
+        SetLoop(ball.Id, LoopAnimation.Create(LoopPreset.Spin, flat: false));
+        await Task.Delay(600);
+        check(_timeline.Rows.Count == 1 && DirectorTimeline.Visibility == Visibility.Visible, "the first loop brings the timeline");
+        System.Numerics.Matrix4x4 World(StageObject o) => _stageItems.FirstOrDefault(i => i.Object == o).World;
+        var turned = World(ball);
+        await Task.Delay(300);
+        check(turned != World(ball), "a loop plays while the song is paused");
+        ToggleLoops();
+        await Task.Delay(120);
+        turned = World(ball);
+        await Task.Delay(300);
+        check(turned == World(ball), "its own button stops it");
+        GoToMoment(ball.Loop!, 0.5);
+        AddLoopKeyHere();
+        check(ball.Loop!.Keys.Count == 3 && SelectedLoopKey is { At: > 0.49 and < 0.51 } middle && Math.Abs(middle.RotationY - 180) < 2, "a new key takes the pose of its moment");
+        var place = ball.X;
+        check(DebugKey(Key.Right) && ball.X == place && SelectedLoopKey!.X > 0, "with a key in use the arrows move the key, not the element");
+        _keyDragStart = SelectedLoopKey!.Clone();
+        check(DragStageKey(new System.Numerics.Vector3(1, 0, 0), 2, 0, 0, 0) && SelectedLoopKey is { X: > 1, Scale: 2 } && ball.Scale != 2, "and so does a drag");
+        check(_dockHasKey, "the inspector has the values of the key");
+        check(DebugKey(Key.Delete) && ball.Loop.Keys.Count == 2 && Stage.Objects.Contains(ball), "Delete removes the key and not the element");
+        ToggleLoops();
+        check(LoopsRun, "and the loops go on");
+        SetLoop(RowCamera, CameraLoop(LoopPreset.Orbit));
+        await Task.Delay(300);
+        var view = _stageView.Eye;
+        await Task.Delay(300);
+        check(view != _stageView.Eye && _timeline.Rows.Count == 2, "the camera has a loop too");
+        SetLoop(RowCamera, null);
+
+        // Flat layers have the same loops.
+        var flat = AddSceneLayer(SceneLayerKind.Shape, "", 1)!;
+        SetLoop(flat.Id, LoopAnimation.Create(LoopPreset.Slide, flat: true));
+        await Task.Delay(300);
+        var (from, x) = (_scene[flat.Id].Move.X, flat.X);
+        await Task.Delay(300);
+        check(Math.Abs(_scene[flat.Id].Move.X - from) > 1 && flat.X == x, "a flat layer moves with its loop and keeps its place");
+        SelectLoopKey(flat.Id, flat.Loop!.Keys[1]);
+        await Task.Delay(120);
+        check(Math.Abs(_scene[flat.Id].Move.X - flat.Loop.Keys[1].X * VisualizerLayer.ActualWidth) < 1.5, "a picked key is what the picture shows");
+        DeleteSceneLayer(flat.Id);
+        SetLoop(ball.Id, null);
+        await Task.Delay(400);
+        check(_timeline.Rows.Count == 0 && DirectorTimeline.Visibility == Visibility.Collapsed, "without the last loop the timeline goes away");
     }
 
     /// <summary>Exercises the builder end to end and returns what went wrong (empty when everything held).</summary>
@@ -239,7 +319,9 @@ public partial class FullscreenWindow
 
         // 3D: add, pick on the picture, move with the keys, hide in a part of the song, duplicate, delete.
         DebugAddStage("StageSphere");
-        await Task.Delay(900);
+        // The engine was not loaded until now: the first picture takes a moment.
+        for (var i = 0; i < 40 && _stageItems.Count == 0; i++) await Task.Delay(100);
+        await Task.Delay(300);
         Check(SelectedStageObject is not null && _stage is not null, "a 3D object is added and selected");
         Check(_stage is { GaveUp: false } && _stageItems.Count == 1, "the 3D object is drawn: " + DebugStage());
         var middle = new Point(VisualizerLayer.ActualWidth / 2, VisualizerLayer.ActualHeight / 2);
@@ -248,23 +330,9 @@ public partial class FullscreenWindow
         var ball = SelectedStageObject!;
         var ballX = ball.X;
         Check(DebugKey(Key.Right) && ball.X > ballX, "the arrow key moves the 3D object");
-        ToggleRowPart(ball.Id, SongMoments.Verses);
-        Check((ball.Moments & SongMoments.Verses) == 0, "a part of the timeline is switched off");
-        ToggleRowPart(ball.Id, SongMoments.Verses);
-        Check(ball.Moments == SongMoments.All, "and on again");
         DuplicateStageObject(ball.Id);
         Check(Stage.Objects.Count == 2 && _selectedStageId != ball.Id, "a 3D object is duplicated");
-        Check(_timeline.Rows.Count == 3, $"the timeline has the camera and the two 3D objects ({_timeline.Rows.Count})");
-        _clipPart = SongMoments.Verses;
-        SelectRow(Stage.Objects[0].Id);
-        Stage.Objects[0].Clips.Add(new StageClip { Part = SongMoments.Verses, Motion = StageMotion.Spin, Amount = 1 });
-        RebuildTimeline();
-        Check(_timeline.Rows.Any(r => r.Clips.ContainsKey(SongMoments.Verses)), "a clip is written on its bar");
-        PlayClipPreview();
-        await Task.Delay(300);
-        var turned = _stageItems.FirstOrDefault(i => i.Object == Stage.Objects[0]).World;
-        await Task.Delay(300);
-        Check(turned != _stageItems.FirstOrDefault(i => i.Object == Stage.Objects[0]).World, "a clip that was picked plays while the song is paused");
+        await CheckLoopsAsync(Check);
         SelectRow(RowCamera);
         Check(_cameraSelected && SelectedStageObject is null, "the camera is selected in the timeline");
         SelectStage(Stage.Objects[1].Id);
@@ -326,6 +394,8 @@ public partial class FullscreenWindow
     public async Task<List<string>> DebugOverlapChecksAsync()
     {
         var fail = new List<string>();
+        var looped = Visualizer.Layers[0];
+        SetLoop(looped.Id, LoopAnimation.Create(LoopPreset.Pulse, flat: true));
         foreach (var (width, height) in new[] { (1920d, 1080d), (1600d, 900d), (1280d, 720d), (960d, 680d) })
         {
             DebugResize(width, height);
@@ -348,6 +418,7 @@ public partial class FullscreenWindow
             OpenSettingsPanel();
             if (_settingsPanelOpen) fail.Add($"the quick settings opened over the Director at {width}");
         }
+        SetLoop(looped.Id, null);
         DebugResize(1600, 900);
         await Task.Delay(300);
         return fail;

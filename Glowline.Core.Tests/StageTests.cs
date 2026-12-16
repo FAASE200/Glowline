@@ -395,97 +395,139 @@ static class StageTests
     }
 
     [Test]
-    static void WithoutClipsNothingMoves()
+    static void WithoutALoopNothingMoves()
     {
         var world = Matrix4x4.CreateTranslation(1, 2, 3);
-        Assert.Equal(world, StageAnimation.Apply(world, new StageObject(), Song, 33));
-        var still = new StageObject { Clips = { new StageClip { Part = SongMoments.Breaks } } };
-        Assert.True(Gap(world, StageAnimation.Apply(world, still, Song, 45)) < 1e-5f);
+        Assert.Equal(world, StageAnimation.Apply(world, new StageObject(), LoopPose.Rest, Song, 33));
+        var still = new StageObject { Loop = new LoopAnimation { Keys = { new LoopKey() } } };
+        Assert.True(Gap(world, StageAnimation.Apply(world, still, still.Loop.At(45), Song, 45)) < 1e-5f);
+        var plain = new Stage3D { Yaw = 20 };
+        var same = new Stage3D { Yaw = 20, CameraLoop = new LoopAnimation { Keys = { new LoopKey() } } };
+        Assert.True(Vector3.Distance(StageMath.Camera(plain, 1.5, 3).Eye, StageMath.Camera(same, 1.5, 3).Eye) < 1e-4f);
+    }
+
+    static double Gap(in LoopPose a, in LoopPose b)
+    {
+        static double Turn(double x, double y) => Math.Abs(Math.IEEERemainder(x - y, 360)) / 60;
+        return new[] { Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y), Math.Abs(a.Z - b.Z), Turn(a.RotationX, b.RotationX), Turn(a.RotationY, b.RotationY),
+            Turn(a.RotationZ, b.RotationZ), Math.Abs(a.Scale - b.Scale), Math.Abs(a.Opacity - b.Opacity) }.Max();
     }
 
     [Test]
-    static void EveryAnimationRunsThroughTheSongWithoutJumps()
+    static void EveryReadyMadeLoopRepeatsWithoutJumps()
     {
-        const double step = 1 / 240.0;
-        foreach (var motion in Enum.GetValues<StageMotion>())
-            foreach (var enter in Enum.GetValues<StageEnter>())
+        foreach (var flat in new[] { false, true })
+            foreach (var preset in Enum.GetValues<LoopPreset>())
+                foreach (var mode in Enum.GetValues<LoopMode>())
+                    foreach (var ease in new LoopEase?[] { null, LoopEase.Flow, LoopEase.Linear, LoopEase.Smooth })
+                    {
+                        var loop = LoopAnimation.Create(preset, flat);
+                        loop.Mode = mode;
+                        if (ease is { } one) foreach (var key in loop.Keys) key.Ease = one;
+                        Assert.True(loop.Normalize() && loop.Keys.Count > 1);
+                        var step = loop.Seconds / 2000;
+                        var before = loop.At(0);
+                        for (var t = step; t < loop.Seconds * 4; t += step)
+                        {
+                            var now = loop.At(t);
+                            if (Gap(before, now) > 0.06) throw new Exception($"{preset} {mode} {ease} jumps at {t:F3}: {Gap(before, now)}");
+                            before = now;
+                        }
+                    }
+    }
+
+    [Test]
+    static void ALoopGoesThroughItsKeysAndStartsOver()
+    {
+        var loop = new LoopAnimation { Seconds = 4, Keys = { new LoopKey { At = 0.25, X = 1 }, new LoopKey { At = 0.75, X = -1, Ease = LoopEase.Linear } } };
+        Assert.Near(1, loop.At(1).X);
+        Assert.Near(-1, loop.At(3).X);
+        Assert.Near(0, loop.At(4).X); // halfway back from the last key to the first one
+        Assert.Near(1, loop.At(4001).X);
+        loop.Shift = 0.5;
+        Assert.Near(-1, loop.At(1).X);
+        loop.Shift = 0;
+        loop.Mode = LoopMode.PingPong;
+        Assert.Near(1, loop.At(0).X);
+        Assert.Near(-1, loop.At(4).X);
+        Assert.Near(-1, loop.At(5).X);
+        Assert.Near(1, loop.At(7).X);
+        loop.Keys[0].Ease = LoopEase.Hold;
+        Assert.Near(1, loop.At(2.9).X);
+        foreach (var t in new[] { double.NaN, double.PositiveInfinity, -3.7, 1e12 }) Assert.True(double.IsFinite(loop.At(t).X));
+        foreach (var mode in Enum.GetValues<LoopMode>())
+            for (var phase = 0.05; phase < 1; phase += 0.1)
             {
-                var o = new StageObject { Moments = SongMoments.Verses | SongMoments.Breaks };
-                o.Clips.Add(new StageClip { Part = SongMoments.Verses, Motion = motion, Enter = enter, Amount = 1, Speed = 1 });
-                o.Clips.Add(new StageClip { Part = SongMoments.Breaks, Motion = StageMotion.Float, Amount = 1 });
-                var before = StageAnimation.Apply(Matrix4x4.Identity, o, Song, 8);
-                for (var t = 8 + step; t < 80; t += step)
-                {
-                    var now = StageAnimation.Apply(Matrix4x4.Identity, o, Song, t);
-                    if (Gap(before, now) >= 0.2f) throw new Exception($"{motion}/{enter} jumps at {t:F2}: {Gap(before, now)}");
-                    before = now;
-                }
+                loop.Mode = mode;
+                loop.Shift = 0.3;
+                Assert.Near(phase, loop.Phase(loop.TimeAt(phase, 17.3)), 1e-6);
             }
     }
 
     [Test]
-    static void TheSameMotionInTwoPartsGoesOnWithoutStartingOver()
+    static void EditingKeysKeepsTheLoopInOrder()
     {
-        var o = new StageObject();
-        foreach (var part in new[] { SongMoments.Intro, SongMoments.Verses, SongMoments.Breaks, SongMoments.Outro })
-            o.Clips.Add(new StageClip { Part = part, Motion = StageMotion.Spin });
-        var whole = new StageObject { Clips = { new StageClip { Part = SongMoments.Verses, Motion = StageMotion.Spin } } };
-        foreach (var t in new[] { 7.9, 8.1, 40.2, 70, 89 })
-            Assert.True(Gap(StageAnimation.Apply(Matrix4x4.Identity, o, Song, t), StageAnimation.Apply(Matrix4x4.Identity, whole, Array.Empty<SongSection>(), t)) < 1e-3f);
+        var loop = LoopAnimation.Create(LoopPreset.Orbit, flat: false);
+        var pose = loop.PoseAt(0.4);
+        var key = loop.KeyAt(0.4);
+        Assert.Equal(5, loop.Keys.Count);
+        Assert.True(Gap(pose, key.Pose) < 1e-3);
+        Assert.True(ReferenceEquals(key, loop.KeyAt(0.405)));
+        loop.MoveKey(key, 0.9);
+        Assert.True(key.At is > 0.4 and < 0.5);
+        loop.MoveKey(loop.Keys[^1], 7);
+        Assert.Near(1, loop.Keys[^1].At);
+        for (var i = 0; i < 100; i++) loop.KeyAt(i / 100.0);
+        Assert.True(loop.Keys.Count <= LoopLimits.MaxKeys);
+        for (var i = 1; i < loop.Keys.Count; i++) Assert.True(loop.Keys[i].At > loop.Keys[i - 1].At);
+    }
+
+    [Test]
+    static void LoopsAreKeptInsideTheirLimits()
+    {
+        var wild = new LoopAnimation { Seconds = 0, Shift = double.NaN, Mode = (LoopMode)9 };
+        for (var i = 0; i < 90; i++) wild.Keys.Add(new LoopKey { At = 1 - i / 89.0, X = 1e9, Scale = double.NaN, Opacity = -4, RotationY = double.NegativeInfinity, Ease = (LoopEase)77 });
+        wild.Keys.Add(null!);
+        var s = new Stage3D { CameraLoop = new LoopAnimation() };
+        s.Objects.Add(new StageObject { Loop = wild, Enter = (StageEnter)50, StretchX = 1e9, Corner = double.NaN, PictureStyle = (StagePictureStyle)8, Asset = "../x.png" });
+        s.Objects.Add(new StageObject { Kind = StageKind.Lyrics, Loop = LoopAnimation.Create(LoopPreset.Spin, false) });
+        s.Objects.Add(new StageObject { Kind = StageKind.Model, Asset = "model-1.glb" });
+        s.Objects.Add(new StageObject { Kind = StageKind.Picture, Asset = "model-1.glb" });
+        s.Normalize(Hex, Font, name => name == "bg-1.png", name => name == "model-1.glb");
+        Assert.True(s.CameraLoop is null && s.Lyrics!.Loop is null);
+        Assert.Equal("model-1.glb", s.Objects[2].Asset);
+        Assert.Equal("", s.Objects[0].Asset + s.Objects[3].Asset);
+        var o = s.Objects[0];
+        Assert.True(o.Enter == StageEnter.Fade && o.PictureStyle == StagePictureStyle.Panel && o.StretchX <= 8 && double.IsFinite(o.Corner));
+        var loop = o.Loop!;
+        Assert.True(loop.Keys.Count is > 1 and <= LoopLimits.MaxKeys && loop.Seconds >= 0.2 && loop.Mode == LoopMode.Repeat && double.IsFinite(loop.Shift));
+        Assert.True(loop.Keys.All(k => k.X <= 16 && double.IsFinite(k.Scale + k.RotationY) && k.Opacity is >= 0 and <= 1 && k.Ease == LoopEase.Smooth));
+        var copy = s.Clone();
+        copy.Objects[0].Loop!.Keys[0].X = 3;
+        Assert.Near(16, loop.Keys[0].X);
+        var layer = new SceneLayer { Loop = LoopAnimation.Create(LoopPreset.Float, true) };
+        layer.Clone().Loop!.Seconds = 50;
+        Assert.Near(4, layer.Loop.Seconds);
     }
 
     [Test]
     static void AnObjectFliesInWhenItsPartStartsAndIsInPlaceAfterwards()
     {
-        var o = new StageObject { Moments = SongMoments.Breaks, Clips = { new StageClip { Part = SongMoments.Breaks, Enter = StageEnter.Fly } } };
-        Assert.True(StageAnimation.Apply(Matrix4x4.Identity, o, Song, 40).Translation.Z < -8);
-        Assert.Near(0, StageAnimation.Apply(Matrix4x4.Identity, o, Song, 45).Translation.Z);
-        Assert.True(StageAnimation.Apply(Matrix4x4.Identity, o, Song, 54.95).Translation.Z < -6);
-    }
-
-    [Test]
-    static void TheCameraGlidesFromOnePartToTheNext()
-    {
-        foreach (var move in Enum.GetValues<StageCameraMove>())
+        Matrix4x4 At(StageObject o, double t) => StageAnimation.Apply(Matrix4x4.Identity, o, LoopPose.Rest, Song, t);
+        var o = new StageObject { Moments = SongMoments.Breaks, Enter = StageEnter.Fly };
+        Assert.True(At(o, 40).Translation.Z < -8);
+        Assert.Near(0, At(o, 45).Translation.Z);
+        Assert.True(At(o, 54.95).Translation.Z < -6);
+        foreach (var enter in Enum.GetValues<StageEnter>())
         {
-            var s = new Stage3D { Move = StageCameraMove.Orbit, MoveAmount = 1 };
-            s.CameraClips.Add(new StageCameraClip { Part = SongMoments.Breaks, Move = move, Distance = 10, Yaw = 170, Pitch = 30 });
-            s.CameraClips.Add(new StageCameraClip { Part = SongMoments.Outro, Move = move, Distance = 4, Yaw = -170 });
-            Vector3? before = null;
-            for (var t = 0.0; t < 90; t += 1 / 120.0)
+            o.Enter = enter;
+            var before = At(o, 40);
+            for (var t = 40.0; t < 55; t += 1 / 240.0)
             {
-                var eye = StageAnimation.Camera(s, 1.78, Song, t, t).Eye;
-                if (before is { } b && Vector3.Distance(b, eye) > 0.35f) throw new Exception($"{move} jumps at {t:F2}: {Vector3.Distance(b, eye)}");
-                before = eye;
+                Assert.True(Gap(before, At(o, t)) < 0.2f);
+                before = At(o, t);
             }
         }
-        var plain = new Stage3D { Yaw = 20 };
-        Assert.Equal(StageMath.Camera(plain, 1.5, 3), StageAnimation.Camera(plain, 1.5, Song, 50, 3));
-    }
-
-    [Test]
-    static void ClipsAreKeptInsideTheirLimits()
-    {
-        var s = new Stage3D();
-        s.CameraClips.Add(new StageCameraClip { Part = SongMoments.Intro, Distance = -5, Move = (StageCameraMove)50, Yaw = double.NaN });
-        s.CameraClips.Add(new StageCameraClip { Part = SongMoments.Intro });
-        s.CameraClips.Add(new StageCameraClip { Part = SongMoments.Intro | SongMoments.Verses });
-        var o = new StageObject();
-        o.Clips.Add(new StageClip { Part = SongMoments.Verses, Speed = 1e6, Amount = double.NegativeInfinity, Motion = (StageMotion)99, Enter = (StageEnter)(-1) });
-        o.Clips.Add(new StageClip { Part = SongMoments.Verses });
-        o.Clips.Add(new StageClip { Part = SongMoments.None });
-        s.Objects.Add(o);
-        s.Normalize(Hex, Font);
-        Assert.Equal(1, s.CameraClips.Count);
-        Assert.Near(2, s.CameraClips[0].Distance);
-        Assert.Near(0, s.CameraClips[0].Yaw);
-        Assert.Equal(1, o.Clips.Count);
-        Assert.Near(4, o.Clips[0].Speed);
-        Assert.True(o.Clips[0].IsPlain && o.Clips[0].Amount is >= 0 and <= 1);
-        var copy = s.Clone();
-        copy.Objects[0].Clips[0].Speed = 2;
-        copy.CameraClips[0].Distance = 9;
-        Assert.Near(4, o.Clips[0].Speed);
-        Assert.Near(2, s.CameraClips[0].Distance);
+        Assert.Equal(Matrix4x4.Identity, StageAnimation.Apply(Matrix4x4.Identity, o, LoopPose.Rest, Array.Empty<SongSection>(), 3));
     }
 }

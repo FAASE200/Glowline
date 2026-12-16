@@ -31,14 +31,51 @@ public partial class App
 
         window.DebugSetStage(DemoStage(), 0);
         await Task.Delay(1200);
-        // The timeline: a clip of an object, then the camera.
-        window.DebugSelectClip(DemoTitle, SongMoments.Verses);
+        // The timeline of the loops: an element, one of its keys, then the camera.
+        window.DebugSelectLoop(DemoTitle);
         await Task.Delay(1400);
-        Shot("clip-object");
-        window.DebugSelectClip("#camera", SongMoments.Breaks);
+        Shot("loop-object");
+        window.DebugDockPage(motion: true);
+        await Task.Delay(400);
+        Shot("loop-inspector");
+        window.DebugSelectLoop(DemoTitle, key: 1);
+        await Task.Delay(600);
+        Shot("loop-key");
+        window.DebugScrollInspector(5000);
+        await Task.Delay(300);
+        Shot("loop-key-inspector");
+        window.DebugSelectLoop("#camera");
         await Task.Delay(1400);
-        Shot("clip-camera");
-        window.DebugSelectClip(DemoTitle, SongMoments.Intro);
+        Shot("loop-camera");
+
+        // Files of the user: pictures in 2D and 3D, and a model.
+        var files = Path.Combine(dir, "files");
+        Directory.CreateDirectory(files);
+        window.DebugSetStage(new Stage3D { Distance = 7, Move = StageCameraMove.Still });
+        foreach (var (file, solid) in new[] { (QaFiles.Poster(files), true), (QaFiles.Picture(files), true), (QaFiles.Model(files), true), (QaFiles.Picture(files, "sticker.png"), false) })
+            await window.DebugImportAsync(file, solid);
+        foreach (var extra in (Environment.GetEnvironmentVariable("GLOWLINE_QA_FILES") ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries)) await window.DebugImportAsync(extra, true);
+        window.DebugEditStage(s =>
+        {
+            for (var i = 0; i < s.Objects.Count; i++) s.Objects[i].X = (i - (s.Objects.Count - 1) / 2.0) * 2.1;
+        });
+        window.DebugDirectorTab("Media");
+        await Task.Delay(2500);
+        Shot("files");
+        window.DebugDockPage(motion: false);
+        window.DebugSelectLoop("1");
+        await Task.Delay(700);
+        Shot("files-picture");
+        window.DebugSelectLoop("2");
+        await Task.Delay(700);
+        Shot("files-model");
+        window.DebugEditVisualizer(v => v.Layers[^1].Loop = LoopAnimation.Create(LoopPreset.Swing, flat: true));
+        window.DebugSelectLoop("layer", key: 1);
+        await Task.Delay(700);
+        Shot("files-flat-loop");
+        window.DebugEditVisualizer(v => v.Layers.Clear());
+        window.DebugDockPage(motion: false);
+        window.DebugSetStage(DemoStage(), 0);
         foreach (var tab in new[] { "Designs", "Background", "Elements", "Text", "Stage:Objects", "Stage:Scene", "Stage:Quality", "Sound", "Ai" })
         {
             window.DebugDirectorTab(tab);
@@ -123,6 +160,36 @@ public partial class App
         window.DebugSetStage(new Stage3D());
         window.DebugSetVisualizer(false, null, editing: false);
         await Task.Delay(400);
+    }
+
+    /// <summary>GLOWLINE_QA_ENGINE=1: the 3D engine must not be in memory until a design has something in 3D.</summary>
+    static async Task SnapshotEngineAsync(FullscreenWindow window)
+    {
+        void Tell(string when) => Log.Write($"engine {when}: {FullscreenWindow.DebugEngine()} | {window.DebugStage()}");
+        Tell("start");
+        window.DebugSetVisualizer(true, "", editing: false);
+        await Task.Delay(2500);
+        Tell("design without 3D");
+        window.DebugSetVisualizer(true, "", editing: true);
+        foreach (var tab in new[] { "Designs", "Media", "Background", "Elements", "Text", "Sound" })
+        {
+            window.DebugDirectorTab(tab);
+            await Task.Delay(900);
+            Tell("editing without 3D, " + tab);
+        }
+        window.DebugEditVisualizer(v => v.Layers.Add(new SceneLayer { Kind = SceneLayerKind.Shape, Loop = LoopAnimation.Create(LoopPreset.Spin, flat: true) }));
+        await Task.Delay(1500);
+        Tell("a flat loop");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        window.DebugSetStage(DemoStage(), 0);
+        while (!window.DebugStageDrawn && clock.ElapsedMilliseconds < 8000) await Task.Delay(15);
+        Log.Write($"engine: first 3D picture after {clock.ElapsedMilliseconds} ms");
+        await Task.Delay(2500);
+        Tell("with 3D");
+        window.DebugSetStage(new Stage3D());
+        await Task.Delay(2500);
+        Tell("3D removed");
+        window.DebugSetVisualizer(false, null, editing: false);
     }
 
     /// <summary>Made-up verses, with a time for every word when asked.</summary>
@@ -279,13 +346,11 @@ public partial class App
     static Stage3D DemoStage()
     {
         var stage = new Stage3D();
-        stage.CameraClips.Add(new StageCameraClip { Part = SongMoments.Breaks, Move = StageCameraMove.Orbit, Distance = 8.5, Pitch = 18 });
-        stage.CameraClips.Add(new StageCameraClip { Part = SongMoments.Intro, Move = StageCameraMove.Push, Distance = 5, Yaw = -20 });
+        stage.CameraLoop = new LoopAnimation { Seconds = 8, Keys = { new LoopKey { RotationY = -10 }, new LoopKey { At = 0.5, RotationY = 10, Scale = 1.1 } } };
         stage.Objects.Add(new StageObject { Id = DemoTitle, Name = "Title", Text = "{title}", Finish = StageFinish.Metal, Color = "#FFC46B", Roughness = 0.2, Y = 1.15, Sway = 0.4,
-            Clips = { new StageClip { Part = SongMoments.Verses, Motion = StageMotion.Swing, Amount = 0.2 }, new StageClip { Part = SongMoments.Breaks, Motion = StageMotion.Bounce } } });
+            Loop = new LoopAnimation { Seconds = 4, Keys = { new LoopKey { Y = -0.1 }, new LoopKey { At = 0.35, Y = 0.15, RotationZ = 3 }, new LoopKey { At = 0.7, RotationZ = -3 } } } });
         stage.Objects.Add(new StageObject { Name = "Cover", Kind = StageKind.Shape, Shape = StageShape.Card, Cover = true, X = -2.3, Y = -0.5, RotationY = 24, Depth = 0.3, Scale = 1.1, Bob = 0.4 });
-        stage.Objects.Add(new StageObject { Name = "Ring", Kind = StageKind.Shape, Shape = StageShape.Torus, Finish = StageFinish.Neon, Color = "#3DC8FF", Depth = 0.06, X = 2.4, Y = -0.6, RotationX = 60, SpinZ = 20, Moments = SongMoments.Verses,
-            Clips = { new StageClip { Part = SongMoments.Verses, Enter = StageEnter.Fly, Motion = StageMotion.Orbit, Amount = 0.2 } } });
+        stage.Objects.Add(new StageObject { Name = "Ring", Kind = StageKind.Shape, Shape = StageShape.Torus, Finish = StageFinish.Neon, Color = "#3DC8FF", Depth = 0.06, X = 2.4, Y = -0.6, RotationX = 60, SpinZ = 20, Enter = StageEnter.Fly, Loop = LoopAnimation.Create(LoopPreset.Pulse, flat: false) });
         stage.Objects.Add(new StageObject { Name = "Gem", Kind = StageKind.Shape, Shape = StageShape.Gem, Finish = StageFinish.Glass, Color = "#9FE8FF", X = 2.4, Y = -0.6, Scale = 0.7, SpinY = 30, Moments = SongMoments.Intro | SongMoments.Breaks });
         return stage;
     }

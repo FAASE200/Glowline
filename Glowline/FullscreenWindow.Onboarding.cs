@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -284,7 +285,12 @@ public partial class FullscreenWindow
             new() { Title = Loc.T("DesignTourLayersTitle"), Body = Loc.T("DesignTourLayersBody"),
                     Target = () => DirectorInspector, Enter = () => OpenVisualizerMenu(VisualizerMenuKind.Lyrics) },
             new() { Title = Loc.T("DirectorTourTimelineTitle"), Body = Loc.T("DirectorTourTimelineBody"),
-                    Target = () => DirectorTimeline, Enter = CloseVisualizerMenu },
+                    Target = () => DirectorInspector, Enter = () =>
+                    {
+                        _dockMotion = true;
+                        if (Visualizer.Layers.FirstOrDefault() is { } layer) SelectLayer(layer.Id);
+                        else CloseVisualizerMenu();
+                    } },
             new() { Title = Loc.T("DesignTourSaveTitle"), Body = Loc.T("DesignTourSaveBody"),
                     Target = () => DirectorLibrary, Enter = () => ShowDirectorTab(DirectorTab.Designs) },
             new() { Title = Loc.T("DesignTourDoneTitle"), Body = Loc.T("DesignTourDoneBody"),

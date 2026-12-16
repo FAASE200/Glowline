@@ -941,6 +941,7 @@ public partial class App : Application
                 Log.Write("scene (off): " + fullscreen.DebugScene());
             }
 
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_ENGINE") == "1") await SnapshotEngineAsync(fullscreen);
             // GLOWLINE_QA_DIRECTOR=1 captures the Director with a 3D design: every tab, every shape and finish, both themes, playing.
             if (Environment.GetEnvironmentVariable("GLOWLINE_QA_DIRECTOR") == "1") await SnapshotDirectorAsync(fullscreen, dir);
             // GLOWLINE_QA_MCP=1 opens the line for AI apps until the file "stop" appears in the folder of the pictures.

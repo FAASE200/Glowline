@@ -15,6 +15,8 @@ public static class StageEdits
 {
     static readonly HashSet<string> SceneKeys = Keys(McpTools.SetScene);
     static readonly HashSet<string> ObjectKeys = Keys(McpTools.AddObjects, "objects");
+    static readonly HashSet<string> LoopKeys = new() { "seconds", "mode", "shift", "keys" };
+    static readonly HashSet<string> KeyKeys = new() { "at", "ease", "x", "y", "z", "rotationX", "rotationY", "rotationZ", "scale", "opacity", "glow" };
     static readonly HashSet<string> LyricKeys = new() { "lines", "lineWidth", "lineGap", "lineAlign", "lineMotion", "otherLines", "sungColor", "sungGlow", "sungLift", "hideFlat" };
 
     static HashSet<string> Keys(string tool, string? list = null)
@@ -55,6 +57,22 @@ public static class StageEdits
                     moments |= PartOf(part);
                 into["moments"] = (int)moments;
             }
+            else if (key is "loop" or "cameraLoop")
+            {
+                var loop = value as JsonObject ?? throw new InvalidDataException($"'{key}' must be a JSON object.");
+                Check(loop, LoopKeys, $"'{key}'");
+                var keys = loop["keys"] as JsonArray ?? throw new InvalidDataException($"'{key}' needs its 'keys'. An empty list removes it.");
+                foreach (var one in keys) Check(one as JsonObject ?? throw new InvalidDataException("Every key must be a JSON object."), KeyKeys, "A key");
+                if (keys.Count == 0) into.Remove(key);
+                else into[key] = loop.DeepClone();
+            }
+            else if (key == "asset")
+            {
+                var name = value is JsonValue v && v.TryGetValue<string>(out var text) ? text : throw new InvalidDataException("'asset' must be a text.");
+                if (name.Length > 0 && VisualizerMediaStore.Resolve(name) is null && VisualizerMediaStore.ResolveModel(name) is null)
+                    throw new InvalidDataException($"Glowline has no file called '{Short(name)}'. Use the name that add_model gave or one that get_design shows.");
+                into[key] = name;
+            }
             else into[key] = value!.DeepClone();
         }
     }
@@ -86,11 +104,13 @@ public static class StageEdits
         {
             var fields = node as JsonObject ?? throw new InvalidDataException("Every object must be a JSON object.");
             Check(fields, ObjectKeys, "An object");
-            if (!fields.ContainsKey("kind")) throw new InvalidDataException("An object needs its 'kind': Text, Shape or Lyrics.");
+            if (!fields.ContainsKey("kind")) throw new InvalidDataException("An object needs its 'kind': Text, Shape, Lyrics, Picture or Model.");
             var id = fields.ContainsKey("id") ? TextOf(fields["id"], "id") : SceneLayer.NewId();
             if (id.Length > 24 || !id.All(char.IsAsciiLetterOrDigit)) throw new InvalidDataException("An id may only have up to 24 letters and digits.");
             if (!used.Add(id)) throw new InvalidDataException($"There is already an object with the id '{id}'.");
             CheckKind(fields, TextOf(fields["kind"], "kind"));
+            if ((string?)fields["kind"] == nameof(StageKind.Model) && (fields["asset"] is not { } model || TextOrNothing(model).Length == 0))
+                throw new InvalidDataException("A Model needs its 'asset': make one with add_model.");
             var item = new JsonObject();
             Merge(item, fields);
             item["id"] = id;
@@ -130,9 +150,18 @@ public static class StageEdits
     {
         if (kind != nameof(StageKind.Lyrics) && fields.FirstOrDefault(f => LyricKeys.Contains(f.Key)).Key is { } key)
             throw new InvalidDataException($"'{key}' is only for objects of kind Lyrics.");
-        if (kind == nameof(StageKind.Lyrics) && fields.ContainsKey("clips"))
-            throw new InvalidDataException("The Lyrics object follows the song by itself and has no clips; use 'lineMotion'.");
+        if (kind == nameof(StageKind.Lyrics) && fields.ContainsKey("loop"))
+            throw new InvalidDataException("The Lyrics object follows the song by itself and has no loop; use 'lineMotion'.");
+        foreach (var (field, owner) in new[] { ("ownLook", nameof(StageKind.Model)), ("pictureStyle", nameof(StageKind.Picture)), ("corner", nameof(StageKind.Picture)) })
+            if (fields.ContainsKey(field) && kind != owner) throw new InvalidDataException($"'{field}' is only for objects of kind {owner}.");
+        if (fields["asset"] is { } asset && TextOrNothing(asset) is { Length: > 0 } file)
+        {
+            if (kind is not (nameof(StageKind.Model) or nameof(StageKind.Picture) or nameof(StageKind.Shape))) throw new InvalidDataException("'asset' is only for objects of kind Model, Picture or Shape.");
+            if (VisualizerMediaStore.SanitizeModelName(file).Length > 0 != (kind == nameof(StageKind.Model))) throw new InvalidDataException("A Model needs a model, and a Picture or a Shape needs a picture.");
+        }
     }
+
+    static string TextOrNothing(JsonNode node) => node is JsonValue v && v.TryGetValue<string>(out var text) ? text : "";
 
     static StageObject Find(Stage3D stage, string id)
     {

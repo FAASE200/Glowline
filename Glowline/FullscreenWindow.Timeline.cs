@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Shapes;
 using Glowline.Controls;
 using Glowline.Localization;
 using Glowline.Models;
@@ -13,27 +13,24 @@ using Glowline.Services;
 
 namespace Glowline;
 
-// The Director's timeline animates the 3D stage: the camera and every 3D object have a row with a clip for each part of
-// the song, which says whether it is shown there, how it comes in and how it moves. Flat elements are listed in their tab.
+// The Director's timeline is for the loops of the 2D and 3D elements and of the camera: one bar for each, with its keys.
+// It has nothing to do with the song and it is only there while something has a loop. Every element is listed in its tab.
 public partial class FullscreenWindow
 {
     const string RowBackground = "#background";
     const string RowCamera = "#camera";
 
     bool _cameraSelected;
-    /// <summary>The part of the song whose clip is being edited.</summary>
-    SongMoments _clipPart = SongMoments.Verses;
     StackPanel? _elementList;
 
     readonly TimelineModel _timeline = new();
     TimelineRuler? _ruler;
     TimelineLanes? _lanes;
-    Canvas? _playhead;
-    readonly TranslateTransform _playheadShift = new();
-    double? _scrubbing;
-    DateTime _scrubSeekAt;
-    (int Count, double First, double Last, double Duration) _timelineKey = (-1, 0, 0, 0);
-    string _timelineTrack = "";
+    TimelineHeads? _rulerHead, _laneHeads;
+    PlayPauseIcon? _loopIcon;
+    TextBlock? _loopClock;
+    Button? _keyAdd, _keyDelete;
+    string _directorTrack = "";
 
     static readonly Color HueLyrics = Color.FromRgb(0x5B, 0x7C, 0xFF);
     static readonly Color HueCredits = Color.FromRgb(0x3D, 0xB8, 0xA5);
@@ -44,55 +41,83 @@ public partial class FullscreenWindow
 
     void WireTimeline()
     {
-        _timeline.PartName = MomentName;
-        // The whole song: every part and its clip at a glance.
-        _timeline.SetZoom(0, 0);
-        DirectorZoom.Value = _timeline.Zoom;
         _ruler = new TimelineRuler(_timeline);
+        _rulerHead = new TimelineHeads(_timeline, ruler: true);
         _lanes = new TimelineLanes(_timeline);
+        _laneHeads = new TimelineHeads(_timeline, ruler: false);
         DirectorRulerHost.Children.Add(_ruler);
+        DirectorRulerHost.Children.Add(_rulerHead);
         DirectorLanesHost.Children.Add(_lanes);
+        DirectorLanesHost.Children.Add(_laneHeads);
 
-        // The playhead crosses the ruler and every row.
-        _playhead = new Canvas { RenderTransform = _playheadShift };
-        var line = new Rectangle { Width = 1.5, Height = 4000 };
-        var head = new Polygon { Points = new PointCollection { new(-5, 0), new(6.5, 0), new(6.5, 7), new(0.75, 13), new(-5, 7) } };
-        line.SetResourceReference(Shape.FillProperty, "SettingsInk");
-        head.SetResourceReference(Shape.FillProperty, "SettingsInk");
-        _playhead.Children.Add(line);
-        _playhead.Children.Add(head);
-        DirectorPlayheadHost.Children.Add(_playhead);
-
-        _ruler.Scrubbed += (time, done) =>
+        _loopIcon = new PlayPauseIcon { Width = 14, Height = 14 };
+        var play = new Button { Content = _loopIcon, Width = 32, Height = 28, Style = (Style)FindResource("SettingsIconAction"), ToolTip = Loc.T("LoopPlayTip") };
+        play.Click += (_, __) => ToggleLoops();
+        _loopClock = new TextBlock { FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 12, 1), MinWidth = 78 };
+        System.Windows.Documents.Typography.SetNumeralAlignment(_loopClock, FontNumeralAlignment.Tabular);
+        _loopClock.SetResourceReference(TextBlock.ForegroundProperty, "SettingsMuted");
+        Button Tool(string key, Action click)
         {
-            _scrubbing = done ? null : time;
-            // While dragging, the player follows a few times per second; the last place always counts.
-            if (!done && (DateTime.UtcNow - _scrubSeekAt).TotalMilliseconds < 180) return;
-            _scrubSeekAt = DateTime.UtcNow;
-            _ = SeekToAsync(time);
+            var button = new Button { Content = Loc.T(key), Padding = new Thickness(10, 4, 10, 4), FontSize = 11.5, Margin = new Thickness(0, 0, 6, 0), Style = (Style)FindResource("SettingsAction"), ToolTip = Loc.T(key + "Tip") };
+            button.Click += (_, __) => click();
+            return button;
+        }
+        _keyAdd = Tool("LoopKeyAdd", AddLoopKeyHere);
+        _keyDelete = Tool("LoopKeyDelete", () => DeleteLoopKey());
+        foreach (var one in new UIElement[] { play, _loopClock, _keyAdd, _keyDelete }) DirectorTimelineTools.Children.Add(one);
+
+        _ruler.Scrubbed += seconds =>
+        {
+            if ((_timeline.Rows.FirstOrDefault(r => r.Selected) ?? _timeline.Rows.FirstOrDefault()) is not { } row) return;
+            _keyAt = null;
+            _loopHeld = true;
+            GoToMoment(row.Loop, Math.Min(1, seconds / row.Loop.Seconds));
+            KeyChanged();
         };
-        _lanes.RowPressed += (key, part) =>
+        _lanes.MomentPressed += (key, at) =>
         {
-            if (part != SongMoments.None) _clipPart = part;
             SelectRow(key);
-            // The same row again, another clip.
-            RefreshDockValues();
-            RebuildTimeline();
-            PlayClipPreview();
+            if (LoopOf(key) is not { } loop) return;
+            _keyAt = null;
+            _loopHeld = true;
+            GoToMoment(loop, at);
+            KeyChanged();
         };
-        _lanes.PartToggled += ToggleRowPart;
+        _lanes.KeyPressed += SelectLoopKey;
+        _lanes.KeyAsked += (key, at) =>
+        {
+            SelectRow(key);
+            AddLoopKey(key, at);
+        };
+        _lanes.KeyMoved += (key, one, at, done) =>
+        {
+            if (LoopOf(key) is not { } loop) return;
+            // Sticks to the start, the end, the middle and the quarters, unless Alt is held.
+            if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Alt) && Math.Round(at * 4) / 4 is var near && Math.Abs(at - near) < 0.012) at = near;
+            loop.MoveKey(one, at);
+            _keyAt = one.At;
+            GoToMoment(loop, one.At);
+            LoopEdited(key, done);
+            UpdateKeyInRows();
+            BuilderValuesChanged();
+        };
+        _lanes.LengthChanged += (key, seconds, done) =>
+        {
+            if (LoopOf(key) is not { } loop) return;
+            loop.Seconds = LoopLimits.Seconds.Clamp(Math.Round(seconds / 0.05) * 0.05);
+            LoopEdited(key, done);
+            _lanes.InvalidateVisual();
+            BuilderValuesChanged();
+            if (done) RebuildTimeline();
+        };
         DirectorZoom.ValueChanged += (_, e) =>
         {
-            if (_loadingVisualizerMenu) return;
-            ZoomTimeline(e.NewValue, _lyrics.GetAdjustedPosition());
+            if (!_loadingVisualizerMenu) ZoomTimeline(e.NewValue, _timeline.From + _timeline.Span / 2);
         };
         DirectorTimeline.PreviewMouseWheel += (_, e) =>
         {
             if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
-            {
-                var x = Mouse.GetPosition(_ruler).X;
-                ZoomTimeline(_timeline.Zoom + (e.Delta > 0 ? 0.08 : -0.08), _timeline.Time(x, _ruler.ActualWidth));
-            }
+                ZoomTimeline(_timeline.Zoom + (e.Delta > 0 ? 0.08 : -0.08), _timeline.Time(Mouse.GetPosition(_ruler).X, _ruler.ActualWidth));
             else if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
             {
                 _timeline.MoveTo(_timeline.From - Math.Sign(e.Delta) * _timeline.Span * 0.12);
@@ -101,6 +126,7 @@ public partial class FullscreenWindow
             else return;
             e.Handled = true;
         };
+        DirectorTimelineHint.Text = Loc.T("LoopTimelineHint");
     }
 
     async System.Threading.Tasks.Task SeekToAsync(double lyricsTime)
@@ -126,92 +152,79 @@ public partial class FullscreenWindow
         _lanes?.InvalidateVisual();
     }
 
-    // ------------------------------------------------------------------ the song
-
-    /// <summary>Takes the length, the parts and the lines of the song that is playing; true when something changed.</summary>
-    bool SyncTimelineSong()
-    {
-        var sections = Sections();
-        var duration = SongDuration();
-        var synced = sections.Count > 0;
-        if (duration <= 0) duration = synced ? sections[^1].End : 180;
-        var key = synced ? (_lines.Count, _lines[0].Time, _lines[^1].Time, duration) : (0, 0.0, 0.0, duration);
-        if (key == _timelineKey) return false;
-        _timelineKey = key;
-        _timeline.Sections = sections;
-        _timeline.SetDuration(duration);
-        DirectorTimelineHint.Text = Loc.T(synced ? "DirectorClipsHint" : "DirectorClipsNoSync");
-        return true;
-    }
-
-    /// <summary>Every frame while the Director is open: the clock, the playhead and a song that changed.</summary>
+    /// <summary>Every frame while the Director is open: the clock of the song under the picture and the loops.</summary>
     void UpdateTimeline()
     {
-        if (_ruler is null || _playhead is null) return;
         var track = _lyrics.Track is { } t ? t.Title + "\n" + t.Artist : "";
-        if (track != _timelineTrack)
+        if (track != _directorTrack)
         {
-            _timelineTrack = track;
+            _directorTrack = track;
             UpdateDirectorSong();
         }
-        if (SyncTimelineSong()) RedrawTimeline();
-
-        var position = _scrubbing ?? _lyrics.GetAdjustedPosition();
-        var width = _ruler.ActualWidth;
-        if (_scrubbing is null && _lyrics.IsPlaying && !_ruler.IsMouseOver && !(_lanes?.IsMouseOver ?? false)
-            && (position < _timeline.From || position > _timeline.From + _timeline.Span * 0.97) && _timeline.Span < _timeline.Duration)
-        {
-            // It turns the page instead of sliding, so the bars stay still while the song plays.
-            _timeline.MoveTo(position - _timeline.Span * 0.04);
-            RedrawTimeline();
-        }
-        var x = _timeline.X(Math.Clamp(position, 0, _timeline.Duration), width);
-        var shown = x >= -1 && x <= width + 1 ? Visibility.Visible : Visibility.Hidden;
-        if (_playhead.Visibility != shown) _playhead.Visibility = shown;
-        if (Math.Abs(_playheadShift.X - x) > 0.2) _playheadShift.X = x;
-
-        var clock = _scrubbing is { } to ? _lyrics.GetSeekPosition(to) : _lyrics.GetDisplayPosition();
-        var time = $"{FormatClock(Math.Max(0, clock))}  /  {FormatClock(_timeline.Duration)}";
+        var length = SongDuration();
+        var time = length > 0 ? $"{FormatClock(Math.Max(0, _lyrics.GetDisplayPosition()))}  /  {FormatClock(length)}" : "";
         if (DirectorTime.Text != time) DirectorTime.Text = time;
-        var part = SongSections.IndexAt(_timeline.Sections, position);
-        var name = part < 0 ? "" : MomentName(_timeline.Sections[part].Kind);
+        var sections = Sections();
+        var name = SongSections.IndexAt(sections, _lyrics.GetAdjustedPosition()) is var part and >= 0 ? MomentName(sections[part].Kind) : "";
         if (DirectorPart.Text != name) DirectorPart.Text = name;
         if (DirectorPlayIcon.Playing != _lyrics.IsPlaying) DirectorPlayIcon.Playing = _lyrics.IsPlaying;
+
+        if (_timeline.Rows.Count == 0) return;
+        _rulerHead!.Show(_loopTime);
+        _laneHeads!.Show(_loopTime);
+        if (_loopIcon!.Playing != LoopsRun) _loopIcon.Playing = LoopsRun;
+        var row = _timeline.Rows.FirstOrDefault(r => r.Selected) ?? _timeline.Rows[0];
+        var clock = string.Create(CultureInfo.CurrentCulture, $"{(row.KeyAt ?? row.Loop.Phase(_loopTime)) * row.Loop.Seconds:0.00} / {row.Loop.Seconds:0.##} s");
+        if (_loopClock!.Text != clock) _loopClock.Text = clock;
     }
 
     // ------------------------------------------------------------------ rows
 
-    /// <summary>Rebuilds the rows: the camera, then the 3D objects with the last one added on top.</summary>
+    /// <summary>Rebuilds the rows: what is in front first and the camera at the end. Without loops there is no timeline and the picture takes its room.</summary>
     void RebuildTimeline()
     {
         if (!_directorOpen || _lanes is null) return;
-        SyncTimelineSong();
         FillElementList();
         var rows = new List<TimelineRow>();
         DirectorRowLabels.Children.Clear();
-
-        var camera = new Dictionary<SongMoments, string>();
-        foreach (var c in Stage.CameraClips) camera[c.Part] = CameraMoveName(c.Move);
-        rows.Add(new TimelineRow(RowCamera, SongMoments.All, HueCamera, _cameraSelected, Stage.Visible, true, _clipPart, camera));
-        DirectorRowLabels.Children.Add(BuildRowLabel(RowCamera, "\uE714", Loc.T("StageCamera"), HueCamera, _cameraSelected, Stage.Visible, null, false, null, null));
-
-        for (var i = Stage.Objects.Count - 1; i >= 0; i--)
+        void Add(string key, LoopAnimation loop, Color hue, bool selected, bool visible, FrameworkElement label)
         {
-            var o = Stage.Objects[i];
-            // The lyrics follow the song by themselves; they are in the list of elements.
-            if (o.Kind == StageKind.Lyrics) continue;
-            var clips = new Dictionary<SongMoments, string>();
-            foreach (var c in o.Clips)
-                if (!c.IsPlain) clips[c.Part] = ClipName(c);
-            var (selected, visible) = (o.Id == _selectedStageId, o.Visible && Stage.Visible);
-            rows.Add(new TimelineRow(o.Id, o.Moments, HueStage, selected, visible, false, _clipPart, clips));
-            DirectorRowLabels.Children.Add(StageRowLabel(o));
+            rows.Add(new TimelineRow(key, loop, hue, selected, visible, selected ? SelectedLoopKey?.At : null));
+            DirectorRowLabels.Children.Add(label);
         }
+        for (var i = Stage.Objects.Count - 1; i >= 0; i--)
+            if (Stage.Objects[i] is { Loop: { } loop } o) Add(o.Id, loop, HueStage, o.Id == _selectedStageId, o.Visible && Stage.Visible, StageRowLabel(o));
+        foreach (var layer in Visualizer.Layers.OrderByDescending(l => l.Order))
+            if (layer.Loop is { } loop) Add(layer.Id, loop, HueLayer, layer.Id == _selectedLayerId, layer.Visible, LayerRowLabel(layer));
+        if (Stage is { HasObjects: true, CameraLoop: { } around }) Add(RowCamera, around, HueCamera, _cameraSelected, Stage.Visible, CameraRowLabel());
 
-        _timeline.EmptyText = rows.Count > 1 ? "" : Loc.T("DirectorClipsEmpty");
+        var before = _timeline.Rows.Count;
         _timeline.Rows = rows;
+        _timeline.Fit();
         _lanes.InvalidateMeasure();
         RedrawTimeline();
+        UpdateKeyTools();
+        if (before != rows.Count) LayoutDirector(animate: before == 0 != (rows.Count == 0));
+    }
+
+    /// <summary>The height the timeline needs; 0 while nothing has a loop.</summary>
+    double TimelineHeight(double window) => _timeline.Rows.Count == 0 ? 0
+        : Math.Round(Math.Min(38 + 30 + _timeline.Rows.Count * TimelineLanes.RowHeight + 26, Math.Max(168, window * 0.32)));
+
+    /// <summary>Only the key in use changed: the diamonds are drawn again without touching the labels.</summary>
+    void UpdateKeyInRows()
+    {
+        _timeline.Rows = _timeline.Rows.Select(r => r with { KeyAt = r.Selected ? SelectedLoopKey?.At : null }).ToList();
+        _lanes?.InvalidateVisual();
+        UpdateKeyTools();
+    }
+
+    void UpdateKeyTools()
+    {
+        if (_keyAdd is null) return;
+        var loop = SelectedLoop;
+        _keyAdd.IsEnabled = loop is not null && loop.Keys.Count < LoopLimits.MaxKeys && SelectedLoopKey is null;
+        _keyDelete!.IsEnabled = SelectedLoopKey is not null && loop!.Keys.Count > 1;
     }
 
     FrameworkElement StageRowLabel(StageObject o) =>
@@ -219,7 +232,14 @@ public partial class FullscreenWindow
             () => { o.Visible = !o.Visible; if (o.Visible) Stage.Visible = true; SyncScene(); StageEdited(); BuilderRefresh(structure: true); },
             o.Locked, () => { o.Locked = !o.Locked; StageEdited(); UpdateStageSelection(); RebuildTimeline(); }, StackStage);
 
-    /// <summary>The flat elements of the design, the one in front first. They are always there, so they are a list and not a timeline.</summary>
+    FrameworkElement LayerRowLabel(SceneLayer layer) =>
+        BuildRowLabel(layer.Id, LayerGlyph(layer.Kind), layer.Name.Length > 0 ? layer.Name : LayerKindName(layer.Kind), HueLayer, layer.Id == _selectedLayerId, layer.Visible,
+            () => { layer.Visible = !layer.Visible; SceneLayerEdited(layer); UpdateSceneSelection(); RebuildTimeline(); },
+            layer.Locked, () => { layer.Locked = !layer.Locked; SceneLayerEdited(layer); SetSceneEditing(true); RebuildTimeline(); }, layer.Id);
+
+    FrameworkElement CameraRowLabel() => BuildRowLabel(RowCamera, "\uE714", Loc.T("StageCamera"), HueCamera, _cameraSelected, Stage.Visible, null, false, null, null);
+
+    /// <summary>Everything the design has, what is in front first.</summary>
     void FillElementList()
     {
         if (_elementList is null || _directorTab != DirectorTab.Elements) return;
@@ -237,115 +257,12 @@ public partial class FullscreenWindow
                     () => { SetCreditsVisible(!v.ShowCredits); LoadVisualizerMenu(); RebuildTimeline(); }, false, null, key));
             else if (key == StackStage)
             {
-                if (Stage.Lyrics is { } lyrics) _elementList.Children.Add(StageRowLabel(lyrics));
+                for (var i = Stage.Objects.Count - 1; i >= 0; i--) _elementList.Children.Add(StageRowLabel(Stage.Objects[i]));
+                _elementList.Children.Add(CameraRowLabel());
             }
-            else if (v.Layers.FirstOrDefault(l => l.Id == key) is { } layer)
-                _elementList.Children.Add(BuildRowLabel(key, LayerGlyph(layer.Kind), layer.Name.Length > 0 ? layer.Name : LayerKindName(layer.Kind), HueLayer, layer.Id == _selectedLayerId, layer.Visible,
-                    () => { layer.Visible = !layer.Visible; SceneLayerEdited(layer); UpdateSceneSelection(); RebuildTimeline(); },
-                    layer.Locked, () => { layer.Locked = !layer.Locked; SceneLayerEdited(layer); SetSceneEditing(true); RebuildTimeline(); }, key));
+            else if (v.Layers.FirstOrDefault(l => l.Id == key) is { } layer) _elementList.Children.Add(LayerRowLabel(layer));
         }
         _elementList.Children.Add(BuildRowLabel(RowBackground, "\uE91B", Loc.T("VisualizerBackground"), HueBackground, false, true, null, false, null, null));
-    }
-
-    // ------------------------------------------------------------------ clips
-
-    static string EnterName(StageEnter enter) => Loc.T("StageEnter" + enter);
-    static string MotionName(StageMotion motion) => Loc.T("StageMotion" + motion);
-    static string CameraMoveName(StageCameraMove move) => Loc.T("StageMove" + move);
-    static string ClipName(StageClip c) => c.Motion == StageMotion.None ? EnterName(c.Enter)
-        : c.Enter == StageEnter.Fade ? MotionName(c.Motion) : EnterName(c.Enter) + " + " + MotionName(c.Motion);
-
-    /// <summary>While the song is paused, a clip that was picked or changed plays for a few seconds so it can be seen.</summary>
-    double _clipPreview = double.NaN;
-    const double ClipPreviewSeconds = 5;
-
-    void PlayClipPreview() => _clipPreview = 0;
-
-    /// <summary>The place in the song the stage is animated for.</summary>
-    double StagePosition(double dt)
-    {
-        var position = _scrubbing ?? _lyrics.GetAdjustedPosition();
-        if (double.IsNaN(_clipPreview)) return position;
-        _clipPreview += dt;
-        if (!_visualizerEditing || _lyrics.IsPlaying || _scrubbing is not null || _clipPreview > ClipPreviewSeconds) _clipPreview = double.NaN;
-        else if (Sections().Count == 0) return _clipPreview;
-        else
-            foreach (var section in Sections())
-                if (section.Kind == _clipPart) return section.Start + Math.Min(_clipPreview, section.Length);
-        return position;
-    }
-
-    // In a small window the inspector is narrow and three names in a row would be cut.
-    int _clipColumns;
-    int ClipColumns => VisualizerLayer.ActualWidth < 1560 ? 2 : 3;
-
-    void ClipPartPicker(Panel host)
-    {
-        VizSegments(host, "StageClipPart", SongMomentKinds.Select(m => (m, (object)MomentName(m))).ToArray(), 2, () => _clipPart, v =>
-        {
-            _clipPart = v;
-            RebuildTimeline();
-            PlayClipPreview();
-            Dispatcher.BeginInvoke(RefreshDockValues);
-        });
-    }
-
-    /// <summary>How an object comes in and moves in the chosen part of the song.</summary>
-    void BuildClipEditor(Panel host, StageObject o)
-    {
-        host.Children.Add(DockHeading("StageAnimation"));
-        ClipPartPicker(host);
-        StageClip Clip() => o.Clips.FirstOrDefault(c => c.Part == _clipPart) ?? new StageClip { Part = _clipPart };
-        void Change(Action<StageClip> edit, bool rename)
-        {
-            var clip = Clip();
-            if (!o.Clips.Contains(clip)) o.Clips.Add(clip);
-            edit(clip);
-            StageEdited();
-            PlayClipPreview();
-            if (rename) RebuildTimeline();
-        }
-        VizSegments(host, "StageClipEnter", Enum.GetValues<StageEnter>().Select(e => (e, (object)EnterName(e))).ToArray(), ClipColumns, () => Clip().Enter, v => Change(c => c.Enter = v, true), "StageClipEnterTip");
-        VizSegments(host, "StageClipMotion", Enum.GetValues<StageMotion>().Select(m => (m, (object)MotionName(m))).ToArray(), ClipColumns, () => Clip().Motion, v => Change(c => c.Motion = v, true));
-        VizSlider(host, "StageClipAmount", 0, 100, () => Clip().Amount * 100, v => Change(c => c.Amount = v / 100, false), Percent);
-        VizSlider(host, "StageClipSpeed", 10, 400, () => Clip().Speed * 100, v => Change(c => c.Speed = v / 100, false), Percent);
-    }
-
-    /// <summary>The camera of the chosen part of the song.</summary>
-    void BuildCameraInspector(Panel host)
-    {
-        host.Children.Add(VizHint("StageCameraClipHint"));
-        ClipPartPicker(host);
-        StageCameraClip? Own() => Stage.CameraClips.FirstOrDefault(c => c.Part == _clipPart);
-        StageCameraClip Clip() => Own() ?? StageCameraClip.From(Stage, _clipPart);
-        void Change(Action<StageCameraClip> edit, bool rename = false)
-        {
-            var clip = Clip();
-            if (Own() is null) { Stage.CameraClips.Add(clip); rename = true; }
-            edit(clip);
-            StageEdited();
-            PlayClipPreview();
-            if (!rename) return;
-            RebuildTimeline();
-            Dispatcher.BeginInvoke(RefreshDockValues);
-        }
-        VizSwitch(host, "StageCameraOwn", () => Own() is not null, on =>
-        {
-            if (on) Change(_ => { }, true);
-            else
-            {
-                Stage.CameraClips.RemoveAll(c => c.Part == _clipPart);
-                StageEdited();
-                RebuildTimeline();
-                Dispatcher.BeginInvoke(RefreshDockValues);
-            }
-        });
-        VizSegments(host, "StageMoveTitle", Enum.GetValues<StageCameraMove>().Select(m => (m, (object)CameraMoveName(m))).ToArray(), ClipColumns, () => Clip().Move, v => Change(c => c.Move = v, true));
-        VizSlider(host, "StageDistance", 200, 2000, () => Clip().Distance * 100, v => Change(c => c.Distance = v / 100), v => (v / 100).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture));
-        VizSlider(host, "StageYaw", -180, 180, () => Clip().Yaw, v => Change(c => c.Yaw = Math.Round(v)), Degrees);
-        VizSlider(host, "StagePitch", -80, 80, () => Clip().Pitch, v => Change(c => c.Pitch = Math.Round(v)), Degrees);
-        VizSlider(host, "StageClipAmount", 0, 100, () => Clip().MoveAmount * 100, v => Change(c => c.MoveAmount = v / 100), Percent);
-        VizSlider(host, "StageClipSpeed", 10, 300, () => Clip().MoveSpeed * 100, v => Change(c => c.MoveSpeed = v / 100), Percent);
     }
 
     // ------------------------------------------------------------------ labels
@@ -364,11 +281,11 @@ public partial class FullscreenWindow
 
     static string LayerGlyph(SceneLayerKind kind) => kind switch
     {
-        SceneLayerKind.Cover => "",
-        SceneLayerKind.Image => "",
-        SceneLayerKind.Text => "",
-        SceneLayerKind.Shape => "",
-        _ => "",
+        SceneLayerKind.Cover => "\uE93C",
+        SceneLayerKind.Image => "\uE91B",
+        SceneLayerKind.Text => "\uE8D2",
+        SceneLayerKind.Shape => "\uF158",
+        _ => "\uE9D9",
     };
 
     static string StageObjectName(StageObject o) => o.Name.Length > 0 ? o.Name : StageKindName(o);
@@ -377,10 +294,12 @@ public partial class FullscreenWindow
     {
         StageKind.Text => Loc.T("StageText"),
         StageKind.Lyrics => Loc.T("StageLyrics"),
+        StageKind.Picture => Loc.T("StagePicture"),
+        StageKind.Model => Loc.T("StageModel"),
         _ => StageShapeName(o.Shape),
     };
 
-    static string StageGlyph(StageObject o) => o.Kind switch { StageKind.Text => "\uE8D2", StageKind.Lyrics => "\uE8D6", _ => "\uF158" };
+    static string StageGlyph(StageObject o) => o.Kind switch { StageKind.Text => "\uE8D2", StageKind.Lyrics => "\uE8D6", StageKind.Picture => "\uE91B", _ => "\uF158" };
 
     FrameworkElement BuildRowLabel(string key, string glyph, string title, Color hue, bool selected, bool visible,
         Action? toggleVisible, bool locked, Action? toggleLock, string? stack)
@@ -415,17 +334,17 @@ public partial class FullscreenWindow
         var hover = new List<UIElement>();
         if (stack is not null)
         {
-            hover.Add(RowButton("", "SceneMoveFront", () => ReorderStack(stack, +1)));
-            hover.Add(RowButton("", "SceneMoveBack", () => ReorderStack(stack, -1)));
+            hover.Add(RowButton("\uE70E", "SceneMoveFront", () => ReorderStack(stack, +1)));
+            hover.Add(RowButton("\uE70D", "SceneMoveBack", () => ReorderStack(stack, -1)));
         }
         if (toggleLock is not null)
         {
-            var button = RowButton(locked ? "" : "", "SceneToggleLock", toggleLock);
+            var button = RowButton(locked ? "\uE72E" : "\uE785", "SceneToggleLock", toggleLock);
             if (!locked) hover.Add(button);
             else tools.Children.Add(button);
         }
         for (var i = 0; i < hover.Count; i++) tools.Children.Insert(i, hover[i]);
-        if (toggleVisible is not null) tools.Children.Add(RowButton(visible ? "" : "", "SceneToggleVisible", toggleVisible));
+        if (toggleVisible is not null) tools.Children.Add(RowButton(visible ? "\uE7B3" : "\uED1A", "SceneToggleVisible", toggleVisible));
 
         void Show(bool on)
         {
@@ -465,22 +384,5 @@ public partial class FullscreenWindow
         }
         else if (Stage.Objects.Any(o => o.Id == key)) SelectStage(key);
         else SelectLayer(key);
-    }
-
-    void ToggleRowPart(string key, SongMoments part)
-    {
-        if (Stage.Objects.FirstOrDefault(o => o.Id == key) is { } o)
-        {
-            o.Moments ^= part;
-            StageEdited();
-        }
-        else if (Visualizer.Layers.FirstOrDefault(l => l.Id == key) is { } layer)
-        {
-            layer.Moments ^= part;
-            SceneLayerEdited(layer, restyle: false);
-        }
-        else return;
-        BuilderValuesChanged();
-        RebuildTimeline();
     }
 }

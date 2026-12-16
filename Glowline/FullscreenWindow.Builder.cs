@@ -12,10 +12,10 @@ using Glowline.Services;
 namespace Glowline;
 
 // The Director: the design editor laid out like a video editor. Library on the left, the picture in the middle,
-// the settings of what is selected on the right and the song at the bottom. The picture is the visualizer itself, made smaller.
+// the settings of what is selected on the right and, when something has a loop, the timeline at the bottom. The picture is the visualizer itself, made smaller.
 public partial class FullscreenWindow
 {
-    enum DirectorTab { Designs, Background, Elements, Text, Stage, Sound, Ai }
+    enum DirectorTab { Designs, Media, Background, Elements, Text, Stage, Sound, Ai }
 
     const double DirectorTop = 50;
     const double DirectorTransport = 48;
@@ -48,6 +48,7 @@ public partial class FullscreenWindow
         foreach (var (tab, glyph, key) in new[]
         {
             (DirectorTab.Designs, "", "DirectorTabDesigns"),
+            (DirectorTab.Media, "\uE8B7", "DirectorTabMedia"),
             (DirectorTab.Background, "", "VisualizerBackground"),
             (DirectorTab.Elements, "", "DirectorTabElements"),
             (DirectorTab.Text, "", "SceneKindText"),
@@ -74,6 +75,7 @@ public partial class FullscreenWindow
         DirectorNextButton.Click += async (_, __) => await _media.SkipNextAsync();
         DirectorQualityButton.Click += (_, __) => ShowStageSection(StageSection.Quality);
         StageQualityService.Changed += OnStageQualityChanged;
+        Rendering.Stage.StageAssets.Ready += OnStageFileReady;
         WireTimeline();
     }
 
@@ -89,7 +91,8 @@ public partial class FullscreenWindow
             UpdateDirectorSong();
             UpdateUndoButtons();
             DirectorQualityChanged();
-            MeasureStageQuality();
+            // The 3D engine is only for designs that use it (and for the tab that offers it).
+            if (Stage.HasObjects) MeasureStageQuality();
             ShowDirectorTab(_directorTab);
             RebuildDock();
             RebuildTimeline();
@@ -102,7 +105,7 @@ public partial class FullscreenWindow
             _libraryLoaders.Clear();
             DirectorInspectorBody.Children.Clear();
             DirectorDynamic.Children.Clear();
-            _scrubbing = null;
+            (_keyAt, _loopHeld) = (null, false);
         }
         LayoutDirector(animate: true);
     }
@@ -125,24 +128,25 @@ public partial class FullscreenWindow
         {
             var left = Math.Round(Math.Clamp(w * 0.225, 316, 420));
             var right = Math.Round(Math.Clamp(w * 0.185, 262, 350));
-            var bottom = Math.Round(Math.Clamp(h * 0.29, 184, 360));
+            var bottom = TimelineHeight(h);
+            DirectorTimeline.Visibility = bottom > 0 ? Visibility.Visible : Visibility.Collapsed;
             DirectorLeftColumn.Width = new GridLength(left);
             DirectorRightColumn.Width = new GridLength(right);
-            DirectorTimelineRow.Height = new GridLength(bottom);
-            var room = new Rect(left + 8, DirectorTop, Math.Max(40, w - left - right - 16), Math.Max(40, h - DirectorTop - DirectorTransport - bottom));
+            DirectorTimelineRow.Height = new GridLength(Math.Max(8, bottom));
+            var room = new Rect(left + 8, DirectorTop, Math.Max(40, w - left - right - 16), Math.Max(40, h - DirectorTop - DirectorTransport - Math.Max(8, bottom)));
             scale = Math.Min(room.Width / w, room.Height / h);
             x = Math.Round(room.X + (room.Width - w * scale) / 2);
             y = Math.Round(room.Y + (room.Height - h * scale) / 2);
             DirectorPreview.Width = Math.Round(w * scale) + 2;
             DirectorPreview.Height = Math.Round(h * scale) + 2;
-            DirectorTimelineHint.Visibility = w < 1180 ? Visibility.Collapsed : Visibility.Visible;
+            DirectorTimelineHint.Visibility = w < 1500 ? Visibility.Collapsed : Visibility.Visible;
             DirectorSong.Visibility = w < 1080 ? Visibility.Collapsed : Visibility.Visible;
             DirectorPart.Visibility = room.Width < 420 ? Visibility.Collapsed : Visibility.Visible;
         }
         _editorScale = scale;
-        if (_directorOpen && _clipColumns != ClipColumns)
+        if (_directorOpen && _dockColumns != DockColumns)
         {
-            _clipColumns = ClipColumns;
+            _dockColumns = DockColumns;
             Dispatcher.BeginInvoke(RebuildDock);
         }
         VisualizerLayer.Clip = _directorOpen ? new RectangleGeometry(new Rect(0, 0, w, h), 8 / scale, 8 / scale) : null;
@@ -231,6 +235,9 @@ public partial class FullscreenWindow
             case DirectorTab.Designs:
                 _ = RefreshVisualizerLibraryAsync();
                 break;
+            case DirectorTab.Media:
+                BuildControls(_libraryLoaders, () => BuildMediaTab(DirectorDynamic));
+                break;
             case DirectorTab.Background:
                 LoadVisualizerMenu();
                 break;
@@ -241,6 +248,7 @@ public partial class FullscreenWindow
                 BuildControls(_libraryLoaders, () => BuildTextTab(DirectorDynamic));
                 break;
             case DirectorTab.Stage:
+                MeasureStageQuality();
                 BuildControls(_libraryLoaders, () => BuildStageTab(DirectorDynamic));
                 break;
             case DirectorTab.Sound:
@@ -313,7 +321,7 @@ public partial class FullscreenWindow
         host.Children.Add(grid);
 
         host.Children.Add(DockHeading("DirectorText3D"));
-        BuildStageTiles(host, StageSampleText);
+        BuildStageTiles(host, StageSampleText, among2D: true);
 
         host.Children.Add(DockHeading("DirectorTextSong"));
         var song = TileGrid();
@@ -440,6 +448,7 @@ public partial class FullscreenWindow
     {
         if (!_directorOpen) return;
         _openReaction = null;
+        (_keyAt, _loopHeld) = (null, false);
         RebuildDock();
         DirectorInspectorScroll.ScrollToTop();
         RebuildTimeline();
@@ -588,7 +597,7 @@ public partial class FullscreenWindow
                 return true;
             case System.Windows.Input.Key.Left or System.Windows.Input.Key.Right when !ctrl && !inSlider:
                 var by = (shift ? 10 : 2) * (e.Key == System.Windows.Input.Key.Left ? -1 : 1);
-                _ = SeekToAsync(Math.Clamp(_lyrics.GetAdjustedPosition() + by, 0, _timeline.Duration));
+                _ = SeekToAsync(Math.Clamp(_lyrics.GetAdjustedPosition() + by, 0, Math.Max(1, SongDuration())));
                 return true;
             case System.Windows.Input.Key.Home when !inSlider:
                 _ = SeekToAsync(0);

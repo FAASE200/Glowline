@@ -1,8 +1,10 @@
 namespace Glowline.Models;
 
 // Saved as numbers: new values go at the end.
-public enum StageKind { Text, Shape, Lyrics }
+public enum StageKind { Text, Shape, Lyrics, Picture, Model }
 public enum StageShape { Cube, Sphere, Torus, Cylinder, Cone, Capsule, Gem, Star, Heart, Card, Disc, Knot }
+/// <summary>The body of a picture on the stage: a solid panel, its own outline made solid, or only the picture with its see-through parts.</summary>
+public enum StagePictureStyle { Panel, Cutout, Clear }
 public enum StageFinish { Matte, Plastic, Metal, Chrome, Neon, Glass }
 public enum StageLight { Studio, Sunset, Neon, Ice, Soft }
 /// <summary>How one lyric line gives way to the next.</summary>
@@ -17,6 +19,8 @@ public static class StageLimits
 {
     public const int MaxObjects = 24;
     public const int MaxTextLength = 60;
+    /// <summary>Different model files in one design.</summary>
+    public const int MaxModels = 6;
 
     public static readonly StudioRange Position = new(-8, 8, 0);
     public static readonly StudioRange Scale = new(0.05, 6, 1);
@@ -30,7 +34,8 @@ public static class StageLimits
     public static readonly StudioRange Spin = new(-180, 180, 0);
     public static readonly StudioRange Sway = new(0, 1, 0);
 
-    public static readonly StudioRange ClipSpeed = new(0.1, 4, 1);
+    public static readonly StudioRange Stretch = new(0.05, 8, 1);
+    public static readonly StudioRange Corner = new(0, 0.5, 0.06);
 
     // 3D lyrics.
     public const int MaxLines = 5;
@@ -53,7 +58,7 @@ public static class StageLimits
     public static readonly StudioRange Order = new(-1000, 1000, -1);
 }
 
-/// <summary>One thing on the 3D stage: solid letters, a solid shape (which may wear the song's cover) or the lyrics.</summary>
+/// <summary>One thing on the 3D stage: solid letters, a solid shape, a picture, an imported model or the lyrics.</summary>
 public sealed class StageObject
 {
     public string Id { get; set; } = SceneLayer.NewId();
@@ -70,8 +75,16 @@ public sealed class StageObject
     public VisualizerTextCase Case { get; set; } = VisualizerTextCase.Normal;
 
     public StageShape Shape { get; set; } = StageShape.Cube;
-    /// <summary>The shape wears the song's cover.</summary>
+    /// <summary>A shape or a picture that shows the song's cover.</summary>
     public bool Cover { get; set; }
+
+    /// <summary>The user's own file, by its name in the media folder: the picture of a picture or a shape, or the model.</summary>
+    public string Asset { get; set; } = "";
+    public StagePictureStyle PictureStyle { get; set; } = StagePictureStyle.Panel;
+    /// <summary>How round the corners of a picture are, as a share of its short side.</summary>
+    public double Corner { get; set; } = StageLimits.Corner.Default;
+    /// <summary>A model keeps the colors and materials of its file; otherwise it takes the finish and color chosen here.</summary>
+    public bool OwnLook { get; set; } = true;
 
     // Lyrics (one object per stage): the synced lines of the song, lit word by word.
     public int Lines { get; set; } = StageLimits.DefaultLines;
@@ -106,6 +119,10 @@ public sealed class StageObject
     public double Y { get; set; }
     public double Z { get; set; }
     public double Scale { get; set; } = 1;
+    /// <summary>Wider, taller or deeper than it is.</summary>
+    public double StretchX { get; set; } = 1;
+    public double StretchY { get; set; } = 1;
+    public double StretchZ { get; set; } = 1;
     public double RotationX { get; set; }
     public double RotationY { get; set; }
     public double RotationZ { get; set; }
@@ -119,19 +136,28 @@ public sealed class StageObject
 
     public List<SceneReaction> Reactions { get; set; } = new();
 
-    /// <summary>What it does in each part of the song (one clip per part at most).</summary>
-    public List<StageClip> Clips { get; set; } = new();
+    /// <summary>How it comes in when it is only shown in some parts of a song.</summary>
+    public StageEnter Enter { get; set; } = StageEnter.Fade;
+
+    /// <summary>The animation that repeats, if it has one.</summary>
+    public LoopAnimation? Loop { get; set; }
+
+    /// <summary>It shows a picture: one of the user's or the cover, which is also what a picture without a file shows.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Wears => Kind == StageKind.Picture || Kind == StageKind.Shape && (Cover || Asset.Length > 0);
 
     public StageObject Clone()
     {
         var copy = (StageObject)MemberwiseClone();
         copy.Reactions = Reactions.Select(r => r.Clone()).ToList();
-        copy.Clips = Clips.Select(c => c.Clone()).ToList();
+        copy.Loop = Loop?.Clone();
         return copy;
     }
 
     /// <summary>Puts every value inside what the renderer supports; false when the object is unusable and should be dropped.</summary>
-    public bool Normalize(Func<string, bool> isHexColor, Func<string, string> cleanFont)
+    /// <param name="isPicture">Says whether a name is one of a stored picture; without it pictures are dropped.</param>
+    /// <param name="isModel">The same for models.</param>
+    public bool Normalize(Func<string, bool> isHexColor, Func<string, string> cleanFont, Func<string, bool>? isPicture = null, Func<string, bool>? isModel = null)
     {
         if (!Enum.IsDefined(Kind)) return false;
         if (string.IsNullOrWhiteSpace(Id) || Id.Length > 24 || !Id.All(char.IsAsciiLetterOrDigit)) Id = SceneLayer.NewId();
@@ -143,6 +169,15 @@ public sealed class StageObject
         if (!Enum.IsDefined(Case)) Case = VisualizerTextCase.Normal;
         if (!Enum.IsDefined(Shape)) Shape = StageShape.Cube;
         if (!Enum.IsDefined(Finish)) Finish = StageFinish.Plastic;
+        Asset ??= "";
+        var known = Kind switch { StageKind.Model => isModel, StageKind.Shape or StageKind.Picture => isPicture, _ => null };
+        if (known?.Invoke(Asset) != true) Asset = "";
+        if (!Enum.IsDefined(PictureStyle)) PictureStyle = StagePictureStyle.Panel;
+        Corner = StageLimits.Corner.Clamp(Corner);
+        StretchX = StageLimits.Stretch.Clamp(StretchX);
+        StretchY = StageLimits.Stretch.Clamp(StretchY);
+        StretchZ = StageLimits.Stretch.Clamp(StretchZ);
+        if (!Enum.IsDefined(Enter)) Enter = StageEnter.Fade;
         Color = isHexColor(Color) ? Color : "#FFFFFF";
         Lines = Math.Clamp(Lines, 1, StageLimits.MaxLines);
         LineWidth = StageLimits.LineWidth.Clamp(LineWidth);
@@ -173,8 +208,8 @@ public sealed class StageObject
         Reactions = (Reactions ?? new List<SceneReaction>()).Where(r => r is not null)
             .Take(SceneLimits.MaxReactionsPerLayer).ToList();
         foreach (var r in Reactions) r.Normalize();
-        Clips = (Clips ?? new List<StageClip>()).Where(c => c is not null && StageAnimation.IsPart(c.Part)).DistinctBy(c => c.Part).ToList();
-        foreach (var c in Clips) c.Normalize();
+        // The lyrics move with the song; everything else may have a loop.
+        if (Kind == StageKind.Lyrics || Loop?.Normalize() != true) Loop = null;
         return true;
     }
 }
@@ -196,8 +231,8 @@ public sealed class Stage3D
     public StageCameraMove Move { get; set; } = StageCameraMove.Sway;
     public double MoveSpeed { get; set; } = 1;
     public double MoveAmount { get; set; } = 0.5;
-    /// <summary>Another camera for a part of the song (one per part at most); the rest use the one above.</summary>
-    public List<StageCameraClip> CameraClips { get; set; } = new();
+    /// <summary>The loop of the camera: turns go around the stage and size brings it closer.</summary>
+    public LoopAnimation? CameraLoop { get; set; }
     /// <summary>The beat pushes the camera in a little (0 off).</summary>
     public double BeatPush { get; set; }
 
@@ -219,17 +254,17 @@ public sealed class Stage3D
     {
         var copy = (Stage3D)MemberwiseClone();
         copy.Objects = Objects.Select(o => o.Clone()).ToList();
-        copy.CameraClips = CameraClips.Select(c => c.Clone()).ToList();
+        copy.CameraLoop = CameraLoop?.Clone();
         return copy;
     }
 
-    public void Normalize(Func<string, bool> isHexColor, Func<string, string> cleanFont)
+    public void Normalize(Func<string, bool> isHexColor, Func<string, string> cleanFont, Func<string, bool>? isPicture = null, Func<string, bool>? isModel = null)
     {
         var kept = new List<StageObject>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var o in (Objects ?? new List<StageObject>()).Where(o => o is not null).Take(StageLimits.MaxObjects))
         {
-            if (!o.Normalize(isHexColor, cleanFont)) continue;
+            if (!o.Normalize(isHexColor, cleanFont, isPicture, isModel)) continue;
             if (o.Kind == StageKind.Lyrics && kept.Any(k => k.Kind == StageKind.Lyrics)) continue;
             if (!ids.Add(o.Id)) { o.Id = SceneLayer.NewId(); ids.Add(o.Id); }
             kept.Add(o);
@@ -244,8 +279,7 @@ public sealed class Stage3D
         MoveSpeed = StageLimits.MoveSpeed.Clamp(MoveSpeed);
         MoveAmount = StageLimits.MoveAmount.Clamp(MoveAmount);
         BeatPush = StageLimits.Sway.Clamp(BeatPush);
-        CameraClips = (CameraClips ?? new List<StageCameraClip>()).Where(c => c is not null && StageAnimation.IsPart(c.Part)).DistinctBy(c => c.Part).ToList();
-        foreach (var c in CameraClips) c.Normalize();
+        if (CameraLoop?.Normalize() != true) CameraLoop = null;
         if (!Enum.IsDefined(Light)) Light = StageLight.Studio;
         LightColor = isHexColor(LightColor) ? LightColor : "";
         LightPower = StageLimits.LightPower.Clamp(LightPower);

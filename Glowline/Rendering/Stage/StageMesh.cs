@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Numerics;
 using System.Windows;
 using System.Windows.Media;
 using Glowline.Models;
+using Glowline.Services;
 using LibTessDotNet;
 
 namespace Glowline.Rendering.Stage;
@@ -12,8 +14,8 @@ namespace Glowline.Rendering.Stage;
 /// <summary>A solid body made of triangles. Built by the processor; it knows nothing about graphics cards.</summary>
 public sealed class StageMesh
 {
-    /// <summary>Floats per corner: place (3), direction (3), picture place (2), how much of the cover it wears (1).</summary>
-    public const int Stride = 9;
+    /// <summary>Floats per corner: place (3), direction (3), picture place (2), how much of the picture it wears (1), color (4 bytes in 1).</summary>
+    public const int Stride = 10;
 
     /// <summary>Letters wider than this shrink to fit, so a long song title never leaves the picture.</summary>
     public const float MaxTextWidth = 6.2f;
@@ -21,19 +23,35 @@ public sealed class StageMesh
     readonly List<float> _corners = new();
     readonly List<uint> _triangles = new();
 
-    public float[] Corners => _corners.ToArray();
-    public uint[] Triangles => _triangles.ToArray();
-    public int TriangleCount => _triangles.Count / 3;
+    // A model comes complete.
+    readonly float[]? _allCorners;
+    readonly uint[]? _allTriangles;
+
+    /// <summary>A stretch of a model with its own look.</summary>
+    public readonly record struct Part(uint First, uint Count, SolidMaterial Look);
+
+    public StageMesh() { }
+
+    StageMesh(float[] corners, uint[] triangles, IReadOnlyList<Part> parts, Vector3 min, Vector3 max) =>
+        (_allCorners, _allTriangles, Parts, Min, Max) = (corners, triangles, parts, min, max);
+
+    /// <summary>Empty when the whole body looks the same.</summary>
+    public IReadOnlyList<Part> Parts { get; } = Array.Empty<Part>();
+    public float[] Corners => _allCorners ?? _corners.ToArray();
+    public uint[] Triangles => _allTriangles ?? _triangles.ToArray();
+    public int TriangleCount => (_allTriangles?.Length ?? _triangles.Count) / 3;
     /// <summary>How much memory it takes, in numbers of 4 bytes.</summary>
-    public int Size => _corners.Count + _triangles.Count;
+    public int Size => (_allCorners?.Length ?? _corners.Count) + TriangleCount * 3;
     public Vector3 Min { get; private set; } = new(float.MaxValue);
     public Vector3 Max { get; private set; } = new(float.MinValue);
-    public bool IsEmpty => _triangles.Count == 0;
+    public bool IsEmpty => TriangleCount == 0;
+
+    static readonly float White = BitConverter.UInt32BitsToSingle(uint.MaxValue);
 
     uint Corner(Vector3 p, Vector3 n, Vector2 uv = default, float cover = 0)
     {
         var index = (uint)(_corners.Count / Stride);
-        _corners.AddRange(new[] { p.X, p.Y, p.Z, n.X, n.Y, n.Z, uv.X, uv.Y, cover });
+        _corners.AddRange(new[] { p.X, p.Y, p.Z, n.X, n.Y, n.Z, uv.X, uv.Y, cover, White });
         Min = Vector3.Min(Min, p);
         Max = Vector3.Max(Max, p);
         return index;
@@ -44,9 +62,82 @@ public sealed class StageMesh
     void Quad(uint a, uint b, uint c, uint d) { Triangle(a, b, c); Triangle(a, c, d); }
 
     /// <param name="font">The font of letters that don't choose their own.</param>
-    public static StageMesh For(StageObject o, string text, FontFamily? font = null) => o.Kind == StageKind.Text
-        ? Text(text, o.Font.Length > 0 || font is null ? new FontFamily(o.Font.Length > 0 ? o.Font : "Segoe UI") : font, o.Weight, (float)o.Depth, (float)o.Bevel)
-        : Shape(o.Shape, (float)o.Depth, (float)o.Bevel);
+    public static StageMesh For(StageObject o, string text, FontFamily? font = null) => o.Kind switch
+    {
+        StageKind.Text => Text(text, o.Font.Length > 0 || font is null ? new FontFamily(o.Font.Length > 0 ? o.Font : "Segoe UI") : font, o.Weight, (float)o.Depth, (float)o.Bevel),
+        StageKind.Picture => Picture(o, StageAssets.Picture(o.Asset)),
+        StageKind.Model => StageAssets.Model(o.Asset)?.Mesh ?? new StageMesh(),
+        _ => Shape(o.Shape, (float)o.Depth, (float)o.Bevel),
+    };
+
+    // ------------------------------------------------------------------
+    // The user's own pictures and models
+
+    /// <summary>A picture as a solid panel, cut out along its own edge, or alone in the air. Its longest side is 2 units.</summary>
+    /// <param name="picture">Null for the song's cover, which is square.</param>
+    static StageMesh Picture(StageObject o, StagePicture? picture)
+    {
+        var aspect = picture?.Aspect ?? 1;
+        var half = aspect >= 1 ? new Vector2(1, 1 / aspect) : new Vector2(aspect, 1);
+        Vector2 Uv(Vector2 p, float facing) => new(0.5f + p.X * facing / half.X / 2, 0.5f - p.Y / half.Y / 2);
+        var (depth, bevel) = (Math.Max(0.02f, (float)o.Depth), (float)o.Bevel * Math.Min(0.06f, Math.Min(half.X, half.Y) * 0.2f));
+        switch (o.PictureStyle)
+        {
+            case StagePictureStyle.Clear:
+                var mesh = new StageMesh();
+                var line = RoundedRect(half, (float)o.Corner, steps: 12);
+                for (var facing = -1; facing <= 1; facing += 2)
+                {
+                    var n = new Vector3(0, 0, facing);
+                    var middle = mesh.Corner(default, n, new Vector2(0.5f), 1);
+                    var first = middle + 1;
+                    foreach (var p in line) mesh.Corner(new Vector3(p, 0), n, Uv(p, facing), 1);
+                    for (uint i = 0; i < line.Length; i++)
+                    {
+                        var next = first + (i + 1) % (uint)line.Length;
+                        if (facing > 0) mesh.Triangle(middle, first + i, next);
+                        else mesh.Triangle(middle, next, first + i);
+                    }
+                }
+                return mesh;
+            case StagePictureStyle.Cutout when picture is { Outline.Count: > 0 }:
+                // Both sides show the picture, turned so each half of it stays over its own place.
+                return Extrude(picture.Outline.Select(c => c.Select(p => new Vector2(p.X * 2 * half.X, p.Y * 2 * half.Y)).ToArray()).ToList(),
+                    depth, bevel * 0.6f, rings: 2, (p, _) => Uv(p, 1));
+            default:
+                return Extrude(new[] { RoundedRect(half, (float)o.Corner, steps: 12) }, depth, bevel, rings: 3, Uv);
+        }
+    }
+
+    static Vector2[] RoundedRect(Vector2 half, float corner, int steps)
+    {
+        var radius = Math.Clamp(corner, 0.002f, 0.5f) * 2 * Math.Min(half.X, half.Y) * 0.999f;
+        var points = new List<Vector2>();
+        for (var c = 0; c < 4; c++)
+        {
+            var center = new Vector2(c is 0 or 3 ? half.X - radius : radius - half.X, c < 2 ? half.Y - radius : radius - half.Y);
+            for (var i = 0; i <= steps; i++)
+            {
+                var a = (c + i / (float)steps) * MathF.PI / 2;
+                points.Add(center + new Vector2(MathF.Cos(a), MathF.Sin(a)) * radius);
+            }
+        }
+        return points.ToArray();
+    }
+
+    /// <summary>A model that was already opened, as it is.</summary>
+    public static StageMesh From(SolidModel m)
+    {
+        var count = m.Corners.Length / SolidModel.Stride;
+        var corners = new float[count * Stride];
+        for (var i = 0; i < count; i++)
+        {
+            Array.Copy(m.Corners, i * SolidModel.Stride, corners, i * Stride, 8);
+            corners[i * Stride + 8] = 1;
+            corners[i * Stride + 9] = m.Corners[i * SolidModel.Stride + 8];
+        }
+        return new StageMesh(corners, m.Indices, m.Parts.Select(p => new Part((uint)p.FirstIndex, (uint)p.Indices, p.Material)).ToList(), m.Min, m.Max);
+    }
 
     public static StageMesh Shape(StageShape shape, float depth, float bevel) => shape switch
     {
@@ -145,7 +236,8 @@ public sealed class StageMesh
     // ------------------------------------------------------------------
     // Flat outlines given a body, with rounded edges
 
-    static StageMesh Extrude(IReadOnlyList<Vector2[]> contours, float depth, float bevel, int rings)
+    /// <param name="picture">Where a point of the front (+1) or the back (-1) is on the picture it wears.</param>
+    static StageMesh Extrude(IReadOnlyList<Vector2[]> contours, float depth, float bevel, int rings, Func<Vector2, float, Vector2>? picture = null)
     {
         var mesh = new StageMesh();
         if (contours.Count == 0) return mesh;
@@ -169,7 +261,7 @@ public sealed class StageMesh
         var side = Math.Max(size.X, size.Y);
         var middle = (min + max) / 2;
         // The cover keeps its shape: the picture is a square around the outline.
-        Vector2 Uv(Vector2 p, float facing) => new((p.X - middle.X) * facing / side + 0.5f, 0.5f - (p.Y - middle.Y) / side);
+        Vector2 Uv(Vector2 p, float facing) => picture?.Invoke(p, facing) ?? new((p.X - middle.X) * facing / side + 0.5f, 0.5f - (p.Y - middle.Y) / side);
 
         var caps = new Tess();
         foreach (var c in contours)

@@ -24,10 +24,10 @@ internal static partial class SelfTest
         var stage = new Stage3D { Distance = 9 };
         stage.Objects.Add(new StageObject { Id = "mine", Kind = StageKind.Shape, Locked = true, Color = "#123456" });
         var (added, ids) = StageEdits.Add(stage, Json("""
-            {"objects":[{"id":"a","kind":"Shape","shape":"Gem","parts":["Intro","Breaks"],"clips":[{"part":"Breaks","enter":"Fly"}]},{"kind":"Text","text":"{title}"}]}
+            {"objects":[{"id":"a","kind":"Shape","shape":"Gem","parts":["Intro","Breaks"],"enter":"Fly","loop":{"seconds":6,"keys":[{"at":0},{"at":0.5,"rotationY":90,"scale":1.5}]}},{"kind":"Text","text":"{title}"}]}
             """));
         check(added.Objects.Count == 3 && ids.Count == 2 && ids[0] == "a" && added.Distance == 9 && added.Objects[0].Color == "#123456" &&
-              added.Objects[1].Moments == (SongMoments.Intro | SongMoments.Breaks) && added.Objects[1].Clips[0].Enter == StageEnter.Fly,
+              added.Objects[1].Moments == (SongMoments.Intro | SongMoments.Breaks) && added.Objects[1] is { Enter: StageEnter.Fly, Loop: { Seconds: 6, Keys: [{ Scale: 1 }, { RotationY: 90, Scale: 1.5 }] } },
             "an AI app adds 3D objects and leaves the rest alone");
         var normal = new StageObject();
         var plain = added.Objects[2];
@@ -35,8 +35,10 @@ internal static partial class SelfTest
               plain.Bevel == normal.Bevel && plain.Moments == normal.Moments,
             "fields an AI app leaves out keep their normal values");
         var moved = StageEdits.Update(added, Json("""{"objects":[{"id":"a","x":2}]}"""));
-        check(moved.Objects[1].X == 2 && moved.Objects[1].Shape == StageShape.Gem && moved.Objects[1].Clips.Count == 1 && added.Objects[1].X == 0,
+        check(moved.Objects[1].X == 2 && moved.Objects[1].Shape == StageShape.Gem && moved.Objects[1].Loop?.Keys.Count == 2 && added.Objects[1].X == 0,
             "a change of an AI app touches only its field");
+        check(StageEdits.Update(added, Json("""{"objects":[{"id":"a","loop":{"keys":[]}}]}""")).Objects[1].Loop is null, "an empty list of keys removes the loop");
+        check(StageEdits.Scene(added, Json("""{"cameraLoop":{"mode":"PingPong","keys":[{"at":0},{"at":1,"rotationY":40}]}}""")).CameraLoop is { Mode: LoopMode.PingPong, Keys.Count: 2 }, "an AI app animates the camera");
         check(StageEdits.Scene(added, Json("""{"yaw":30}""")) is { Yaw: 30, Distance: 9, Objects.Count: 3 }, "an AI app changes the camera alone");
         check(StageEdits.Remove(added, Json("""{"ids":["a"]}""")).Objects.Count == 2 && added.Objects.Count == 3, "an AI app removes an object");
         var told = StageEdits.Describe(added);
@@ -54,6 +56,12 @@ internal static partial class SelfTest
             ("too many objects", () => StageEdits.Add(added, new JsonObject { ["objects"] = new JsonArray(Enumerable.Range(0, 22).Select(_ => (JsonNode)new JsonObject { ["kind"] = "Shape" }).ToArray()) })),
             ("a repeated id", () => StageEdits.Add(added, Json("""{"objects":[{"id":"a","kind":"Shape"}]}"""))),
             ("an id that is a path", () => StageEdits.Add(added, Json("""{"objects":[{"id":"../x","kind":"Shape"}]}"""))),
+            ("a key with an unknown field", () => StageEdits.Add(added, Json("""{"objects":[{"kind":"Shape","loop":{"keys":[{"at":0,"part":"Intro"}]}}]}"""))),
+            ("a loop for the lyrics", () => StageEdits.Add(added, Json("""{"objects":[{"kind":"Lyrics","loop":{"keys":[{"at":0}]}}]}"""))),
+            ("a loop out of range", () => StageEdits.Add(added, Json("""{"objects":[{"kind":"Shape","loop":{"seconds":0,"keys":[{"at":0}]}}]}"""))),
+            ("a model without its file", () => StageEdits.Add(added, Json("""{"objects":[{"kind":"Model"}]}"""))),
+            ("a file that is a path", () => StageEdits.Add(added, Json("""{"objects":[{"kind":"Picture","asset":"..\\..\\secret.png"}]}"""))),
+            ("a file that does not exist", () => StageEdits.Add(added, Json("""{"objects":[{"kind":"Model","asset":"model-123.glb"}]}"""))),
             ("an object that is not one", () => StageEdits.Add(added, Json("""{"objects":["cube"]}"""))),
         })
             check(Refused(edit), "refused from an AI app: " + name);

@@ -39,18 +39,18 @@ public static class StageMath
     public readonly record struct CameraPose(float Yaw, float Pitch, float Distance, Vector3 Target);
 
     public static StageView Camera(Stage3D s, double aspect, double time, double beat = 0, bool still = false) =>
-        View(s, Pose(s.Move, s.MoveSpeed, s.MoveAmount, s.Yaw, s.Pitch, s.Distance, time, still), aspect, beat, still);
+        StageAnimation.Camera(s, aspect, time, beat, still);
 
-    /// <summary>A camera place with its own movement at a moment.</summary>
-    public static CameraPose Pose(StageCameraMove move, double speed, double amount, double yawDegrees, double pitchDegrees, double away, double time, bool still)
+    /// <summary>The place of the camera with its soft movement at a moment.</summary>
+    public static CameraPose Pose(Stage3D s, double time, bool still)
     {
-        var t = (float)(time * speed);
-        var a = still ? 0 : (float)amount;
-        var yaw = (float)yawDegrees * Deg;
-        var pitch = (float)pitchDegrees * Deg;
-        var distance = (float)away;
+        var t = (float)(time * s.MoveSpeed);
+        var a = still ? 0 : (float)s.MoveAmount;
+        var yaw = (float)s.Yaw * Deg;
+        var pitch = (float)s.Pitch * Deg;
+        var distance = (float)s.Distance;
         var target = Vector3.Zero;
-        switch (move)
+        switch (s.Move)
         {
             case StageCameraMove.Sway:
                 yaw += 0.5f * a * MathF.Sin(t * 0.45f);
@@ -93,7 +93,8 @@ public static class StageMath
         var grow = (float)(0.75 + 0.25 * Math.Clamp(presence, 0, 1));
         var scale = (float)o.Scale * grow;
         var (shakeX, shakeY) = ReactionEngine.ShakeOffset(pose.Shake, time);
-        return Matrix4x4.CreateScale((float)pose.ScaleX * scale, (float)pose.ScaleY * scale, scale * (float)Math.Sqrt(Math.Max(0, pose.ScaleX * pose.ScaleY)))
+        return Matrix4x4.CreateScale((float)(pose.ScaleX * o.StretchX) * scale, (float)(pose.ScaleY * o.StretchY) * scale,
+                scale * (float)(Math.Sqrt(Math.Max(0, pose.ScaleX * pose.ScaleY)) * o.StretchZ))
             * Matrix4x4.CreateRotationX(((float)(o.RotationX + o.SpinX * t) % 360) * Deg + sway * 0.18f * MathF.Sin(t * 0.7f))
             * Matrix4x4.CreateRotationY(((float)(o.RotationY + o.SpinY * t + pose.Rotation) % 360) * Deg + sway * 0.6f * MathF.Sin(t * 0.9f))
             * Matrix4x4.CreateRotationZ(((float)(o.RotationZ + o.SpinZ * t) % 360) * Deg)

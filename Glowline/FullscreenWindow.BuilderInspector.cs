@@ -25,6 +25,14 @@ public partial class FullscreenWindow
 
         // ---- what it shows
         BuildNameBox(host, () => l.Name, name => l.Name = name);
+        BuildDockPages(host);
+        if (_dockMotion)
+        {
+            BuildLoopEditor(host, l.Id, LoopOwner.Layer);
+            BuildReactions(host, l.Reactions, LayerReactionTargets, () => SceneLayerEdited(l, restyle: false));
+            BuildElementActions(host, () => DuplicateSceneLayer(l.Id), () => DeleteSceneLayer(l.Id));
+            return;
+        }
         switch (l.Kind)
         {
             case SceneLayerKind.Cover:
@@ -77,9 +85,24 @@ public partial class FullscreenWindow
             DockColor(host, "SceneBorderColor", () => l.BorderColor, hex => { l.BorderColor = hex; Edited(); });
         }
 
-        // ---- how it moves with the music
-        BuildReactions(host, l.Reactions, LayerReactionTargets, () => SceneLayerEdited(l, restyle: false));
         BuildElementActions(host, () => DuplicateSceneLayer(l.Id), () => DeleteSceneLayer(l.Id));
+    }
+
+    /// <summary>The page of the inspector: how an element looks, or how it moves by itself and with the music.</summary>
+    bool _dockMotion;
+
+    void BuildDockPages(Panel host)
+    {
+        _dockHasKey = false;
+        VizSegments(host, null, new (bool, object)[] { (false, Loc.T("DirectorPageLook")), (true, Loc.T("DirectorPageMotion")) }, 2, () => _dockMotion, motion =>
+        {
+            _dockMotion = motion;
+            Dispatcher.BeginInvoke(() =>
+            {
+                RebuildDock();
+                DirectorInspectorScroll.ScrollToTop();
+            });
+        });
     }
 
     /// <param name="copy">Null when there can be only one of it.</param>

@@ -46,6 +46,12 @@ public partial class FullscreenWindow
         {
             case StageSection.Objects:
                 host.Children.Add(VizHint("StageObjectsHint"));
+                host.Children.Add(DockHeading("StageYours"));
+                var yours = TileGrid();
+                yours.Children.Add(Tile("StagePicture", Glyph("\uE91B"), () => _ = PickFilesAsync(ImportAs.Solid)));
+                yours.Children.Add(Tile("StageModel", Glyph("\uF158"), () => _ = PickFilesAsync(ImportAs.Model)));
+                host.Children.Add(yours);
+                host.Children.Add(DockHeading("DirectorAdd"));
                 BuildStageTiles(host, _ => true);
                 break;
             case StageSection.Scene:
@@ -62,7 +68,8 @@ public partial class FullscreenWindow
     static readonly Dictionary<string, BitmapSource> StageSamples = new();
     static Task? _stageSampling;
 
-    void BuildStageTiles(Panel host, Func<StagePreset, bool> which)
+    /// <param name="among2D">Shown among flat things: they carry the 3D mark, and the engine is not started only to draw them.</param>
+    void BuildStageTiles(Panel host, Func<StagePreset, bool> which, bool among2D = false)
     {
         var grid = TileGrid();
         foreach (var preset in StagePresets.Where(which))
@@ -70,8 +77,20 @@ public partial class FullscreenWindow
             var picture = new Image { Stretch = Stretch.Uniform, Margin = new Thickness(2) };
             RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
             picture.Source = StageSamples.GetValueOrDefault(preset.Key);
-            grid.Children.Add(Tile(preset.Key, picture, () => AddStageObject(preset)));
-            if (picture.Source is null) _ = ShowSampleAsync(picture, preset.Key);
+            var body = new Grid();
+            body.Children.Add(picture);
+            if (among2D)
+            {
+                if (picture.Source is null) body.Children.Add(Glyph(StageGlyph(preset.Create())));
+                var mark = Badge3D();
+                (mark.Margin, mark.VerticalAlignment, mark.ToolTip) = (new Thickness(5), VerticalAlignment.Top, null);
+                body.Children.Add(mark);
+            }
+            var tile = Tile(preset.Key, body, () => AddStageObject(preset));
+            // The mark goes in the corner of the tile, whatever its width.
+            if (among2D) tile.SizeChanged += (_, e) => body.Width = Math.Max(0, e.NewSize.Width - 4);
+            grid.Children.Add(tile);
+            if (picture.Source is null && !among2D) _ = ShowSampleAsync(picture, preset.Key);
         }
         host.Children.Add(grid);
     }
@@ -160,6 +179,10 @@ public partial class FullscreenWindow
         VizSlider(host, "StageYaw", -180, 180, () => Stage.Yaw, v => { Stage.Yaw = Math.Round(v); Edited(); }, Degrees);
         VizSlider(host, "StagePitch", -80, 80, () => Stage.Pitch, v => { Stage.Pitch = Math.Round(v); Edited(); }, Degrees);
         VizSlider(host, "StageFov", 15, 90, () => Stage.Fov, v => { Stage.Fov = Math.Round(v); Edited(); }, Degrees, "StageFovTip");
+
+        var loop = new Button { Content = Loc.T("LoopCameraAnimate"), Margin = new Thickness(0, 12, 0, 0), Padding = new Thickness(10, 7, 10, 7), IsEnabled = Stage.HasObjects, Style = (Style)FindResource("SettingsAction") };
+        loop.Click += (_, __) => SelectRow(RowCamera);
+        host.Children.Add(loop);
 
         host.Children.Add(DockHeading("StageMoveTitle"));
         VizSegments(host, null, new (StageCameraMove, object)[]
@@ -351,10 +374,11 @@ public partial class FullscreenWindow
     {
         void Edited() => StageEdited();
         BuildNameBox(host, () => o.Name, name => o.Name = name);
-        if (o.Kind != StageKind.Lyrics)
+        BuildDockPages(host);
+        if (_dockMotion)
         {
-            BuildClipEditor(host, o);
-            host.Children.Add(DockHeading("StageObjectTitle"));
+            BuildStageMotion(host, o);
+            return;
         }
 
         void Weights() => VizSegments(host, "VisualizerWeight", new (string, object)[]
@@ -406,6 +430,8 @@ public partial class FullscreenWindow
             Weights();
             VizSegments(host, "VisualizerCase", CaseOptions(), 3, () => o.Case, v => { o.Case = v; Edited(); });
         }
+        else if (o.Kind == StageKind.Picture) BuildStagePicture(host, o);
+        else if (o.Kind == StageKind.Model) BuildStageModel(host, o);
         else
         {
             VizSegments(host, "SceneKindShape", Enum.GetValues<StageShape>().Select(s => (s, (object)StageShapeName(s))).ToArray(), 3, () => o.Shape, v =>
@@ -414,34 +440,52 @@ public partial class FullscreenWindow
                 Edited();
                 Dispatcher.BeginInvoke(() => { RebuildDock(); RebuildTimeline(); });
             });
-            VizSwitch(host, "StageWearCover", () => o.Cover, v => { o.Cover = v; Edited(); });
+            BuildStageSkin(host, o);
         }
-        if (o.Kind != StageKind.Shape || o.Shape is StageShape.Star or StageShape.Heart or StageShape.Card or StageShape.Disc or StageShape.Torus)
+        var sheet = o.Kind == StageKind.Picture ? o.PictureStyle != StagePictureStyle.Clear : o.Kind is StageKind.Text or StageKind.Lyrics;
+        if (sheet || o.Kind == StageKind.Shape && o.Shape is StageShape.Star or StageShape.Heart or StageShape.Card or StageShape.Disc or StageShape.Torus)
             VizSlider(host, "StageDepth", 2, 150, () => o.Depth * 100, v => { o.Depth = Math.Round(v) / 100; Edited(); }, v => Math.Round(v).ToString("0", CultureInfo.CurrentCulture));
-        if (o.Kind != StageKind.Shape || o.Shape is StageShape.Cube or StageShape.Star or StageShape.Heart or StageShape.Card or StageShape.Disc or StageShape.Cylinder)
+        if (sheet || o.Kind == StageKind.Shape && o.Shape is StageShape.Cube or StageShape.Star or StageShape.Heart or StageShape.Card or StageShape.Disc or StageShape.Cylinder)
             VizSlider(host, "StageBevel", 0, 100, () => o.Bevel * 100, v => { o.Bevel = Math.Round(v) / 100; Edited(); }, Percent);
 
         host.Children.Add(DockHeading("StageMaterial"));
-        VizSegments(host, null, new (StageFinish, object)[]
+        var own = o is { Kind: StageKind.Model, OwnLook: true };
+        if (!own) VizSegments(host, null, new (StageFinish, object)[]
         {
             (StageFinish.Matte, Loc.T("StageFinishMatte")), (StageFinish.Plastic, Loc.T("StageFinishPlastic")), (StageFinish.Metal, Loc.T("StageFinishMetal")),
             (StageFinish.Chrome, Loc.T("StageFinishChrome")), (StageFinish.Neon, Loc.T("StageFinishNeon")), (StageFinish.Glass, Loc.T("StageFinishGlass")),
         }, 3, () => o.Finish, v => { o.Finish = v; Edited(); });
-        DockColor(host, "VisualizerColor", () => o.Color, hex => { o.Color = hex; Edited(); });
-        VizSlider(host, "StageRoughness", 0, 100, () => o.Roughness * 100, v => { o.Roughness = v / 100; Edited(); }, Percent);
+        DockColor(host, own ? "StageTint" : o.Kind == StageKind.Picture ? "StageEdgeColor" : "VisualizerColor", () => o.Color, hex => { o.Color = hex; Edited(); });
+        if (!own) VizSlider(host, "StageRoughness", 0, 100, () => o.Roughness * 100, v => { o.Roughness = v / 100; Edited(); }, Percent);
         VizSlider(host, "StageGlow", 0, 600, () => o.Glow * 100, v => { o.Glow = v / 100; Edited(); }, Percent);
         VizSlider(host, "SceneOpacity", 0, 100, () => o.Opacity * 100, v => { o.Opacity = v / 100; Edited(); }, Percent);
 
         host.Children.Add(DockHeading("SceneSectionLayout"));
         BuildMoments(host, () => o.Moments, m => { o.Moments = m; Edited(); RebuildTimeline(); });
+        if (o.Kind != StageKind.Lyrics)
+            VizSegments(host, "StageClipEnter", Enum.GetValues<StageEnter>().Select(e => (e, (object)Loc.T("StageEnter" + e))).ToArray(), DockColumns, () => o.Enter, v => { o.Enter = v; Edited(); }, "StageClipEnterTip");
         static string Units(double v) => (v / 100).ToString("0.00", CultureInfo.CurrentCulture);
         VizSlider(host, "VisualizerPositionX", -800, 800, () => o.X * 100, v => { o.X = v / 100; Edited(); }, Units);
         VizSlider(host, "VisualizerPositionY", -800, 800, () => o.Y * 100, v => { o.Y = v / 100; Edited(); }, Units);
         VizSlider(host, "StagePositionZ", -800, 800, () => o.Z * 100, v => { o.Z = v / 100; Edited(); }, Units, "StagePositionZTip");
         VizSlider(host, "SceneFontSize", 5, 600, () => o.Scale * 100, v => { o.Scale = v / 100; Edited(); }, Percent);
+        if (o.Kind != StageKind.Lyrics)
+        {
+            VizSlider(host, "VisualizerWidth", 10, 400, () => o.StretchX * 100, v => { o.StretchX = Math.Round(v) / 100; Edited(); }, Percent, "StageStretchTip");
+            VizSlider(host, "VisualizerHeight", 10, 400, () => o.StretchY * 100, v => { o.StretchY = Math.Round(v) / 100; Edited(); }, Percent, "StageStretchTip");
+            VizSlider(host, "StageStretchZ", 10, 400, () => o.StretchZ * 100, v => { o.StretchZ = Math.Round(v) / 100; Edited(); }, Percent, "StageStretchTip");
+        }
         VizSlider(host, "StageTurnX", -180, 180, () => o.RotationX, v => { o.RotationX = Math.Round(v); Edited(); }, Degrees);
         VizSlider(host, "StageTurnY", -180, 180, () => o.RotationY, v => { o.RotationY = Math.Round(v); Edited(); }, Degrees);
         VizSlider(host, "StageTurnZ", -180, 180, () => o.RotationZ, v => { o.RotationZ = Math.Round(v); Edited(); }, Degrees);
+
+        BuildElementActions(host, o.Kind == StageKind.Lyrics ? null : () => DuplicateStageObject(o.Id), () => DeleteStageObject(o.Id));
+    }
+
+    void BuildStageMotion(Panel host, StageObject o)
+    {
+        void Edited() => StageEdited();
+        if (o.Kind != StageKind.Lyrics) BuildLoopEditor(host, o.Id, LoopOwner.Object);
 
         host.Children.Add(DockHeading("StageMotion"));
         static string PerSecond(double v) => Math.Round(v).ToString("0", CultureInfo.CurrentCulture) + "°/s";

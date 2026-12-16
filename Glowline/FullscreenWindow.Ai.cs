@@ -69,6 +69,24 @@ public partial class FullscreenWindow
                 var (stage, ids) = StageEdits.Add(Stage, arguments);
                 return await AiEditAsync(v => v.Stage = stage, $"Added. Ids: {string.Join(", ", ids)}. Look at it with preview.");
             }
+            case McpTools.AddModel:
+            {
+                var text = StageEdits.TextOf(arguments["obj"], "obj");
+                if (text.Length > McpTools.MaxModelText) throw new InvalidDataException($"The model is too long: at most {McpTools.MaxModelText} characters.");
+                try
+                {
+                    var (name, triangles) = await Task.Run(() =>
+                    {
+                        var model = ModelReader.Read(System.Text.Encoding.UTF8.GetBytes(text), ".obj", new ModelPictures());
+                        return (VisualizerMediaStore.StoreModel(model), model.Triangles);
+                    });
+                    return new McpAnswer($"Made, with {triangles} triangles. Its name is {name}. Use it as the asset of an object of kind Model.");
+                }
+                catch (ModelException ex)
+                {
+                    throw new InvalidDataException("This OBJ cannot be used: " + ex.Message, ex);
+                }
+            }
             case McpTools.UpdateObjects:
             {
                 var stage = StageEdits.Update(Stage, arguments);
@@ -270,6 +288,8 @@ public partial class FullscreenWindow
 
         var design = CloneVisualizer(Visualizer);
         var stage = design.Stage;
+        // The pictures of the user stay here: a made-up one takes their place.
+        foreach (var o in stage.Objects.Where(o => o.Kind != StageKind.Model && o.Asset.Length > 0)) (o.Asset, o.Cover) = ("", true);
         var font = StageFont();
         // As long as a usual title, so that what is placed around it has the room it needs.
         const string title = "A Song for Later", artist = "The Example Band";
@@ -283,6 +303,8 @@ public partial class FullscreenWindow
             solid = await Task.Run(() =>
             {
                 var result = new List<byte[]>();
+                using var files = StageAssets.Pin(stage);
+                StageAssets.LoadAsync(stage).Wait();
                 using var renderer = new StageRenderer(software);
                 renderer.Resize(width, height, new StageSettings { Resolution = 1, Antialiasing = 4, Shadows = 1024, Glow = true }, shared: false);
                 renderer.SetCover(SampleCover(), 64, 64);
@@ -301,10 +323,10 @@ public partial class FullscreenWindow
                             continue;
                         }
                         var text = o.Kind == StageKind.Text ? Words(o) : "";
-                        items.Add(new StageItem(o, StageMeshKey(o, text, font), () => StageMesh.For(o, text, font), StageAnimation.Apply(world, o, AiSong, place),
-                            (float)o.Glow, (float)(o.Opacity * presence)));
+                        var loop = o.Loop?.At(second) ?? LoopPose.Rest;
+                        if (StageItemFor(o, text, font, StageAnimation.Apply(world, o, loop, AiSong, place), loop, o.Glow, o.Opacity * presence) is { } item) items.Add(item);
                     }
-                    renderer.Render(stage, StageAnimation.Camera(stage, (double)width / height, AiSong, place, place), items);
+                    renderer.Render(stage, StageAnimation.Camera(stage, (double)width / height, place, loop: stage.CameraLoop?.At(second)), items);
                     result.Add((byte[])renderer.Read().Clone());
                 }
                 return result;

@@ -6,6 +6,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Glowline.Models;
+using Glowline.Services;
 using Vortice.D3DCompiler;
 using Vortice.Direct3D;
 using Vortice.Direct3D11;
@@ -31,7 +32,7 @@ public sealed class StageRenderer : IDisposable
     struct Data
     {
         public Matrix4x4 World, ViewProjection, LightViewProjection;
-        public Vector4 Cam, Light, LightColor, BaseMetal, Surface, Wear, Sky, Ground, Key, Side, Rim, KeyDir, SideDir, RimDir, Sung;
+        public Vector4 Cam, Light, LightColor, BaseMetal, Surface, Wear, Sky, Ground, Key, Side, Rim, KeyDir, SideDir, RimDir, Sung, Skin, Shine;
     }
 
     sealed class Body : IDisposable
@@ -39,10 +40,12 @@ public sealed class StageRenderer : IDisposable
         public readonly ID3D11Buffer? Corners, Triangles;
         public readonly uint Count;
         public readonly Vector3 Min, Max;
+        public readonly IReadOnlyList<StageMesh.Part> Parts;
         public bool Used;
 
         public Body(ID3D11Device device, StageMesh mesh)
         {
+            Parts = mesh.Parts;
             if (mesh.IsEmpty) return;
             Corners = device.CreateBuffer(mesh.Corners, BindFlags.VertexBuffer, ResourceUsage.Immutable);
             Triangles = device.CreateBuffer(mesh.Triangles, BindFlags.IndexBuffer, ResourceUsage.Immutable);
@@ -53,6 +56,20 @@ public sealed class StageRenderer : IDisposable
         public void Dispose() { Corners?.Dispose(); Triangles?.Dispose(); }
     }
 
+    /// <summary>A picture of the user in the graphics card. A GIF writes its frames over the same one.</summary>
+    sealed class Skin : IDisposable
+    {
+        public required StagePicture Source { get; init; }
+        public required ID3D11Texture2D Texture { get; init; }
+        public required ID3D11ShaderResourceView View { get; init; }
+        public int Frame;
+        public bool Used;
+        public void Dispose() { View.Dispose(); Texture.Dispose(); }
+    }
+
+    /// <summary>One thing to draw: a whole body, or a part of a model (-1 for the whole).</summary>
+    readonly record struct Piece(StageItem Item, Body Body, int Part, float Distance);
+
     static readonly ID3D11ShaderResourceView[] NoPictures = { null!, null! };
     static readonly ID3D11RenderTargetView[] NoTargets = Array.Empty<ID3D11RenderTargetView>();
 
@@ -60,10 +77,10 @@ public sealed class StageRenderer : IDisposable
     readonly ID3D11DeviceContext _c;
     readonly List<IDisposable> _own = new(), _sized = new();
     readonly Dictionary<string, Body> _bodies = new(StringComparer.Ordinal);
-    readonly List<(StageItem Item, Body Body)> _solid = new();
-    readonly List<(StageItem Item, Body Body, float Distance)> _clear = new();
-    readonly ID3D11VertexShader _vs, _shadowVs, _postVs;
-    readonly ID3D11PixelShader _ps, _bright, _blur, _final;
+    readonly Dictionary<string, Skin> _skins = new(StringComparer.Ordinal);
+    readonly List<Piece> _solid = new(), _clear = new();
+    readonly ID3D11VertexShader _vs, _shadowVs, _shadowCutVs, _postVs;
+    readonly ID3D11PixelShader _ps, _shadowCutPs, _bright, _blur, _final;
     readonly ID3D11InputLayout _layout;
     readonly ID3D11Buffer _data, _post;
     readonly ID3D11SamplerState _compare, _linear, _wrap;
@@ -89,14 +106,17 @@ public sealed class StageRenderer : IDisposable
     public int Width { get; private set; }
     public int Height { get; private set; }
     public int Samples => _samples;
+    /// <summary>The moment animated pictures are drawn at.</summary>
+    public double Time { get; set; }
 
     /// <summary>Time the graphics card needed for a recent picture.</summary>
     public double GpuMilliseconds { get; private set; }
 
-    sealed record Programs(byte[] Vs, byte[] ShadowVs, byte[] Ps, byte[] PostVs, byte[] Bright, byte[] Blur, byte[] Final);
+    sealed record Programs(byte[] Vs, byte[] ShadowVs, byte[] ShadowCutVs, byte[] ShadowCutPs, byte[] Ps, byte[] PostVs, byte[] Bright, byte[] Blur, byte[] Final);
 
     static readonly Lazy<Programs> Code = new(() => new Programs(
-        Compile(StageShaders.Scene, "VS", "vs_5_0"), Compile(StageShaders.Scene, "ShadowVS", "vs_5_0"), Compile(StageShaders.Scene, "PS", "ps_5_0"),
+        Compile(StageShaders.Scene, "VS", "vs_5_0"), Compile(StageShaders.Scene, "ShadowVS", "vs_5_0"),
+        Compile(StageShaders.Scene, "ShadowCutVS", "vs_5_0"), Compile(StageShaders.Scene, "ShadowCutPS", "ps_5_0"), Compile(StageShaders.Scene, "PS", "ps_5_0"),
         Compile(StageShaders.Post, "VS", "vs_5_0"), Compile(StageShaders.Post, "Bright", "ps_5_0"), Compile(StageShaders.Post, "Blur", "ps_5_0"),
         Compile(StageShaders.Post, "Final", "ps_5_0")));
 
@@ -123,6 +143,8 @@ public sealed class StageRenderer : IDisposable
             var code = Code.Value;
             _vs = Own(_device.CreateVertexShader(code.Vs));
             _shadowVs = Own(_device.CreateVertexShader(code.ShadowVs));
+            _shadowCutVs = Own(_device.CreateVertexShader(code.ShadowCutVs));
+            _shadowCutPs = Own(_device.CreatePixelShader(code.ShadowCutPs));
             _ps = Own(_device.CreatePixelShader(code.Ps));
             _postVs = Own(_device.CreateVertexShader(code.PostVs));
             _bright = Own(_device.CreatePixelShader(code.Bright));
@@ -133,6 +155,7 @@ public sealed class StageRenderer : IDisposable
                 new InputElementDescription("POSITION", 0, Format.R32G32B32_Float, 0, 0),
                 new InputElementDescription("NORMAL", 0, Format.R32G32B32_Float, 12, 0),
                 new InputElementDescription("TEXCOORD", 0, Format.R32G32B32_Float, 24, 0),
+                new InputElementDescription("COLOR", 0, Format.R8G8B8A8_UNorm, 36, 0),
             }, code.Vs));
             _data = Own(_device.CreateBuffer(new BufferDescription((uint)Marshal.SizeOf<Data>(), BindFlags.ConstantBuffer)));
             _post = Own(_device.CreateBuffer(new BufferDescription(16, BindFlags.ConstantBuffer)));
@@ -249,11 +272,52 @@ public sealed class StageRenderer : IDisposable
         _coverTexture?.Dispose();
         (_coverSrv, _coverTexture) = (null, null);
         if (pixels is null || width < 1 || height < 1 || pixels.Length < width * height * 4) return;
-        _coverTexture = _device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm_SRgb, (uint)width, (uint)height, 1, 0,
+        (_coverTexture, _coverSrv) = Upload(pixels, width, height);
+    }
+
+    (ID3D11Texture2D, ID3D11ShaderResourceView) Upload(byte[] pixels, int width, int height)
+    {
+        var texture = _device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm_SRgb, (uint)width, (uint)height, 1, 0,
             BindFlags.ShaderResource | BindFlags.RenderTarget) { MiscFlags = ResourceOptionFlags.GenerateMips });
-        _c.UpdateSubresource(pixels, _coverTexture, 0, (uint)width * 4);
-        _coverSrv = _device.CreateShaderResourceView(_coverTexture);
-        _c.GenerateMips(_coverSrv);
+        _c.UpdateSubresource(pixels, texture, 0, (uint)width * 4);
+        var view = _device.CreateShaderResourceView(texture);
+        _c.GenerateMips(view);
+        return (texture, view);
+    }
+
+    /// <summary>A picture of the user, sent to the card the first time it is worn.</summary>
+    ID3D11ShaderResourceView? SkinFor(string key)
+    {
+        if (StageAssets.Skin(key) is not { } source) return null;
+        if (_skins.TryGetValue(key, out var skin) && !ReferenceEquals(skin.Source, source))
+        {
+            skin.Dispose();
+            _skins.Remove(key);
+            skin = null;
+        }
+        var frame = source.FrameAt(Time);
+        if (skin is null)
+        {
+            var (texture, view) = Upload(source.Frames[frame], source.Width, source.Height);
+            _skins[key] = skin = new Skin { Source = source, Texture = texture, View = view, Frame = frame };
+        }
+        else if (skin.Frame != frame)
+        {
+            _c.UpdateSubresource(source.Frames[frame], skin.Texture, 0, (uint)source.Width * 4);
+            _c.GenerateMips(skin.View);
+            skin.Frame = frame;
+        }
+        skin.Used = true;
+        return skin.View;
+    }
+
+    /// <summary>What a piece wears: the cover, a picture of the user or one of its model.</summary>
+    ID3D11ShaderResourceView? WornBy(in Piece p)
+    {
+        var o = p.Item.Object;
+        if (p.Part >= 0) return p.Body.Parts[p.Part].Look.Picture is var n and >= 0 ? SkinFor($"{o.Asset}#{n}") : null;
+        if (!o.Wears) return null;
+        return o.Asset.Length > 0 && SkinFor(o.Asset) is { } own ? own : o.Cover || o.Kind == StageKind.Picture ? _coverSrv : null;
     }
 
     /// <summary>The box around an object's body, for picking it in the editor; null until it has been drawn.</summary>
@@ -348,19 +412,38 @@ public sealed class StageRenderer : IDisposable
         _c.Draw(3, 0);
     }
 
-    void DrawItem(ref Data data, in StageItem item, Body body)
+    void DrawItem(ref Data data, in Piece piece, bool shadow = false)
     {
-        var (roughness, metal, glow) = FinishOf(item.Object);
+        var (item, body) = (piece.Item, piece.Body);
+        var o = item.Object;
+        var part = piece.Part >= 0 ? body.Parts[piece.Part] : new StageMesh.Part(0, body.Count, default);
+        // A model keeps its materials; anything else (and a model that is told to) has one finish.
+        var own = piece.Part >= 0 && o.OwnLook;
+        var cut = piece.Part >= 0 && part.Look.Alpha == SolidAlpha.Cut;
+        var (roughness, metal, glow) = own ? (part.Look.Roughness, part.Look.Metal, 0) : FinishOf(o);
+        var picture = shadow && !cut ? null : WornBy(piece);
         data.World = item.World;
-        data.BaseMetal = Linear(item.Object.Color, metal);
-        data.Surface = new(roughness, glow + item.Glow, item.Opacity, item.Object.Finish == StageFinish.Glass ? 1 : 0);
-        data.Wear = new(item.Object.Cover && item.Object.Kind == StageKind.Shape && _coverSrv is not null ? 1 : 0, item.Lit.Amount, item.Lit.Edge, item.Lit.Slope);
+        data.BaseMetal = Linear(o.Color, metal);
+        data.Surface = new(roughness, glow + item.Glow, item.Opacity, !own && o.Finish == StageFinish.Glass ? 1 : 0);
+        data.Wear = new(picture is not null && piece.Part < 0 ? 1 : 0, item.Lit.Amount, item.Lit.Edge, item.Lit.Slope);
         data.Sung = new(item.Lit.Color, item.Lit.Glow);
+        data.Skin = new(picture is null || piece.Part < 0 ? 0 : own ? 1 : 2, cut ? 1 : SeeThrough(piece) ? 2 : 0, part.Look.Cutoff, own ? part.Look.Self : 0);
+        data.Shine = own ? new(part.Look.Glow, 1) : default;
         _c.UpdateSubresource(data, _data);
+        if (shadow)
+        {
+            _c.VSSetShader(cut ? _shadowCutVs : _shadowVs);
+            _c.PSSetShader(cut ? _shadowCutPs : null);
+        }
+        if (picture is not null) _c.PSSetShaderResource(1, picture);
         _c.IASetVertexBuffer(0, body.Corners!, StageMesh.Stride * 4);
         _c.IASetIndexBuffer(body.Triangles!, Format.R32_UInt, 0);
-        _c.DrawIndexed(body.Count, 0, 0);
+        _c.DrawIndexed(part.Count, part.First, 0);
     }
+
+    /// <summary>Its picture or material lets what is behind be seen.</summary>
+    static bool SeeThrough(in Piece p) => p.Part >= 0 ? p.Item.Object.OwnLook && p.Body.Parts[p.Part].Look.Alpha == SolidAlpha.Blend
+        : p.Item.Object is { Kind: StageKind.Picture, PictureStyle: StagePictureStyle.Clear };
 
     /// <summary>Draws one picture and waits until it is complete, so WPF never copies a half-drawn one.</summary>
     public void Render(Stage3D stage, in StageView view, IReadOnlyList<StageItem> items)
@@ -394,9 +477,9 @@ public sealed class StageRenderer : IDisposable
             _c.ClearDepthStencilView(_shadowDsv!, DepthStencilClearFlags.Depth, 1, 0);
             _c.RSSetViewport(0, 0, _shadowSize, _shadowSize);
             _c.RSSetState(_shadowRaster);
-            _c.VSSetShader(_shadowVs);
-            _c.PSSetShader(null);
-            foreach (var (item, body) in _solid) DrawItem(ref data, item, body);
+            _c.PSSetSampler(1, _wrap);
+            foreach (var piece in _solid) DrawItem(ref data, piece, shadow: true);
+            _c.PSSetShaderResources(0, NoPictures);
         }
 
         _c.OMSetRenderTargets(_colorRtv!, _depthView);
@@ -407,19 +490,19 @@ public sealed class StageRenderer : IDisposable
         _c.VSSetShader(_vs);
         _c.PSSetShader(_ps);
         if (shadows) _c.PSSetShaderResource(0, _shadowSrv!);
-        if (_coverSrv is not null) _c.PSSetShaderResource(1, _coverSrv);
         _c.PSSetSampler(0, _compare);
         _c.PSSetSampler(1, _wrap);
-        foreach (var (item, body) in _solid) DrawItem(ref data, item, body);
+        foreach (var piece in _solid) DrawItem(ref data, piece);
         if (_clear.Count > 0)
         {
             _c.OMSetBlendState(_blend);
             _c.RSSetState(_frontOnly);
-            foreach (var (item, body, _) in _clear) DrawItem(ref data, item, body);
+            foreach (var piece in _clear) DrawItem(ref data, piece);
             _c.OMSetBlendState(null);
         }
         if (_samples > 1) _c.ResolveSubresource(_resolved!, 0, _color!, 0, Format.R16G16B16A16_Float);
         Finish((float)stage.Bloom);
+        TidySkins();
 
         _c.End(timer.To);
         _c.End(timer.Disjoint);
@@ -436,6 +519,7 @@ public sealed class StageRenderer : IDisposable
         _solid.Clear();
         _clear.Clear();
         foreach (var b in _bodies.Values) b.Used = false;
+        foreach (var s in _skins.Values) s.Used = false;
         var radius = 0.5f;
         foreach (var item in items)
         {
@@ -443,10 +527,17 @@ public sealed class StageRenderer : IDisposable
             var body = BodyFor(item);
             if (body.Count == 0) continue;
             var center = Vector3.Transform((body.Min + body.Max) / 2, item.World);
-            var reach = ((body.Max - body.Min) / 2).Length() * new Vector3(item.World.M11, item.World.M12, item.World.M13).Length();
+            var reach = ((body.Max - body.Min) / 2).Length() * Widest(item.World);
             radius = MathF.Max(radius, center.Length() + reach);
-            if (item.Object.Finish == StageFinish.Glass || item.Opacity < 0.998f) _clear.Add((item, body, Vector3.Distance(center, view.Eye)));
-            else _solid.Add((item, body));
+            var distance = Vector3.Distance(center, view.Eye);
+            for (var part = body.Parts.Count > 0 ? 0 : -1; part < body.Parts.Count; part++)
+            {
+                var piece = new Piece(item, body, part, distance);
+                var glass = item.Object.Finish == StageFinish.Glass && !(part >= 0 && item.Object.OwnLook);
+                if (glass || item.Opacity < 0.998f || SeeThrough(piece)) _clear.Add(piece);
+                else _solid.Add(piece);
+                if (part < 0) break;
+            }
         }
         _clear.Sort((a, b) => b.Distance.CompareTo(a.Distance));
         // A few spare bodies make blinking objects and undo instant.
@@ -457,6 +548,20 @@ public sealed class StageRenderer : IDisposable
                 _bodies.Remove(key);
             }
         return MathF.Min(radius, 18);
+    }
+
+    static float Widest(in Matrix4x4 m) => MathF.Max(new Vector3(m.M11, m.M12, m.M13).Length(),
+        MathF.Max(new Vector3(m.M21, m.M22, m.M23).Length(), new Vector3(m.M31, m.M32, m.M33).Length()));
+
+    /// <summary>Pictures nothing wears any more leave the card.</summary>
+    void TidySkins()
+    {
+        if (_skins.Count == 0 || _skins.Values.All(s => s.Used)) return;
+        foreach (var key in _skins.Where(p => !p.Value.Used && !StageAssets.Holds(p.Key)).Select(p => p.Key).ToList())
+        {
+            _skins[key].Dispose();
+            _skins.Remove(key);
+        }
     }
 
     /// <summary>Glow and final colors.</summary>
@@ -526,6 +631,8 @@ public sealed class StageRenderer : IDisposable
         _c.ClearState();
         foreach (var b in _bodies.Values) b.Dispose();
         _bodies.Clear();
+        foreach (var s in _skins.Values) s.Dispose();
+        _skins.Clear();
         SetCover(null, 0, 0);
         ResizeShadow(0);
         foreach (var d in _sized) d.Dispose();

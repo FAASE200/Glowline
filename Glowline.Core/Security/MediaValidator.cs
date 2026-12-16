@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Glowline.Security;
 
-public enum GlowMediaKind { Png, Jpeg, Gif, WebP, Mp4, WebM, Font }
+public enum GlowMediaKind { Png, Jpeg, Gif, WebP, Mp4, WebM, Font, Model }
 
 public sealed record MediaInfo(GlowMediaKind Kind, int Width, int Height, int Frames);
 
@@ -24,6 +24,7 @@ public static class MediaValidator
         ".mp4" or ".m4v" => GlowMediaKind.Mp4,
         ".webm" => GlowMediaKind.WebM,
         ".ttf" or ".otf" => GlowMediaKind.Font,
+        ".glb" => GlowMediaKind.Model,
         _ => null,
     };
 
@@ -40,6 +41,7 @@ public static class MediaValidator
             GlowMediaKind.Mp4 => Mp4(s),
             GlowMediaKind.WebM => WebM(s),
             GlowMediaKind.Font => FontValidator.Validate(s),
+            GlowMediaKind.Model => ModelValidator.Validate(s),
             _ => throw Bad("Unsupported media type."),
         };
     }

@@ -58,6 +58,8 @@ public partial class FullscreenWindow
         public Color GlowColor { get; set; }
         public string ShadowHex { get; set; } = "";
         public Color ShadowColor { get; set; }
+        /// <summary>Where its loop has it now.</summary>
+        public LoopPose Loop { get; set; } = LoopPose.Rest;
         public string SpectrumKey { get; set; } = "";
     }
 
@@ -492,6 +494,7 @@ public partial class FullscreenWindow
         var calm = design.ReduceMotion;
         var sense = App.SoundSense;
         var live = App.SoundSenseOn && sense is not null && !calm;
+        AdvanceLoops(dt, calm);
 
         var frame = AudioFrame.Silence(_sceneTime);
         var bands = _sceneBands.AsSpan();
@@ -540,8 +543,13 @@ public partial class FullscreenWindow
             var pose = calm || item.Layer.Reactions.Count == 0
                 ? LayerPose.Neutral
                 : item.Engine.Evaluate(item.Layer, frame, dt);
-            if (!item.PoseDirty && SamePose(pose, item.LastPose)) continue;
+            var loop = item.Layer.Loop?.At(_loopTime) ?? LoopPose.Rest;
+            var moved = loop != item.Loop;
+            if (!item.PoseDirty && !moved && SamePose(pose, item.LastPose)) continue;
+            item.Loop = loop;
             ApplyPose(item, pose);
+            // The frame of the selected one goes with it.
+            if (moved && _visualizerEditing && item.Layer.Id == _selectedLayerId) UpdateSceneSelection();
         }
     }
 
@@ -580,13 +588,15 @@ public partial class FullscreenWindow
         var h = VisualizerLayer.ActualHeight;
         item.LastPose = pose;
         item.PoseDirty = false;
-        item.Scale.ScaleX = pose.ScaleX;
-        item.Scale.ScaleY = pose.ScaleY;
-        item.Rotate.Angle = l.Rotation + pose.Rotation;
+        var loop = item.Loop;
+        // Turning around its own axis, a flat element gets narrow and shows the other way round.
+        item.Scale.ScaleX = pose.ScaleX * loop.Scale * Math.Cos(loop.RotationY * Math.PI / 180);
+        item.Scale.ScaleY = pose.ScaleY * loop.Scale * Math.Cos(loop.RotationX * Math.PI / 180);
+        item.Rotate.Angle = l.Rotation + pose.Rotation + loop.RotationZ;
         var (sx, sy) = ReactionEngine.ShakeOffset(pose.Shake, _sceneTime);
-        item.Move.X = (pose.OffsetX + sx) * w;
-        item.Move.Y = (pose.OffsetY + sy) * h;
-        item.Root.Opacity = Math.Clamp(l.Opacity + pose.OpacityAdd, 0, 1) * item.Presence;
+        item.Move.X = (pose.OffsetX + sx + loop.X) * w;
+        item.Move.Y = (pose.OffsetY + sy + loop.Y) * h;
+        item.Root.Opacity = Math.Clamp(l.Opacity + pose.OpacityAdd, 0, 1) * loop.Opacity * item.Presence;
 
         var low = App.LowResources;
         var blur = low ? 0 : Math.Clamp(l.Blur + pose.Blur, 0, SceneLimits.MaxBlur);
@@ -602,7 +612,7 @@ public partial class FullscreenWindow
         }
 
         var shadow = low ? 0 : l.ShadowOpacity;
-        var glow = low ? 0 : pose.Glow;
+        var glow = low ? 0 : pose.Glow + loop.Glow;
         if (shadow > 0.01 || glow > 0.01)
         {
             item.Glow ??= new DropShadowEffect { ShadowDepth = 0, RenderingBias = RenderingBias.Performance };

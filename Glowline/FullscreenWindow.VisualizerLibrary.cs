@@ -230,6 +230,17 @@ public partial class FullscreenWindow
         ReapplyWholeVisualizer();
     }
 
+    /// <summary>The mark of a design with 3D, over its picture. It stays readable on any picture.</summary>
+    static Border Badge3D() => new()
+    {
+        Child = new TextBlock { Text = "3D", FontSize = 10, FontWeight = FontWeights.Bold, Foreground = Brushes.White },
+        Background = new SolidColorBrush(Color.FromArgb(0xC4, 0x0C, 0x0C, 0x12)),
+        BorderBrush = new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(5), Padding = new Thickness(5, 1, 5, 2), Margin = new Thickness(6),
+        HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
+        ToolTip = Loc.T("Design3DTip"),
+    };
+
     FrameworkElement CreateLibraryCard(VisualizerLibraryEntry entry)
     {
         const double cardWidth = 126;
@@ -292,7 +303,9 @@ public partial class FullscreenWindow
         };
 
         var stack = new StackPanel();
-        stack.Children.Add(new Grid { Children = { thumb, more, delete } });
+        var picture = new Grid { Children = { thumb, more, delete } };
+        if (entry.Has3D) picture.Children.Add(Badge3D());
+        stack.Children.Add(picture);
         stack.Children.Add(name);
 
         var card = new Button

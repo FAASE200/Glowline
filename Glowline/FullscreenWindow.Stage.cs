@@ -107,6 +107,7 @@ public partial class FullscreenWindow
         }
         _stage.Forgive();
         _stageReactions.Prune(Stage.Objects.SelectMany(o => o.Reactions));
+        StageAssets.Keep(Stage);
         _stageDirty = true;
     }
 
@@ -119,6 +120,7 @@ public partial class FullscreenWindow
         _stage = null;
         _stageItems.Clear();
         _stageReactions.Reset();
+        StageAssets.Keep(null);
         if (!_visualizerActive || !Stage.HasObjects) _selectedStageId = null;
     }
 
@@ -162,9 +164,27 @@ public partial class FullscreenWindow
         return _stageFont.Family;
     }
 
-    static string StageMeshKey(StageObject o, string text, FontFamily font) => o.Kind == StageKind.Text
-        ? string.Create(CultureInfo.InvariantCulture, $"t|{text}|{(o.Font.Length > 0 ? o.Font : font.Source)}|{o.Weight}|{o.Depth:F3}|{o.Bevel:F3}")
-        : string.Create(CultureInfo.InvariantCulture, $"s|{o.Shape}|{o.Depth:F3}|{o.Bevel:F3}");
+    static string StageMeshKey(StageObject o, string text, FontFamily font) => o.Kind switch
+    {
+        StageKind.Text => string.Create(CultureInfo.InvariantCulture, $"t|{text}|{(o.Font.Length > 0 ? o.Font : font.Source)}|{o.Weight}|{o.Depth:F3}|{o.Bevel:F3}"),
+        StageKind.Picture => string.Create(CultureInfo.InvariantCulture, $"p|{o.Asset}|{o.PictureStyle}|{o.Depth:F3}|{o.Bevel:F3}|{o.Corner:F3}"),
+        StageKind.Model => "m|" + o.Asset,
+        _ => string.Create(CultureInfo.InvariantCulture, $"s|{o.Shape}|{o.Depth:F3}|{o.Bevel:F3}"),
+    };
+
+    /// <summary>An object ready to draw; null while its file is being opened, or when a model is missing.</summary>
+    static StageItem? StageItemFor(StageObject o, string text, FontFamily font, in Matrix4x4 world, in LoopPose loop, double glow, double opacity)
+    {
+        if (!StageAssets.IsReady(o) || o.Kind == StageKind.Model && StageAssets.Model(o.Asset) is null) return null;
+        return new StageItem(o, StageMeshKey(o, text, font), () => StageMesh.For(o, text, font), world, (float)(glow + loop.Glow), (float)(opacity * loop.Opacity));
+    }
+
+    void OnStageFileReady() => Dispatcher.BeginInvoke(() =>
+    {
+        _stageDirty = true;
+        // What the file is (its size, its materials) decides what can be set.
+        if (_directorOpen && SelectedStageObject is { Asset.Length: > 0 }) RebuildDock();
+    });
 
     /// <summary>Puts every object where it is at this moment and draws the picture when it is due.</summary>
     void UpdateStage(in AudioFrame frame, double dt, bool calm)
@@ -200,8 +220,11 @@ public partial class FullscreenWindow
         var still = !live;
         var aspect = VisualizerLayer.ActualWidth / Math.Max(1, VisualizerLayer.ActualHeight);
         var sections = Sections();
-        var place = StagePosition(elapsed);
-        _stageView = StageAnimation.Camera(Stage, aspect, sections, place, _stageTime, frame.Beat, still);
+        var place = _lyrics.GetAdjustedPosition();
+        // A still picture shows the start of every loop, unless the editor is at another moment of one.
+        var clock = still && LoopsRun ? 0 : _loopTime;
+        _stageView = StageAnimation.Camera(Stage, aspect, _stageTime, frame.Beat, still, Stage.CameraLoop?.At(clock));
+        if (_stage.Renderer is { } drawing) drawing.Time = still ? 0 : _stageTime;
         _stageItems.Clear();
         var font = StageFont();
         var lyricsReady = false;
@@ -221,17 +244,16 @@ public partial class FullscreenWindow
             var pose = still || o.Reactions.Count == 0 ? LayerPose.Neutral : _stageReactions.Evaluate(o.Reactions, frame, elapsed);
             var text = o.Kind == StageKind.Text ? SongText(o.Text, o.Case).Replace('\n', ' ') : "";
             if (text.Length > 80) text = text[..80];
-            _stageItems.Add(new StageItem(o, StageMeshKey(o, text, font), () => StageMesh.For(o, text, font),
-                still ? StageMath.World(o, pose, _stageTime, presence, still) : StageAnimation.Apply(StageMath.World(o, pose, _stageTime, presence), o, sections, place),
-                (float)(o.Glow + pose.Glow * 1.5),
-                (float)(Math.Clamp(o.Opacity + pose.OpacityAdd, 0, 1) * presence)));
+            var loop = o.Loop?.At(clock) ?? LoopPose.Rest;
+            var world = StageMath.World(o, pose, _stageTime, presence, still);
+            world = still ? o.Loop is null ? world : LoopAnimation.Place(world, loop) : StageAnimation.Apply(world, o, loop, sections, place);
+            if (StageItemFor(o, text, font, world, loop, o.Glow + pose.Glow * 1.5, Math.Clamp(o.Opacity + pose.OpacityAdd, 0, 1) * presence) is { } item) _stageItems.Add(item);
         }
 
         if (still)
         {
             // A still picture is drawn again only when something in it changed.
-            var key = string.Join(',', _stageItems.Select(i => i.Object.Id + (i.Opacity > 0.5 ? "" : "-")))
-                + (Stage.CameraClips.Count > 0 && sections.Count > 0 ? "|" + sections[SongSections.IndexAt(sections, place)].Kind : "");
+            var key = string.Join(',', _stageItems.Select(i => i.Object.Id + (i.Opacity > 0.5 ? "" : "-")));
             SyncFlatLyrics(false, 1);
             if (!_stageDirty && key == _stageStillKey) return;
             _stageStillKey = key;
@@ -495,7 +517,9 @@ public partial class FullscreenWindow
     void Stage_MouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (!_visualizerEditing || SelectedStageObject is not { Locked: false } o) return;
-        o.Scale = StageLimits.Scale.Clamp(o.Scale * (e.Delta > 0 ? 1.06 : 1 / 1.06));
+        var by = e.Delta > 0 ? 1.06 : 1 / 1.06;
+        if (SelectedLoopKey is { } key) key.Scale = LoopLimits.Scale.Clamp(key.Scale * by);
+        else o.Scale = StageLimits.Scale.Clamp(o.Scale * by);
         StageEdited();
         BuilderValuesChanged();
         e.Handled = true;
@@ -507,6 +531,7 @@ public partial class FullscreenWindow
         _stageDragStart = o.Clone();
         _stageMouse0 = e.GetPosition(VisualizerCanvas);
         _stageDragMoved = false;
+        BeginKeyDrag();
         var (origin, direction) = _stageView.Ray(_stageMouse0.X / Math.Max(1, VisualizerLayer.ActualWidth), _stageMouse0.Y / Math.Max(1, VisualizerLayer.ActualHeight));
         _stagePoint0 = StageMath.HitFacingPlane(origin, direction, _stageView, new Vector3((float)o.X, (float)o.Y, (float)o.Z)) ?? default;
         CloseColorPicker();
@@ -531,6 +556,7 @@ public partial class FullscreenWindow
                 if (StageMath.HitFacingPlane(origin, direction, _stageView, start) is not { } now) return;
                 var moved = now - _stagePoint0;
                 if (shift) moved = Math.Abs(moved.Y) > new Vector2(moved.X, moved.Z).Length() ? new(0, moved.Y, 0) : new(moved.X, 0, moved.Z);
+                if (DragStageKey(moved, 1, 0, 0, 0)) break;
                 var place = start + moved;
                 // The middle of the stage pulls, like the guides of the flat layers.
                 if (!alt && Math.Abs(place.X) < 0.07f) place.X = 0;
@@ -543,10 +569,13 @@ public partial class FullscreenWindow
                 var center = new Point((_stageRect.Left + _stageRect.Right) / 2, (_stageRect.Top + _stageRect.Bottom) / 2);
                 var from = (_stageMouse0 - center).Length;
                 if (from < 1) return;
+                if (DragStageKey(default, (m - center).Length / from, 0, 0, 0)) break;
                 o.Scale = Math.Round(StageLimits.Scale.Clamp(s.Scale * (m - center).Length / from), 3);
                 break;
             case StageDragMode.Turn:
                 var turn = 0.45 * _editorScale;
+                var (across, down) = ((m.X - _stageMouse0.X) * turn, (m.Y - _stageMouse0.Y) * turn);
+                if (DragStageKey(default, 1, shift ? 0 : down, shift ? 0 : across, shift ? -across : 0)) break;
                 if (shift) o.RotationZ = Around(s.RotationZ - (m.X - _stageMouse0.X) * turn);
                 else
                 {
@@ -668,9 +697,14 @@ public partial class FullscreenWindow
             StageStructureChanged(already.Id);
             return already;
         }
+        return PlaceStageObject(preset.Create(), preset.Key, "");
+    }
+
+    /// <summary>Puts a new object on the stage, with a name of its own, and selects it.</summary>
+    StageObject? PlaceStageObject(StageObject o, string nameKey, string name)
+    {
         if (StageIsFull()) return null;
-        var o = preset.Create();
-        var name = Loc.T(preset.Key);
+        if (name.Length == 0) name = Loc.T(nameKey);
         var same = Stage.Objects.Count(x => x.Name.StartsWith(name, StringComparison.CurrentCulture)) + 1;
         o.Name = same == 1 ? name : $"{name} {same}";
         // Each new one lands a little aside, so it never hides inside the one before.

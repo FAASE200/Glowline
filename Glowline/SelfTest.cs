@@ -163,9 +163,21 @@ internal static partial class SelfTest
                 (20, -12, 7.5, 55, StageCameraMove.Orbit, StageLight.Neon, "#FF8800", 3.5);
             stage.Objects.Add(new StageObject { Name = "Title", Text = "{title}", Finish = StageFinish.Chrome, Color = "#12AB34", X = 1.25, RotationY = -30, SpinZ = 12, Moments = SongMoments.Verses });
             stage.Objects.Add(new StageObject { Kind = StageKind.Shape, Shape = StageShape.Heart, Cover = true, Scale = 2, Locked = true });
-            stage.CameraClips.Add(new StageCameraClip { Part = SongMoments.Breaks, Move = StageCameraMove.Push, Distance = 9, Yaw = -40, Pitch = 15, MoveSpeed = 2, MoveAmount = 0.9 });
-            stage.Objects[0].Clips.Add(new StageClip { Part = SongMoments.Verses, Enter = StageEnter.Fly, Motion = StageMotion.Orbit, Amount = 0.8, Speed = 2.5 });
-            stage.Objects[0].Clips.Add(new StageClip { Part = SongMoments.Intro, Motion = StageMotion.Pulse });
+            stage.CameraLoop = new LoopAnimation { Seconds = 12, Mode = LoopMode.PingPong, Keys = { new LoopKey { RotationY = -40 }, new LoopKey { At = 1, Scale = 1.5 } } };
+            solid.Visualizer.Layers[0].Loop = LoopAnimation.Create(LoopPreset.Orbit, flat: true);
+            stage.Objects[0].Enter = StageEnter.Fly;
+            stage.Objects[0].Loop = new LoopAnimation
+            {
+                Seconds = 2.5, Shift = 0.25,
+                Keys = { new LoopKey { Ease = LoopEase.Flow, X = 1.5, Glow = 2 }, new LoopKey { At = 0.4, Ease = LoopEase.Hold, RotationX = -720, Opacity = 0.5 } },
+            };
+            // Files of the user: a picture in 2D and 3D at once, a shape that wears it and a model with a picture of its own.
+            var stored = VisualizerMediaStore.ImportFileAsync(QaFiles.Picture(root)).GetAwaiter().GetResult();
+            var model = VisualizerMediaStore.ImportModelAsync(QaFiles.Model(root), new Rendering.Stage.ModelPictures()).GetAwaiter().GetResult();
+            solid.Visualizer.Layers.Add(new SceneLayer { Kind = SceneLayerKind.Image, Asset = stored });
+            stage.Objects.Add(new StageObject { Kind = StageKind.Picture, Asset = stored, PictureStyle = StagePictureStyle.Cutout, Corner = 0.3, StretchX = 1.5, StretchZ = 0.5 });
+            stage.Objects.Add(new StageObject { Kind = StageKind.Shape, Shape = StageShape.Cube, Asset = stored });
+            stage.Objects.Add(new StageObject { Kind = StageKind.Model, Asset = model, OwnLook = false });
             stage.Objects[1].Reactions.Add(new SceneReaction { Source = ReactionSource.Bass, Target = ReactionTarget.Scale, Amount = 0.4 });
             stage.Objects.Add(new StageObject
             {
@@ -183,8 +195,14 @@ internal static partial class SelfTest
                 foreach (var o in copy.Objects) o.Id = "x";
                 return Json(copy);
             }
+            // Pictures are written again when they come in, so the copies have names of their own.
+            check(solidBack.Stage.Objects.Count == 6 && solidBack.Stage.Objects.Where(o => o.Asset.Length > 0)
+                    .Select(o => o.Kind == StageKind.Model ? VisualizerMediaStore.ResolveModel(o.Asset) : VisualizerMediaStore.Resolve(o.Asset)).Count(p => p is not null) == 3 &&
+                  solidBack.Layers[^1].Asset == solidBack.Stage.Objects.First(o => o.Kind == StageKind.Picture).Asset, "glow package brings the pictures and the 3D models");
+            foreach (var (was, now) in stage.Objects.Zip(solidBack.Stage.Objects)) now.Asset = was.Asset;
             check(Plain(solidBack.Stage) == Plain(stage), "glow package round-trips the 3D stage");
-            check(solidBack.Layers is [{ Moments: SongMoments.Intro | SongMoments.Outro }], "glow package round-trips the parts of the song a layer is shown in");
+            check(Json(solidBack.Layers[0].Loop!) == Json(solid.Visualizer.Layers[0].Loop!), "glow package round-trips the loop of a flat layer");
+            check(solidBack.Layers is [{ Moments: SongMoments.Intro | SongMoments.Outro }, _], "glow package round-trips the parts of the song a layer is shown in");
             static string Manifest(string file)
             {
                 using var zip = System.IO.Compression.ZipFile.OpenRead(file);
@@ -194,7 +212,7 @@ internal static partial class SelfTest
             static int Schema(string file) => System.Text.Json.JsonDocument.Parse(Manifest(file)).RootElement.GetProperty("schemaVersion").GetInt32();
             check(Schema(solidFile) == 2 && Schema(package) == 1, "only designs that need the Director ask for a newer version");
             foreach (var (was, now) in new[] { ("\"scale\": 2", "\"scale\": 9000"), ("\"#12AB34\"", "\"red\""), ("\"distance\": 7.5", "\"distance\": -1"),
-                ("\"lines\": 5", "\"lines\": 500"), ("\"part\": \"Intro\"", "\"part\": \"Verses\""), ("\"speed\": 2.5", "\"speed\": 250"), ("\"lineAlign\": \"Left\"", "\"lineAlign\": \"Justify\""), ("\"kind\": \"Shape\"", "\"kind\": \"Lyrics\"") })
+                ("\"lines\": 5", "\"lines\": 500"), ("\"seconds\": 2.5", "\"seconds\": 250"), ("\"ease\": \"Hold\"", "\"ease\": \"Fling\""), ("\"at\": 0.4", "\"at\": 4"), ("\"model-1.glb\"", "\"..\\\\x.glb\""), ("\"stretchX\": 1.5", "\"stretchX\": 99"), ("\"lineAlign\": \"Left\"", "\"lineAlign\": \"Justify\""), ("\"kind\": \"Shape\"", "\"kind\": \"Lyrics\"") })
             {
                 var text = Manifest(solidFile);
                 var spaced = text.Contains(was);

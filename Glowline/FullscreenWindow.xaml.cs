@@ -907,8 +907,8 @@ public partial class FullscreenWindow : Window
         if (App.LowResources && (now - _lastFrame).TotalMilliseconds < 15.5) return;
 
         // Paused: nothing moves much, so there's no need to run at monitor speed.
-        // A live 3D stage has motion of its own, which would stutter at that pace.
-        if (!_lyrics.IsPlaying && _stage is not { Live: true } && (now - _lastFrame).TotalMilliseconds < 50) return;
+        // A live 3D stage and the loops have motion of their own, which would stutter at that pace.
+        if (!_lyrics.IsPlaying && _stage is not { Live: true } && !AnyLoop && (now - _lastFrame).TotalMilliseconds < 50) return;
 
         // The user's frame rate limit (automatic = half of a fast screen's refresh rate: every property the lyrics
         // change makes WPF compose the whole view again, so on 120-240 Hz screens the full rate doubles the work).

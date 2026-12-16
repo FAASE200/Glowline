@@ -129,12 +129,16 @@ public sealed class SceneLayer
 
     public List<SceneReaction> Reactions { get; set; } = new();
 
+    /// <summary>The animation that repeats, if it has one. Its X and Y are shares of the picture.</summary>
+    public LoopAnimation? Loop { get; set; }
+
     public static string NewId() => "L" + Guid.NewGuid().ToString("N")[..10];
 
     public SceneLayer Clone()
     {
         var copy = (SceneLayer)MemberwiseClone();
         copy.Reactions = Reactions.Select(r => r.Clone()).ToList();
+        copy.Loop = Loop?.Clone();
         return copy;
     }
 
@@ -186,6 +190,7 @@ public sealed class SceneLayer
         Reactions = (Reactions ?? new List<SceneReaction>()).Where(r => r is not null)
             .Take(SceneLimits.MaxReactionsPerLayer).ToList();
         foreach (var r in Reactions) r.Normalize();
+        if (Loop?.Normalize() != true) Loop = null;
         return true;
     }
 }

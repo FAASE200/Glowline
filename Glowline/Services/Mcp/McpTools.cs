@@ -17,10 +17,11 @@ public static class McpTools
 {
     public const string Guide = "glowline_guide", GetDesign = "get_design", NewDesign = "new_design", SetScene = "set_scene",
         AddObjects = "add_objects", UpdateObjects = "update_objects", RemoveObjects = "remove_objects", SetBackground = "set_background",
-        Preview = "preview", Undo = "undo", SaveDesign = "save_design", ListDesigns = "list_designs", UseDesign = "use_design";
+        AddModel = "add_model", Preview = "preview", Undo = "undo", SaveDesign = "save_design", ListDesigns = "list_designs", UseDesign = "use_design";
 
     public const int MaxPreviews = 4;
     public const double MaxPreviewSeconds = 60;
+    public const int MaxModelText = 400_000;
 
     public const string Instructions =
         "Glowline shows the lyrics of the song that is playing over a visualizer. These tools create and edit its 3D visualizer live, in the open app. " +
@@ -66,14 +67,26 @@ public static class McpTools
 
     static JsonObject Part() => Choice(Parts, "The part of the song.");
 
-    static JsonObject Clip() => Shape(new JsonObject
+    static JsonObject Loop(string what) => new(Shape(new JsonObject
     {
-        ["part"] = Part(),
-        ["enter"] = Choice<StageEnter>("How it comes in when it appears in this part (and goes, the other way round). Only seen next to a part where the object is hidden."),
-        ["motion"] = Choice<StageMotion>("What it does during the part. The same motion in neighbouring parts goes on without starting over."),
-        ["amount"] = Number(StageLimits.Unit, "How big the motion is."),
-        ["speed"] = Number(StageLimits.ClipSpeed, "How fast the motion is."),
-    }, "part");
+        ["seconds"] = Number(LoopLimits.Seconds, "How long one round takes."),
+        ["mode"] = Choice<LoopMode>("Repeat goes from the last key on to the first one, so it never jumps. PingPong goes there and back."),
+        ["shift"] = Number(LoopLimits.Shift, "Where in the loop it starts, as a share. Different values keep equal loops from moving as one."),
+        ["keys"] = List(Shape(new JsonObject
+        {
+            ["at"] = Number(LoopLimits.At, "The moment, as a share of the loop. Every key needs its own."),
+            ["ease"] = Choice<LoopEase>("How it goes on to the next key. Smooth stops softly at each key, Flow passes through them, Linear is constant (for endless turns), Hold jumps."),
+            ["x"] = Number(LoopLimits.Offset, "Added to its place."),
+            ["y"] = Number(LoopLimits.Offset, "Added to its place."),
+            ["z"] = Number(LoopLimits.Offset, "Added to its place."),
+            ["rotationX"] = Number(LoopLimits.Turn, "Degrees added."),
+            ["rotationY"] = Number(LoopLimits.Turn, "Degrees added. From 0 to 360 is one whole turn."),
+            ["rotationZ"] = Number(LoopLimits.Turn, "Degrees added."),
+            ["scale"] = Number(LoopLimits.Scale, "Multiplies the size."),
+            ["opacity"] = Number(LoopLimits.Opacity, "Multiplies how visible it is."),
+            ["glow"] = Number(LoopLimits.Glow, "Glow added."),
+        }, "at"), LoopLimits.MaxKeys, "The keys. An empty list removes the loop."),
+    }, "keys").ToDictionary(p => p.Key, p => p.Value?.DeepClone())) { ["description"] = what };
 
     static JsonObject Reaction() => Shape(new JsonObject
     {
@@ -90,7 +103,7 @@ public static class McpTools
         var p = new JsonObject
         {
             ["id"] = Text(update ? "The id of the object to change." : "Optional id of your own (letters and digits), to change it later.", 24),
-            ["kind"] = Choice<StageKind>("Text: solid letters. Shape: a solid shape. Lyrics: the synced lyrics of the song as solid letters (one per scene)."),
+            ["kind"] = Choice<StageKind>("Text: solid letters. Shape: a solid shape. Lyrics: the synced lyrics of the song as solid letters (one per scene). Picture: a picture as a panel. Model: a 3D model, with the name that add_model gave or one that get_design shows."),
             ["name"] = Text("The name the user sees in the editor.", SceneLimits.MaxNameLength),
             ["visible"] = Flag("Shown at all."),
             ["parts"] = List(Part(), 4, "The parts of the song where it is shown. Default: all."),
@@ -100,6 +113,13 @@ public static class McpTools
             ["case"] = Choice<VisualizerTextCase>("Text and Lyrics: letter case."),
             ["shape"] = Choice<StageShape>("Shape only."),
             ["cover"] = Flag("Shape only: it wears the cover of the song that is playing. Best on Card, Disc and Cube."),
+            ["asset"] = Text("Model, Picture and Shape: the name of a file that is already in Glowline, from add_model or get_design. A Picture without one wears the cover of the song.", 96),
+            ["pictureStyle"] = Choice<StagePictureStyle>("Picture only. Panel: a board with rounded corners. Cutout: the solid follows the outline of a see-through picture. Clear: only the picture, without thickness."),
+            ["corner"] = Number(StageLimits.Corner, "Picture only: how round the corners are."),
+            ["ownLook"] = Flag("Model only: keep the materials of the file (true) or use finish and color (false). Default true."),
+            ["stretchX"] = Number(StageLimits.Stretch, "Width, multiplied."),
+            ["stretchY"] = Number(StageLimits.Stretch, "Height, multiplied."),
+            ["stretchZ"] = Number(StageLimits.Stretch, "Depth, multiplied."),
             ["finish"] = Choice<StageFinish>("The material. Neon shines with its own color; Glass is see-through; Metal and Chrome mirror the light."),
             ["color"] = Color("Main color, #RRGGBB."),
             ["roughness"] = Number(StageLimits.Roughness, "0 polished, 1 rough."),
@@ -114,12 +134,13 @@ public static class McpTools
             ["rotationX"] = Number(StageLimits.Angle, "Degrees."),
             ["rotationY"] = Number(StageLimits.Angle, "Degrees."),
             ["rotationZ"] = Number(StageLimits.Angle, "Degrees."),
-            ["spinX"] = Number(StageLimits.Spin, "Endless turn in every part, degrees per second. Prefer clips."),
+            ["spinX"] = Number(StageLimits.Spin, "Endless turn, degrees per second. For anything else use loop."),
             ["spinY"] = Number(StageLimits.Spin, "Endless turn, degrees per second."),
             ["spinZ"] = Number(StageLimits.Spin, "Endless turn, degrees per second."),
-            ["sway"] = Number(StageLimits.Sway, "Soft swing from side to side, in every part."),
-            ["bob"] = Number(StageLimits.Sway, "Soft up and down, in every part."),
-            ["clips"] = List(Clip(), 4, "Text and Shape: the animation in each part of the song, at most one clip per part. This replaces the whole list."),
+            ["sway"] = Number(StageLimits.Sway, "Soft swing from side to side."),
+            ["bob"] = Number(StageLimits.Sway, "Soft up and down."),
+            ["enter"] = Choice<StageEnter>("How it comes in when a part of the song where it is shown starts. Only seen when 'parts' leaves some out."),
+            ["loop"] = Loop("Its animation: it repeats on a clock of its own, whatever the song does. Not for Lyrics. This replaces the whole loop."),
             ["reactions"] = List(Reaction(), SceneLimits.MaxReactionsPerLayer, "How it moves with the sound. This replaces the whole list."),
             ["lines"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = StageLimits.MaxLines, ["default"] = StageLimits.DefaultLines, ["description"] = "Lyrics only: lines shown at once." },
             ["lineWidth"] = Number(StageLimits.LineWidth, "Lyrics only: longer lines wrap at this width."),
@@ -151,16 +172,7 @@ public static class McpTools
         ["lightPower"] = Number(StageLimits.LightPower, "Strength of the light."),
         ["lightAngle"] = Number(StageLimits.LightAngle, "Where the main light comes from, degrees."),
         ["bloom"] = Number(StageLimits.Bloom, "How much glowing things spread."),
-        ["cameraClips"] = List(Shape(new JsonObject
-        {
-            ["part"] = Part(),
-            ["move"] = Choice<StageCameraMove>("Camera movement in this part."),
-            ["moveSpeed"] = Number(StageLimits.MoveSpeed, "Speed of that movement."),
-            ["moveAmount"] = Number(StageLimits.MoveAmount, "Size of that movement."),
-            ["distance"] = Number(StageLimits.Distance, "From the camera to the middle of the scene."),
-            ["yaw"] = Number(StageLimits.Yaw, "Degrees."),
-            ["pitch"] = Number(StageLimits.Pitch, "Degrees."),
-        }, "part"), 4, "Another camera for some parts of the song; it glides from one to the next. This replaces the whole list."),
+        ["cameraLoop"] = Loop("An animation of the camera that repeats: x, y and z move what it looks at, rotationY goes around the scene, rotationX up and down, and scale above 1 comes closer. This replaces the whole loop."),
     });
 
     static JsonObject Nothing() => Shape(new JsonObject());
@@ -174,6 +186,8 @@ public static class McpTools
         new(SetScene, "Set camera and light", "Changes the camera and the light. Only the fields you send change.", SceneFields()),
         new(AddObjects, "Add 3D objects", $"Adds objects to the 3D scene (at most {StageLimits.MaxObjects} in all). Returns their ids.",
             Shape(new JsonObject { ["objects"] = List(ObjectFields(update: false), StageLimits.MaxObjects, "The objects to add.", min: 1) }, "objects")),
+        new(AddModel, "Add a 3D model", $"Makes a 3D model of your own, written as the text of an OBJ file (v, vn, vt, f; a color after the three numbers of a v is kept). Returns its name, to use it as the asset of objects of kind Model. It is centered, and its longest side becomes 2 units. At most {StageLimits.MaxModels} different models in a scene.",
+            Shape(new JsonObject { ["obj"] = Text("The text of the OBJ file.", MaxModelText) }, "obj")),
         new(UpdateObjects, "Change 3D objects", "Changes objects that exist. Only the fields you send change.",
             Shape(new JsonObject { ["objects"] = List(ObjectFields(update: true), StageLimits.MaxObjects, "The changes, each with the id of its object.", min: 1) }, "objects")),
         new(RemoveObjects, "Remove 3D objects", "Removes objects from the 3D scene.",
@@ -216,30 +230,37 @@ public static class McpTools
         Glowline finds these parts in any song from its synced lyrics:
         - Intro: before the first line. Verses: while there is singing (most of the song). Breaks: long instrumental pauses. Outro: after the last line.
         - A song without synced lyrics counts as one long Verses part, and many songs have no Breaks, so the design must look complete in Verses.
-        - "parts" says where an object is shown. "clips" say how it comes in and how it moves in each part. "cameraClips" give a part its own camera.
+        - "parts" says where an object is shown and "enter" how it comes in. An entrance in Breaks needs Verses left out of "parts".
 
         ## Animation
-        - The timeline of the app shows one clip per object and part, and the user can change them by hand.
-        - "enter" is only seen when the object was hidden in the part before: for an entrance in Breaks, leave Verses out of "parts".
-        - Calm in Verses, so the lyrics can be read; bigger motion in Intro and Breaks. An amount of 0.2 to 0.4 is usually enough; do not animate everything.
+        - Animations are loops: an object has a "loop" with keys, and repeats it on its own clock. It is not tied to the song. The user sees the keys in the timeline of the app and can change them.
+        - Every key is an offset from the place of the object, so a key with only "at" is the object where it stands.
+        - Float: seconds 4, keys [{"at":0,"y":-0.15},{"at":0.5,"y":0.15}]. Endless turn: seconds 8, keys [{"at":0,"ease":"Linear"},{"at":1,"ease":"Linear","rotationY":360}]. Around a circle: four keys at 0, 0.25, 0.5 and 0.75 with ease Flow.
+        - For a loop without a jump, the key at 1 must look like the one at 0, or leave out the key at 1.
+        - Keep it calm around the lyrics, so they can be read. Give equal objects different "seconds" or "shift". Do not animate everything.
         - Reactions follow the sound: Bass to Scale with 0.15 and Beat to Glow with 0.8 are good first choices.
 
         ## Lyrics
         - The flat lyrics are always on the screen, in the box that get_design gives (fractions of the screen, from the top left). Keep solid objects out of that box, or use the Lyrics object, which takes their place.
         - The Lyrics object needs the middle of the screen: put it at z 0 with a scale of 0.8 to 1, and the rest behind it (z -2 or less) or around it.
 
+        ## Pictures and models
+        - A Picture without an asset is a panel with the cover of the song. Its longest side is 2 units at scale 1.
+        - add_model makes solids that no shape can: write clean OBJ with the front towards +z and y up, a few hundred to a few thousand faces, and normals where it should look smooth.
+        - In the preview the pictures of the user are replaced by a made-up one.
+
         ## Looks that work
         - Few objects, one clear main one, and 2 or 3 colors. Contrast between the background and the letters.
         - Neon: finish Neon with glow 1.5 to 3, bloom 1 to 1.4, dark background.
         - Metal: finish Metal or Chrome, roughness 0.1 to 0.3, light Studio or Sunset, a color like #FFD27A.
-        - Depth: small shapes at z -3 to -6, spread around, with a slow Float or Tumble.
+        - Depth: small shapes at z -3 to -6, spread around, with a slow float or turn.
         - A scene of 5 to 12 objects runs well on every computer. The limit is {{StageLimits.MaxObjects}}.
 
         ## How to work
         1. get_design, to see what is there.
         2. new_design when the user wants something new.
         3. set_background, set_scene, add_objects.
-        4. preview in Verses and in every part that has its own animation, with several "seconds".
+        4. preview in Verses with several "seconds" of the loops, and in every part that shows something else.
         5. Correct overlaps, things cut off and texts that cannot be read.
         6. save_design with a short name.
 

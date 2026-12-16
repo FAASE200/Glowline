@@ -183,7 +183,7 @@ public sealed class DesignService
         // Box, size, line profile, page mode, highlighter, transforms and background extras.
         LyricsStudioLimits.Normalize(v, VisualizerMediaStore.IsHexColor);
         NormalizeLayers(v);
-        (v.Stage ??= new Stage3D()).Normalize(VisualizerMediaStore.IsHexColor, VisualizerMediaStore.SanitizeFontName);
+        GlowPackageService.NormalizeStage(v.Stage ??= new Stage3D());
     }
 
     /// <summary>Keeps only layers the renderer can draw, with every value in range and every picture a bare media-folder file.</summary>

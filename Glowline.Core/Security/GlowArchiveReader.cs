@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace Glowline.Security;
 
-public enum GlowEntryRole { Manifest, Preview, Background, Image, Video, Font }
+public enum GlowEntryRole { Manifest, Preview, Background, Image, Video, Font, Model }
 
 public sealed record ExtractedEntry(
     string Name,
@@ -46,7 +46,7 @@ public sealed class GlowExtraction : IDisposable
 public static class GlowArchiveReader
 {
     static readonly Regex NameRule = new(
-        @"^(?:(?<manifest>manifest\.json)|(?<preview>preview\.png)|(?<bg>background\.(?<bgext>png|jpg|jpeg|gif|webp|mp4|m4v|webm))|(?<img>img-\d{1,3}\.(?<imgext>png|jpg|jpeg|gif|webp))|(?<vid>vid-\d{1,3}\.(?<vidext>mp4|m4v|webm))|(?<font>font(?:-\d{1,2})?\.(?<fontext>ttf|otf)))$",
+        @"^(?:(?<manifest>manifest\.json)|(?<preview>preview\.png)|(?<bg>background\.(?<bgext>png|jpg|jpeg|gif|webp|mp4|m4v|webm))|(?<img>img-\d{1,3}\.(?<imgext>png|jpg|jpeg|gif|webp))|(?<vid>vid-\d{1,3}\.(?<vidext>mp4|m4v|webm))|(?<font>font(?:-\d{1,2})?\.(?<fontext>ttf|otf))|(?<model>model-\d{1,2}\.glb))$",
         RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, TimeSpan.FromMilliseconds(250));
 
     public static GlowExtraction Extract(string path, string stagingBase, IContentScanner? scanner = null,
@@ -156,7 +156,7 @@ public static class GlowArchiveReader
 
         // Names decide the role; nothing else is allowed in.
         var roles = new Dictionary<string, (GlowEntryRole Role, GlowMediaKind Kind)>(StringComparer.Ordinal);
-        int images = 0, videos = 0, fonts = 0;
+        int images = 0, videos = 0, fonts = 0, models = 0;
         long declaredTotal = 0;
         foreach (var e in entries)
         {
@@ -167,6 +167,7 @@ public static class GlowArchiveReader
                 case GlowEntryRole.Image or GlowEntryRole.Preview: images++; break;
                 case GlowEntryRole.Video: videos++; break;
                 case GlowEntryRole.Font: fonts++; break;
+                case GlowEntryRole.Model: models++; break;
                 case GlowEntryRole.Background:
                     if (kind is GlowMediaKind.Mp4 or GlowMediaKind.WebM) videos++; else images++;
                     break;
@@ -177,7 +178,7 @@ public static class GlowArchiveReader
                 throw new GlowSecurityException(GlowThreat.Size,
                     $"'{e.Name}' is {e.Size / (1024 * 1024)} MB; the limit for this kind is {cap / (1024 * 1024)} MB.");
         }
-        if (images > GlowLimits.MaxImages + 1 || videos > GlowLimits.MaxVideos || fonts > GlowLimits.MaxFonts)
+        if (images > GlowLimits.MaxImages + 1 || videos > GlowLimits.MaxVideos || fonts > GlowLimits.MaxFonts || models > GlowLimits.MaxModels)
             throw new GlowSecurityException(GlowThreat.Size, "The package carries more media than a design may use.");
         if (declaredTotal > GlowLimits.MaxTotalBytes)
             throw new GlowSecurityException(GlowThreat.Size,
@@ -275,6 +276,7 @@ public static class GlowArchiveReader
         if (m.Groups["bg"].Success) return (GlowEntryRole.Background, KindOf(m.Groups["bgext"].Value));
         if (m.Groups["img"].Success) return (GlowEntryRole.Image, KindOf(m.Groups["imgext"].Value));
         if (m.Groups["vid"].Success) return (GlowEntryRole.Video, KindOf(m.Groups["vidext"].Value));
+        if (m.Groups["model"].Success) return (GlowEntryRole.Model, GlowMediaKind.Model);
         return (GlowEntryRole.Font, GlowMediaKind.Font);
     }
 
@@ -286,6 +288,7 @@ public static class GlowArchiveReader
         GlowEntryRole.Manifest => GlowLimits.MaxManifestBytes,
         GlowEntryRole.Preview => GlowLimits.MaxPreviewBytes,
         GlowEntryRole.Font => GlowLimits.MaxFontBytes,
+        GlowEntryRole.Model => GlowLimits.MaxModelBytes,
         _ => kind is GlowMediaKind.Mp4 or GlowMediaKind.WebM ? GlowLimits.MaxVideoBytes : GlowLimits.MaxImageBytes,
     };
 
