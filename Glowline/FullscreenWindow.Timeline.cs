@@ -242,11 +242,13 @@ public partial class FullscreenWindow
     /// <summary>Everything the design has, what is in front first.</summary>
     void FillElementList()
     {
-        if (_elementList is null || _directorTab != DirectorTab.Elements) return;
+        if (_elementList is null) return;
         var v = Visualizer;
         _elementList.Children.Clear();
         var entries = StackEntries();
         entries.Reverse();
+        // In the 3D view what is in it comes first.
+        if (_view3D) entries = entries.OrderBy(e => e.Key == StackStage ? 0 : 1).ToList();
         foreach (var (key, _) in entries)
         {
             if (key == StackLyrics)
@@ -258,10 +260,11 @@ public partial class FullscreenWindow
             else if (key == StackStage)
             {
                 for (var i = Stage.Objects.Count - 1; i >= 0; i--) _elementList.Children.Add(StageRowLabel(Stage.Objects[i]));
-                _elementList.Children.Add(CameraRowLabel());
+                if (Stage.HasObjects) _elementList.Children.Add(CameraRowLabel());
             }
             else if (v.Layers.FirstOrDefault(l => l.Id == key) is { } layer) _elementList.Children.Add(LayerRowLabel(layer));
         }
+        if (!Stage.HasObjects && _view3D) _elementList.Children.Insert(0, CameraRowLabel());
         _elementList.Children.Add(BuildRowLabel(RowBackground, "\uE91B", Loc.T("VisualizerBackground"), HueBackground, false, true, null, false, null, null));
     }
 
@@ -270,6 +273,11 @@ public partial class FullscreenWindow
     /// <summary>What was picked on the picture comes into view in the rows.</summary>
     void ShowSelectedRow()
     {
+        if (_elementList?.Children.OfType<FrameworkElement>().FirstOrDefault(r => r.Tag is true) is { } picked)
+        {
+            _elementList.UpdateLayout();
+            picked.BringIntoView();
+        }
         var index = _timeline.Rows.ToList().FindIndex(r => r.Selected);
         if (index < 0) return;
         DirectorRowsScroll.UpdateLayout();
@@ -304,11 +312,11 @@ public partial class FullscreenWindow
     FrameworkElement BuildRowLabel(string key, string glyph, string title, Color hue, bool selected, bool visible,
         Action? toggleVisible, bool locked, Action? toggleLock, string? stack)
     {
-        var row = new Grid { Height = TimelineLanes.RowHeight, Margin = new Thickness(8, 0, 6, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = title };
+        var row = new Grid { Height = TimelineLanes.RowHeight, Margin = new Thickness(8, 0, 6, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = title, Tag = selected };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var back = new Border { CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 2, 0, 2), Opacity = selected ? 1 : 0 };
+        var back = new Border { CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 1, 0, 1), Opacity = selected ? 1 : 0 };
         back.SetResourceReference(Border.BackgroundProperty, "SettingsGlassFillActive");
         Grid.SetColumnSpan(back, 3);
         row.Children.Add(back);
@@ -372,7 +380,7 @@ public partial class FullscreenWindow
         {
             if (_cameraSelected) return;
             SelectLayer(null);
-            _cameraSelected = true;
+            (_cameraSelected, _aimSelected) = (true, false);
             BuilderSelectionChanged();
         }
         else if (key == StackLyrics) OpenVisualizerMenu(VisualizerMenuKind.Lyrics);

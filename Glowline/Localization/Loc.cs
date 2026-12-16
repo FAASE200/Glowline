@@ -23,6 +23,9 @@ public sealed class Loc : INotifyPropertyChanged
     static readonly Dictionary<AppLanguage, Dictionary<string, string>> Maps = new();
     static bool _loaded;
 
+    // What only Glowline Director says. It speaks English only, so it has no translations. These go before the shared ones.
+    static Dictionary<string, string> _director = new();
+
     public static Loc Instance { get; } = new();
 
     public static IReadOnlyList<LanguageOption> Languages { get; } = new[]
@@ -127,6 +130,7 @@ public sealed class Loc : INotifyPropertyChanged
     static string Get(AppLanguage language, string key)
     {
         EnsureLoaded();
+        if (_director.TryGetValue(key, out var own)) return own;
         if (Maps.TryGetValue(language, out var map) &&
             map.TryGetValue(key, out var value) && value.Length > 0)
             return value;
@@ -159,6 +163,11 @@ public sealed class Loc : INotifyPropertyChanged
                 catch
                 {
                 }
+            }
+            if (names.FirstOrDefault(n => n.EndsWith("Strings-director.json", StringComparison.OrdinalIgnoreCase)) is { } own)
+            {
+                using var stream = assembly.GetManifestResourceStream(own)!;
+                _director = JsonSerializer.Deserialize<Dictionary<string, string>>(stream)!;
             }
             _loaded = true;
         }

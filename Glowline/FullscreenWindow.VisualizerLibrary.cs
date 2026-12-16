@@ -138,6 +138,11 @@ public partial class FullscreenWindow
             entries = Array.Empty<VisualizerLibraryEntry>();
         }
 
+        if (OpenDesign.Id.Length > 0 && entries.FirstOrDefault(e => e.Id == OpenDesign.Id) is { } open && open.Name != OpenDesign.Name)
+        {
+            OpenDesign.Name = open.Name;
+            UpdateDirectorSong();
+        }
         VisualizerLibraryItems.Children.Clear();
         foreach (var entry in entries) VisualizerLibraryItems.Children.Add(CreateLibraryCard(entry));
         VisualizerLibraryEmpty.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -215,16 +220,20 @@ public partial class FullscreenWindow
             ToolTip = Loc.F("VisualizerTemplateApply", title),
             Template = CreatePlainButtonTemplate(),
         };
-        button.Click += (_, __) => ApplyVisualizerTemplate(template);
+        button.Click += async (_, __) => await ApplyVisualizerTemplate(template);
         return button;
     }
 
-    void ApplyVisualizerTemplate(VisualizerTemplate template)
+    async Task ApplyVisualizerTemplate(VisualizerTemplate template)
     {
-        if (_visualizerLibraryBusy) return;
+        if (_visualizerLibraryBusy || !await LeaveDesignAsync()) return;
+        RecordVisualizerUndo();
         var wasEnabled = Visualizer.Enabled;
         Visualizer.CopyFrom(template.Create());
         Visualizer.Enabled = true;
+        // A template starts a design of its own: it is never saved over the one that was open.
+        _openDesign = new DesignFile();
+        SetActiveDesignId("");
         if (!wasEnabled) OnDesignChanged();
         Log.Write($"visualizer template: applied '{template.Id}'");
         ReapplyWholeVisualizer();
@@ -351,8 +360,13 @@ public partial class FullscreenWindow
         Item("VisualizerLibraryDuplicate", () => RunLibraryActionAsync(() =>
             _visualizerLibrary.DuplicateAsync(entry.Id, VisualizerLibraryService.CleanName(
                 string.Format(Loc.T("VisualizerLibraryCopyName"), entry.Name)))));
-        Item("VisualizerLibraryReplace", () => RunLibraryActionAsync(() =>
-            _visualizerLibrary.ReplaceAsync(entry.Id, Visualizer, CaptureVisualizerPreview())));
+        Item("VisualizerLibraryReplace", () => RunLibraryActionAsync(async () =>
+        {
+            var json = VisualizerJson(Visualizer);
+            await _visualizerLibrary.ReplaceAsync(entry.Id, Visualizer, CaptureVisualizerPreview());
+            if (entry.Id == OpenDesign.Id) OpenDesign.Saved = json;
+            UpdateDirectorSong();
+        }));
         Item("VisualizerLibraryExportOne", () => ExportLibraryEntryAsync(entry));
         menu.Items.Add(new Separator());
         Item("VisualizerLibraryDelete", () => DeleteVisualizerFromLibraryAsync(entry));
@@ -451,6 +465,12 @@ public partial class FullscreenWindow
         if (!IsGlowFile(path) || !File.Exists(path)) return;
         ShowPrimaryWindow();
         Log.Write($"open .glow: '{Path.GetFileName(path)}'");
+        // A design of the library that comes from the other program: it is already here.
+        if (_visualizerLibrary.IdOf(path) is { } own)
+        {
+            if ((await _visualizerLibrary.ListAsync()).FirstOrDefault(e => e.Id == own) is { } entry) await ApplyVisualizerFromLibraryAsync(entry);
+            return;
+        }
         var imported = await ImportGlowFilesAsync(new[] { path });
         if (imported.Count == 1) await ApplyVisualizerFromLibraryAsync(imported[0]);
     }
@@ -552,7 +572,11 @@ public partial class FullscreenWindow
             var preview = CaptureVisualizerPreview();
             var name = VisualizerLibraryService.CleanName(VisualizerLibraryName.Text);
             var saved = await _visualizerLibrary.SaveAsync(name, Visualizer, preview);
+            // The same design goes on, now with a file: what can be undone belongs to it too.
+            if (OpenDesign.Id.Length == 0) OpenDesign.Id = saved.Id;
             SetActiveDesignId(saved.Id);
+            (OpenDesign.Name, OpenDesign.Saved) = (saved.Name, VisualizerJson(Visualizer));
+            UpdateDirectorSong();
             Log.Write($"visualizer library: saved '{name}' preview={(preview?.Length ?? 0)} bytes");
             VisualizerLibraryName.Text = "";
             await RefreshVisualizerLibraryAsync();
@@ -571,15 +595,18 @@ public partial class FullscreenWindow
 
     async Task ApplyVisualizerFromLibraryAsync(VisualizerLibraryEntry entry)
     {
-        if (_visualizerLibraryBusy) return;
+        if (_visualizerLibraryBusy || !await LeaveDesignAsync()) return;
         _visualizerLibraryBusy = true;
         try
         {
             var saved = await _visualizerLibrary.LoadAsync(entry.Id);
+            RecordVisualizerUndo();
             Visualizer.CopyFrom(saved);
             var wasEnabled = Visualizer.Enabled;
             Visualizer.Enabled = true;
+            _openDesign = new DesignFile { Id = entry.Id, Name = entry.Name, Saved = VisualizerJson(Visualizer) };
             SetActiveDesignId(entry.Id);
+            UpdateDirectorSong();
             if (!wasEnabled) OnDesignChanged();
             Log.Write($"visualizer library: applied '{entry.Name}' ({Visualizer.BackgroundKind})");
             ReapplyWholeVisualizer();
@@ -613,6 +640,8 @@ public partial class FullscreenWindow
     }
 
     /// <summary>A small PNG of the visualizer as it looks now, without the editing tools.</summary>
+    bool _capturing;
+
     byte[]? CaptureVisualizerPreview()
     {
         var w = VisualizerLayer.ActualWidth;
@@ -628,13 +657,23 @@ public partial class FullscreenWindow
         Hide(VisualizerLyricsHandle);
         Hide(VisualizerCreditsHandle);
         if (_selBox is not null) Hide(_selBox);
-        if (_stageFrame is not null) Hide(_stageFrame);
         // The picture is taken at its own size, not at the one it has inside the Director, and the 3D stage
         // lends an ordinary bitmap: a picture that lives in the graphics card cannot be copied this way.
         var transform = VisualizerLayer.RenderTransform;
         var clip = VisualizerLayer.Clip;
         VisualizerLayer.RenderTransform = Transform.Identity;
         VisualizerLayer.Clip = null;
+        // From the 3D view the stage goes back to the design for a moment, seen by its own camera.
+        var (free, layer) = (_view3D, VisualizerLayer.Visibility);
+        _capturing = true;
+        if (_stage is not null && _visualizerEditing)
+        {
+            _view3D = false;
+            VisualizerLayer.Visibility = Visibility.Visible;
+            PlaceStageSurface();
+            (_stageSize, _stageWait, _stageDirty, _stageQuiet) = (default, 1, true, 0);
+            UpdateStage(AudioFrame.Silence(_sceneTime), 0, calm: false);
+        }
         var stageSource = _stage?.Source;
         if (_stage is { Live: true }) _stage.Source = _stage.Still();
         try
@@ -666,6 +705,9 @@ public partial class FullscreenWindow
             VisualizerLayer.RenderTransform = transform;
             VisualizerLayer.Clip = clip;
             if (_stage is not null) _stage.Source = stageSource;
+            (_capturing, _view3D, VisualizerLayer.Visibility) = (false, free, layer);
+            PlaceStageSurface();
+            (_stageSize, _stageDirty) = (free ? default : _stageSize, true);
         }
     }
 
@@ -675,7 +717,7 @@ public partial class FullscreenWindow
     {
         var template = VisualizerTemplates.All.FirstOrDefault(t => t.Id == id);
         if (template is null) return false;
-        ApplyVisualizerTemplate(template);
+        _ = ApplyVisualizerTemplate(template);
         return true;
     }
 

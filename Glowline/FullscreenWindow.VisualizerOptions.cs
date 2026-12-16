@@ -42,8 +42,9 @@ public partial class FullscreenWindow
 
     List<Action> _visualizerLoaders = new();
     readonly List<Button> _vizMoreToggles = new();
-    readonly List<DesignVisualizer> _visualizerUndo = new();
+    readonly List<(DesignVisualizer Design, DesignFile File)> _visualizerUndo = new();
     DesignVisualizer? _visualizerLastState;
+    DesignFile? _visualizerLastFile;
     string _visualizerLastJson = "";
     DateTime _visualizerLastChange;
     bool _visualizerUndoing;
@@ -193,6 +194,10 @@ public partial class FullscreenWindow
         BuildBackgroundOptions();
         BuildLyricsOptions();
         BuildCreditsOptions();
+
+        NumberInPlaceOf(VisualizerDimSlider, "VisualizerDim", Percent);
+        NumberInPlaceOf(VisualizerLyricsSizeSlider, "Size", Percent);
+        NumberInPlaceOf(VisualizerCreditsSizeSlider, "Size", Pixels);
 
         VisualizerMenuReset.Click += (_, __) => ResetVisualizerSection(_visualizerMenu);
         DirectorTabReset.Click += (_, __) => ResetVisualizerSection(VisualizerMenuKind.Background);
@@ -848,7 +853,7 @@ public partial class FullscreenWindow
     // ------------------------------------------------------------------
     // Control helpers
 
-    static string Percent(double value) => Math.Round(value).ToString("0", CultureInfo.CurrentCulture) + " %";
+    static string Percent(double value) => value.ToString("0.#", CultureInfo.CurrentCulture) + " %";
 
     TextBlock VizLabel(string key, string? tipKey = null)
     {
@@ -916,37 +921,24 @@ public partial class FullscreenWindow
     void VizSlider(Panel parent, string key, double min, double max, Func<double> get, Action<double> set,
         Func<double, string> format, string? tipKey = null)
     {
-        var header = new Grid { Margin = new Thickness(0, 12, 0, 0) };
-        var label = new TextBlock { Text = Loc.T(key), FontSize = 12 };
-        label.SetResourceReference(TextBlock.ForegroundProperty, "SettingsMuted");
-        if (tipKey is not null) label.ToolTip = Loc.T(tipKey);
-        var value = new TextBlock { FontSize = 11.5, HorizontalAlignment = HorizontalAlignment.Right };
-        value.SetResourceReference(TextBlock.ForegroundProperty, "SettingsInk");
-        header.Children.Add(label);
-        header.Children.Add(value);
-        var slider = new Slider
-        {
-            Minimum = min,
-            Maximum = max,
-            SmallChange = 1,
-            LargeChange = (max - min) / 10,
-            Margin = new Thickness(0, 4, 0, 0),
-            Style = (Style)FindResource("SettingsSlider"),
-        };
-        if (tipKey is not null) slider.ToolTip = Loc.T(tipKey);
-        slider.ValueChanged += (_, e) =>
-        {
-            value.Text = format(e.NewValue);
-            if (_loadingVisualizerMenu) return;
-            set(e.NewValue);
-        };
-        _visualizerLoaders.Add(() =>
-        {
-            slider.Value = Math.Clamp(get(), min, max);
-            value.Text = format(slider.Value);
-        });
-        parent.Children.Add(header);
-        parent.Children.Add(slider);
+        var field = new NumberField(Loc.T(key), min, max, format);
+        if (tipKey is not null) field.ToolTip = Loc.T(tipKey);
+        field.Changed += v => { if (!_loadingVisualizerMenu) set(v); };
+        _visualizerLoaders.Add(() => field.Value = get());
+        parent.Children.Add(field);
+    }
+
+    /// <summary>Puts a number bar in the place of a slider of the window and of the name above it. The slider stays behind it and does the work.</summary>
+    static void NumberInPlaceOf(Slider slider, string key, Func<double, string> format)
+    {
+        if (slider.Parent is not Panel panel) return;
+        var at = panel.Children.IndexOf(slider);
+        if (at > 0 && panel.Children[at - 1] is TextBlock label) label.Visibility = Visibility.Collapsed;
+        var field = new NumberField(Loc.T(key), slider.Minimum, slider.Maximum, format) { Value = slider.Value, Margin = new Thickness(0, 10, 0, 0) };
+        field.Changed += v => slider.Value = v;
+        slider.ValueChanged += (_, e) => field.Value = e.NewValue;
+        slider.Visibility = Visibility.Collapsed;
+        panel.Children.Insert(at, field);
     }
 
     void VizSwitch(Panel parent, string key, Func<bool> get, Action<bool> set, string? tipKey = null)
@@ -1422,35 +1414,44 @@ public partial class FullscreenWindow
         if (_visualizerLastState is null)
         {
             _visualizerLastState = CloneVisualizer(current);
+            _visualizerLastFile = OpenDesign;
             _visualizerLastJson = json;
             return;
         }
-        if (json == _visualizerLastJson) return;
-        var now = DateTime.UtcNow;
-        if (_visualizerUndo.Count == 0 || (now - _visualizerLastChange).TotalMilliseconds > 700)
+        if (json == _visualizerLastJson)
         {
-            _visualizerUndo.Add(_visualizerLastState);
+            _visualizerLastFile = OpenDesign;
+            return;
+        }
+        var now = DateTime.UtcNow;
+        // Another design is always a step of its own.
+        if (_visualizerUndo.Count == 0 || _visualizerLastFile != OpenDesign || (now - _visualizerLastChange).TotalMilliseconds > 700)
+        {
+            _visualizerUndo.Add((_visualizerLastState, _visualizerLastFile ?? OpenDesign));
             if (_visualizerUndo.Count > 60) _visualizerUndo.RemoveAt(0);
         }
         _visualizerRedo.Clear();
         _visualizerLastChange = now;
         _visualizerLastState = CloneVisualizer(current);
+        _visualizerLastFile = OpenDesign;
         _visualizerLastJson = json;
         UpdateUndoButtons();
     }
 
-    readonly List<DesignVisualizer> _visualizerRedo = new();
+    readonly List<(DesignVisualizer Design, DesignFile File)> _visualizerRedo = new();
 
     void UpdateUndoButtons()
     {
         VisualizerUndoButton.IsEnabled = _visualizerUndo.Count > 0;
         DirectorRedoButton.IsEnabled = _visualizerRedo.Count > 0;
+        if (_directorOpen) UpdateDirectorSong();
     }
 
     void StartVisualizerUndo()
     {
         if (_visualizerLastState is not null) return;
         _visualizerLastState = CloneVisualizer(Visualizer);
+        _visualizerLastFile = OpenDesign;
         _visualizerLastJson = VisualizerJson(Visualizer);
         UpdateUndoButtons();
     }
@@ -1460,18 +1461,22 @@ public partial class FullscreenWindow
     internal void RedoVisualizer() => StepVisualizer(_visualizerRedo, _visualizerUndo);
 
     /// <summary>Goes to the last state of one list and leaves the present one at the end of the other.</summary>
-    void StepVisualizer(List<DesignVisualizer> from, List<DesignVisualizer> to)
+    void StepVisualizer(List<(DesignVisualizer Design, DesignFile File)> from, List<(DesignVisualizer Design, DesignFile File)> to)
     {
         if (from.Count == 0) return;
         var previous = from[^1];
         from.RemoveAt(from.Count - 1);
-        to.Add(CloneVisualizer(Visualizer));
+        to.Add((CloneVisualizer(Visualizer), OpenDesign));
         _visualizerUndoing = true;
         try
         {
-            Visualizer.CopyFrom(previous);
+            Visualizer.CopyFrom(previous.Design);
             Visualizer.Enabled = true;
+            // What is on the screen is that design again, so it is saved as that one.
+            _openDesign = previous.File;
+            SetActiveDesignId(previous.File.Id);
             _visualizerLastState = CloneVisualizer(Visualizer);
+            _visualizerLastFile = OpenDesign;
             _visualizerLastJson = VisualizerJson(Visualizer);
             ReapplyWholeVisualizer();
         }
@@ -1481,7 +1486,7 @@ public partial class FullscreenWindow
         }
         // The next change starts a step of its own, however soon it comes.
         _visualizerLastChange = default;
-        if (!App.SnapshotMode) App.MainWindowRef?.PersistActiveDesign();
+        App.PersistActiveDesign();
         UpdateUndoButtons();
     }
 

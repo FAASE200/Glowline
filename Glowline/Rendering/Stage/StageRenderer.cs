@@ -22,6 +22,12 @@ public readonly record struct StageItem(StageObject Object, string MeshKey, Func
 /// <summary>The part of a word that is already sung: another color up to a point along the word.</summary>
 public readonly record struct StageSung(Vector3 Color, float Amount, float Edge, float Slope, float Glow);
 
+/// <summary>What the editor adds to the picture: the floor with its axes and a line around what is selected.</summary>
+public readonly record struct StageGuides(bool Grid, string? Selected, Vector3 Center, float Reach, StageFloor Floor = StageFloor.Ground, double PixelScale = 1);
+
+/// <summary>The plane the grid lies on: the ground, or the one a straight view looks at.</summary>
+public enum StageFloor { Ground, Front, Side }
+
 /// <summary>
 /// Draws the 3D stage into a BGRA picture with premultiplied alpha, so it can sit between flat layers.
 /// All the graphics card work of the stage lives here; nothing is created until there is something to draw.
@@ -81,6 +87,10 @@ public sealed class StageRenderer : IDisposable
     readonly List<Piece> _solid = new(), _clear = new();
     readonly ID3D11VertexShader _vs, _shadowVs, _shadowCutVs, _postVs;
     readonly ID3D11PixelShader _ps, _shadowCutPs, _bright, _blur, _final;
+    // The editor's own drawing, made the first time it is asked for.
+    (ID3D11VertexShader GridVs, ID3D11PixelShader GridPs, ID3D11PixelShader Mask, ID3D11PixelShader Outline, ID3D11DepthStencilState Behind)? _guides;
+    ID3D11RenderTargetView? _maskRtv;
+    ID3D11ShaderResourceView? _maskSrv;
     readonly ID3D11InputLayout _layout;
     readonly ID3D11Buffer _data, _post;
     readonly ID3D11SamplerState _compare, _linear, _wrap;
@@ -119,6 +129,10 @@ public sealed class StageRenderer : IDisposable
         Compile(StageShaders.Scene, "ShadowCutVS", "vs_5_0"), Compile(StageShaders.Scene, "ShadowCutPS", "ps_5_0"), Compile(StageShaders.Scene, "PS", "ps_5_0"),
         Compile(StageShaders.Post, "VS", "vs_5_0"), Compile(StageShaders.Post, "Bright", "ps_5_0"), Compile(StageShaders.Post, "Blur", "ps_5_0"),
         Compile(StageShaders.Post, "Final", "ps_5_0")));
+
+    static readonly Lazy<(byte[] GridVs, byte[] GridPs, byte[] Mask, byte[] Outline)> GuideCode = new(() => (
+        Compile(StageShaders.Scene, "GridVS", "vs_5_0"), Compile(StageShaders.Scene, "GridPS", "ps_5_0"),
+        Compile(StageShaders.Scene, "MaskPS", "ps_5_0"), Compile(StageShaders.Post, "Outline", "ps_5_0")));
 
     static byte[] Compile(string code, string entry, string profile) =>
         Compiler.Compile(code, entry, entry, profile, ShaderFlags.OptimizationLevel3, EffectFlags.None).ToArray();
@@ -202,6 +216,7 @@ public sealed class StageRenderer : IDisposable
         if (_output is not null && width == Width && height == Height && settings.SameAs(_settings)) return false;
         foreach (var d in _sized) d.Dispose();
         _sized.Clear();
+        (_maskRtv, _maskSrv) = (null, null);
         _c.ClearState();
         _settings = settings.Clone();
         (Width, Height) = (width, height);
@@ -446,7 +461,8 @@ public sealed class StageRenderer : IDisposable
         : p.Item.Object is { Kind: StageKind.Picture, PictureStyle: StagePictureStyle.Clear };
 
     /// <summary>Draws one picture and waits until it is complete, so WPF never copies a half-drawn one.</summary>
-    public void Render(Stage3D stage, in StageView view, IReadOnlyList<StageItem> items)
+    /// <param name="guides">What only the editor shows; none when the design plays.</param>
+    public void Render(Stage3D stage, in StageView view, IReadOnlyList<StageItem> items, StageGuides? guides = null)
     {
         if (_output is null) throw new InvalidOperationException("Resize first.");
         ReadTimer(_timer);
@@ -493,6 +509,7 @@ public sealed class StageRenderer : IDisposable
         _c.PSSetSampler(0, _compare);
         _c.PSSetSampler(1, _wrap);
         foreach (var piece in _solid) DrawItem(ref data, piece);
+        if (guides is { Grid: true } floor) DrawGrid(ref data, floor);
         if (_clear.Count > 0)
         {
             _c.OMSetBlendState(_blend);
@@ -502,6 +519,7 @@ public sealed class StageRenderer : IDisposable
         }
         if (_samples > 1) _c.ResolveSubresource(_resolved!, 0, _color!, 0, Format.R16G16B16A16_Float);
         Finish((float)stage.Bloom);
+        if (guides is { Selected: { } selected } marks) DrawOutline(ref data, selected, marks.PixelScale);
         TidySkins();
 
         _c.End(timer.To);
@@ -511,6 +529,73 @@ public sealed class StageRenderer : IDisposable
         _c.End(_done);
         _c.Flush();
         Wait();
+    }
+
+    (ID3D11VertexShader GridVs, ID3D11PixelShader GridPs, ID3D11PixelShader Mask, ID3D11PixelShader Outline, ID3D11DepthStencilState Behind) Guides() =>
+        _guides ??= (Own(_device.CreateVertexShader(GuideCode.Value.GridVs)), Own(_device.CreatePixelShader(GuideCode.Value.GridPs)),
+            Own(_device.CreatePixelShader(GuideCode.Value.Mask)), Own(_device.CreatePixelShader(GuideCode.Value.Outline)),
+            Own(_device.CreateDepthStencilState(DepthStencilDescription.DepthRead)));
+
+    void DrawGrid(ref Data data, in StageGuides g)
+    {
+        var made = Guides();
+        Vector4 red = new(0.62f, 0.035f, 0.06f, 0), green = new(0.16f, 0.46f, 0.02f, 0), blue = new(0.03f, 0.16f, 0.72f, 0);
+        // The grid is made lying down; its own X and Z become the two axes of the plane it is asked for.
+        var (world, center, first, second) = g.Floor switch
+        {
+            StageFloor.Front => (new Matrix4x4(1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1), new Vector2(g.Center.X, g.Center.Y), red, green),
+            StageFloor.Side => (new Matrix4x4(0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1), new Vector2(g.Center.Z, g.Center.Y), blue, green),
+            _ => (Matrix4x4.Identity, new Vector2(g.Center.X, g.Center.Z), red, blue),
+        };
+        data.World = world;
+        data.Wear = new(center, g.Reach, g.Reach);
+        (data.Sung, data.Shine) = (first, second);
+        _c.UpdateSubresource(data, _data);
+        _c.IASetInputLayout(null);
+        _c.VSSetShader(made.GridVs);
+        _c.PSSetShader(made.GridPs);
+        _c.OMSetBlendState(_blend);
+        _c.OMSetDepthStencilState(made.Behind);
+        _c.Draw(6, 0);
+        _c.OMSetDepthStencilState(_depth);
+        _c.OMSetBlendState(null);
+        _c.IASetInputLayout(_layout);
+        _c.VSSetShader(_vs);
+        _c.PSSetShader(_ps);
+    }
+
+    void DrawOutline(ref Data data, string id, double pixelScale)
+    {
+        if (!_solid.Any(p => p.Item.Object.Id == id) && !_clear.Any(p => p.Item.Object.Id == id)) return;
+        var made = Guides();
+        if (_maskRtv is null)
+        {
+            var mask = Sized(_device.CreateTexture2D(new Texture2DDescription(Format.R8_UNorm, (uint)Width, (uint)Height, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource)));
+            _maskRtv = Sized(_device.CreateRenderTargetView(mask));
+            _maskSrv = Sized(_device.CreateShaderResourceView(mask));
+        }
+        _c.OMSetRenderTargets(_maskRtv);
+        _c.ClearRenderTargetView(_maskRtv, new Color4(0, 0, 0, 0));
+        _c.RSSetViewport(0, 0, Width, Height);
+        _c.RSSetState(_twoSided);
+        _c.IASetInputLayout(_layout);
+        _c.VSSetShader(_vs);
+        _c.VSSetConstantBuffer(0, _data);
+        _c.PSSetShader(made.Mask);
+        _c.PSSetConstantBuffer(0, _data);
+        _c.PSSetSampler(1, _wrap);
+        foreach (var piece in _solid) if (piece.Item.Object.Id == id) DrawItem(ref data, piece);
+        foreach (var piece in _clear) if (piece.Item.Object.Id == id) DrawItem(ref data, piece);
+        _c.RSSetState(null);
+        _c.IASetInputLayout(null);
+        _c.VSSetShader(_postVs);
+        _c.PSSetSampler(0, _linear);
+        _c.OMSetBlendState(_blend);
+        var line = (float)(2.2 * pixelScale);
+        Pass(made.Outline, _outRtv!, (uint)Width, (uint)Height, new(line / Width, line / Height, 0, 0), _maskSrv!);
+        _c.OMSetBlendState(null);
+        _c.PSSetShaderResources(0, NoPictures);
+        _c.OMSetRenderTargets(NoTargets);
     }
 
     /// <summary>Splits what is drawn into solid and see-through, and returns how far the scene reaches.</summary>

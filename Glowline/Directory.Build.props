@@ -1,0 +1,13 @@
+<Project>
+
+  <!-- dotnet build -p:Director=true makes Glowline Director, the editor, from this same project. Each one keeps its own files. -->
+  <PropertyGroup Condition="'$(Director)' == 'true'">
+    <BaseIntermediateOutputPath>obj\Director\</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin\Director\</BaseOutputPath>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+</Project>

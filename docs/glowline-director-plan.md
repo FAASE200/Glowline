@@ -123,6 +123,14 @@ This replaced the clips for each part of the song of the day before: the timelin
 - Values go through the parser of the `.glow` files. What the user had is copied to the library before it is replaced, and locked objects are respected.
 - The pictures the AI gets are drawn apart, with a made-up song, so neither the lyrics nor the song leave the computer.
 
+## Its own app, with a 3D view, done (2026-12-16)
+
+- **Two programs, one project.** `-p:Director=true` builds `GlowlineDirector.exe` (its own icon, settings folder and single instance). Glowline plays designs and no longer edits them: its edit buttons save the design if needed and open the Director with it. *Use in Glowline* goes the other way. Both use the library in `%LOCALAPPDATA%\Glowline\visualizers`, and find each other next to themselves or where the other one last ran (`Services/AppPair.cs`).
+- **English only.** What only the Director says is in `Strings-director.json`, which is not part of Glowline.
+- **3D view.** A free camera over a floor with axes (`Models/StageEditing.cs`, `FullscreenWindow.Viewport.cs`), handles to move, turn and size (`Controls/StageGizmo.cs`), an outline around the selection, and the camera of the design as an object that can be moved. The keys are those of Blender: G, R, S, then X, Y or Z and a number; 1, 3, 7, 5, 0 for the views.
+- **Fine control.** Arrow keys move in small steps, Shift ten times finer, Ctrl ten times further. Sliders are number bars that can be dragged or typed into.
+- **Still.** New 3D objects and the camera have no motion of their own, and nothing moves while editing until *Play motion*. *Remove all 3D motion* clears an older design.
+
 ## Limits and safety
 
 - **Shared models are untrusted files.** Only `.glb`, with no links to outside files or addresses, and only an allow-list of extensions. Embedded textures must be PNG or JPG and pass the existing `MediaValidator`. Every size and index is checked before anything reaches the graphics card.

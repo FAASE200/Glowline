@@ -16,93 +16,138 @@ namespace Glowline;
 // The inspector under the layer list: every setting of the selected layer, then its sound reactions.
 public partial class FullscreenWindow
 {
-    static string Degrees(double v) => Math.Round(v).ToString("0", CultureInfo.CurrentCulture) + "°";
-    static string Pixels(double v) => Math.Round(v).ToString("0", CultureInfo.CurrentCulture) + " px";
+    static string Degrees(double v) => v.ToString("0.#", CultureInfo.CurrentCulture) + "°";
+    static string Pixels(double v) => v.ToString("0.#", CultureInfo.CurrentCulture) + " px";
 
     void BuildInspector(Panel host, SceneLayer l)
     {
         void Edited(bool restyle = true) => SceneLayerEdited(l, restyle);
-
-        // ---- what it shows
+        void Sized() { Edited(false); UpdateSceneSelection(); }
+        _dockHasKey = false;
         BuildNameBox(host, () => l.Name, name => l.Name = name);
-        BuildDockPages(host);
-        if (_dockMotion)
-        {
-            BuildLoopEditor(host, l.Id, LoopOwner.Layer);
-            BuildReactions(host, l.Reactions, LayerReactionTargets, () => SceneLayerEdited(l, restyle: false));
-            BuildElementActions(host, () => DuplicateSceneLayer(l.Id), () => DeleteSceneLayer(l.Id));
-            return;
-        }
-        switch (l.Kind)
-        {
-            case SceneLayerKind.Cover:
-                BuildFitSegments(host, l);
-                break;
-            case SceneLayerKind.Image:
-                BuildFitSegments(host, l);
-                var replace = new Button
-                {
-                    Content = Loc.T("SceneReplacePicture"),
-                    Margin = new Thickness(0, 10, 0, 0),
-                    Padding = new Thickness(10, 7, 10, 7),
-                    Style = (Style)FindResource("SettingsAction"),
-                };
-                replace.Click += async (_, __) => await ReplaceSceneImageAsync(l);
-                host.Children.Add(replace);
-                break;
-            case SceneLayerKind.Text:
-                BuildTextInspector(host, l);
-                break;
-            case SceneLayerKind.Shape:
-                BuildShapeInspector(host, l);
-                break;
-            case SceneLayerKind.Spectrum:
-                BuildSpectrumInspector(host, l);
-                break;
-        }
 
-        // ---- when and where it is
-        host.Children.Add(DockHeading("SceneSectionLayout"));
-        BuildMoments(host, () => l.Moments, m => { l.Moments = m; SceneLayerEdited(l, restyle: false); RebuildTimeline(); });
-        VizSlider(host, "VisualizerPositionX", -10, 110, () => l.X * 100, v => { l.X = v / 100; Edited(false); }, Percent);
-        VizSlider(host, "VisualizerPositionY", -10, 110, () => l.Y * 100, v => { l.Y = v / 100; Edited(false); }, Percent);
-        VizSlider(host, "VisualizerWidth", 1, 200, () => l.Width * 100, v => { l.Width = Math.Max(0.01, v / 100); Edited(false); UpdateSceneSelection(); }, Percent);
-        VizSlider(host, "VisualizerHeight", 1, 200, () => l.Height * 100, v => { l.Height = Math.Max(0.01, v / 100); Edited(false); UpdateSceneSelection(); }, Percent);
-        VizSlider(host, "SceneRotation", -180, 180, () => l.Rotation, v => { l.Rotation = Math.Round(v, 1); Edited(false); UpdateSceneSelection(); }, Degrees);
-        VizSlider(host, "SceneOpacity", 0, 100, () => l.Opacity * 100, v => { l.Opacity = v / 100; Edited(false); }, Percent);
-
-        // ---- how it looks
-        host.Children.Add(DockHeading("SceneSectionLook"));
-        if (l.Kind is SceneLayerKind.Cover or SceneLayerKind.Image or SceneLayerKind.Shape)
-            VizSlider(host, "SceneCorners", 0, 50, () => l.CornerRadius * 100, v => { l.CornerRadius = v / 100; Edited(false); }, Percent);
-        VizSlider(host, "VisualizerBackgroundBlur", 0, SceneLimits.MaxBlur, () => l.Blur, v => { l.Blur = Math.Round(v); Edited(false); }, Pixels);
-        VizSlider(host, "VisualizerShadow", 0, 100, () => l.ShadowOpacity * 100, v => { l.ShadowOpacity = v / 100; Edited(false); }, Percent);
-        VizSlider(host, "SceneShadowSoftness", 0, 80, () => l.ShadowBlur, v => { l.ShadowBlur = Math.Round(v); Edited(false); }, Pixels);
-        DockColor(host, "SceneShadowColor", () => l.ShadowColor, hex => { l.ShadowColor = hex; Edited(false); });
-        if (l.Kind is not SceneLayerKind.Spectrum)
+        Section(host, "DirectorTransform", true, body =>
         {
-            VizSlider(host, "SceneBorder", 0, 24, () => l.BorderThickness, v => { l.BorderThickness = Math.Round(v * 2) / 2; Edited(); }, Pixels);
-            DockColor(host, "SceneBorderColor", () => l.BorderColor, hex => { l.BorderColor = hex; Edited(); });
-        }
-
+            VizVector(body, "DirectorPosition", -10, 110, Percent, new[] { "X", "Y" }, new Func<double>[] { () => l.X * 100, () => l.Y * 100 },
+                new Action<double>[] { v => { l.X = v / 100; Edited(false); }, v => { l.Y = v / 100; Edited(false); } }, perPixel: 0.2);
+            VizVector(body, "DirectorSize", 1, 200, Percent, new[] { "W", "H" }, new Func<double>[] { () => l.Width * 100, () => l.Height * 100 },
+                new Action<double>[] { v => { l.Width = Math.Max(0.01, v / 100); Sized(); }, v => { l.Height = Math.Max(0.01, v / 100); Sized(); } }, perPixel: 0.2);
+            VizSlider(body, "SceneRotation", -180, 180, () => l.Rotation, v => { l.Rotation = Math.Round(v, 1); Sized(); }, Degrees);
+            VizSlider(body, "SceneOpacity", 0, 100, () => l.Opacity * 100, v => { l.Opacity = v / 100; Edited(false); }, Percent);
+        });
+        Section(host, l.Kind switch { SceneLayerKind.Text => "SceneKindText", SceneLayerKind.Shape => "SceneKindShape", SceneLayerKind.Spectrum => "SceneKindSpectrum", _ => "DirectorPicture" }, true, body =>
+        {
+            switch (l.Kind)
+            {
+                case SceneLayerKind.Cover:
+                    BuildFitSegments(body, l);
+                    break;
+                case SceneLayerKind.Image:
+                    BuildFitSegments(body, l);
+                    body.Children.Add(WideButton("SceneReplacePicture", () => _ = ReplaceSceneImageAsync(l)));
+                    break;
+                case SceneLayerKind.Text:
+                    BuildTextInspector(body, l);
+                    break;
+                case SceneLayerKind.Shape:
+                    BuildShapeInspector(body, l);
+                    break;
+                case SceneLayerKind.Spectrum:
+                    BuildSpectrumInspector(body, l);
+                    break;
+            }
+        });
+        Section(host, "SceneSectionLook", false, body =>
+        {
+            if (l.Kind is SceneLayerKind.Cover or SceneLayerKind.Image or SceneLayerKind.Shape)
+                VizSlider(body, "SceneCorners", 0, 50, () => l.CornerRadius * 100, v => { l.CornerRadius = v / 100; Edited(false); }, Percent);
+            VizSlider(body, "VisualizerBackgroundBlur", 0, SceneLimits.MaxBlur, () => l.Blur, v => { l.Blur = Math.Round(v, 1); Edited(false); }, Pixels);
+            VizSlider(body, "VisualizerShadow", 0, 100, () => l.ShadowOpacity * 100, v => { l.ShadowOpacity = v / 100; Edited(false); }, Percent);
+            VizSlider(body, "SceneShadowSoftness", 0, 80, () => l.ShadowBlur, v => { l.ShadowBlur = Math.Round(v, 1); Edited(false); }, Pixels);
+            DockColor(body, "SceneShadowColor", () => l.ShadowColor, hex => { l.ShadowColor = hex; Edited(false); });
+            if (l.Kind is SceneLayerKind.Spectrum) return;
+            VizSlider(body, "SceneBorder", 0, 24, () => l.BorderThickness, v => { l.BorderThickness = Math.Round(v * 2) / 2; Edited(); }, Pixels);
+            DockColor(body, "SceneBorderColor", () => l.BorderColor, hex => { l.BorderColor = hex; Edited(); });
+        });
+        Section(host, SectionParts, false, body => BuildMoments(body, () => l.Moments, m => { l.Moments = m; SceneLayerEdited(l, restyle: false); RebuildTimeline(); }));
+        Section(host, SectionMotion, false, body => BuildLoopEditor(body, l.Id, LoopOwner.Layer));
+        Section(host, "SceneSectionReactions", false, body => BuildReactions(body, l.Reactions, LayerReactionTargets, () => SceneLayerEdited(l, restyle: false)));
         BuildElementActions(host, () => DuplicateSceneLayer(l.Id), () => DeleteSceneLayer(l.Id));
     }
 
-    /// <summary>The page of the inspector: how an element looks, or how it moves by itself and with the music.</summary>
-    bool _dockMotion;
+    // ------------------------------------------------------------------ sections that fold
 
-    void BuildDockPages(Panel host)
+    const string SectionMotion = "LoopTitle", SectionParts = "MomentTitle";
+    /// <summary>Which sections the user opened or closed; the rest are as each one starts.</summary>
+    readonly Dictionary<string, bool> _folds = new();
+
+    /// <summary>The animation section: picking a key opens it.</summary>
+    bool _dockMotion
     {
-        _dockHasKey = false;
-        VizSegments(host, null, new (bool, object)[] { (false, Loc.T("DirectorPageLook")), (true, Loc.T("DirectorPageMotion")) }, 2, () => _dockMotion, motion =>
+        get => _folds.GetValueOrDefault(SectionMotion);
+        set => _folds[SectionMotion] = value;
+    }
+
+    /// <summary>A part of the inspector with a name that folds it. What is folded is not even made.</summary>
+    void Section(Panel host, string key, bool open, Action<Panel> build)
+    {
+        open = _folds.GetValueOrDefault(key, open);
+        var chevron = new TextBlock { Text = open ? "\uE70D" : "\uE76C", FontFamily = IconFontFamily, FontSize = 9, Width = 18, VerticalAlignment = VerticalAlignment.Center };
+        chevron.SetResourceReference(TextBlock.ForegroundProperty, "SettingsMuted");
+        var name = new TextBlock { Text = Loc.T(key), FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Children = { chevron, name } };
+        var header = new Border { Child = row, Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand, Margin = new Thickness(-6, 10, 0, 0), Padding = new Thickness(6, 7, 0, 5), BorderThickness = new Thickness(0, 1, 0, 0), Tag = key };
+        header.SetResourceReference(Border.BorderBrushProperty, "SettingsLine");
+        header.MouseLeftButtonUp += (_, e) =>
         {
-            _dockMotion = motion;
-            Dispatcher.BeginInvoke(() =>
-            {
-                RebuildDock();
-                DirectorInspectorScroll.ScrollToTop();
-            });
-        });
+            _folds[key] = !open;
+            e.Handled = true;
+            Dispatcher.BeginInvoke(RebuildDock);
+        };
+        host.Children.Add(header);
+        if (open) build(host);
+    }
+
+    /// <summary>Two or three numbers that go together, in one row, with the colors of the axes.</summary>
+    void VizVector(Panel parent, string key, double min, double max, Func<double, string> format, string[] names, Func<double>[] get, Action<double>[] set, double step = 1, double perPixel = 1, string? tipKey = null)
+    {
+        var row = new Grid { Margin = new Thickness(0, 2, 0, 0) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
+        for (var i = 0; i < names.Length; i++) row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var label = new TextBlock { Text = Loc.T(key), FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 3, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+        label.SetResourceReference(TextBlock.ForegroundProperty, "SettingsMuted");
+        if (tipKey is not null) row.ToolTip = Loc.T(tipKey);
+        row.Children.Add(label);
+        for (var i = 0; i < names.Length; i++)
+        {
+            var (read, write) = (get[i], set[i]);
+            var field = new Controls.NumberField(names[i], min, max, format, bar: false, axis: Controls.StageGizmo.AxisColors[i]) { Step = step, PerPixel = perPixel, Margin = new Thickness(i == 0 ? 0 : 3, 4, 0, 0) };
+            field.Changed += v => { if (!_loadingVisualizerMenu) write(v); };
+            _visualizerLoaders.Add(() => field.Value = read());
+            Grid.SetColumn(field, i + 1);
+            row.Children.Add(field);
+        }
+        parent.Children.Add(row);
+    }
+
+    void BuildShortcuts(Panel host)
+    {
+        host.Children.Add(DockHeading("SceneShortcutsTitle"));
+        foreach (var line in Loc.T("DirectorKeys").Split('\n'))
+        {
+            var parts = line.Split('|');
+            if (parts.Length < 2) continue;
+            var row = new Grid { Margin = new Thickness(0, 5, 0, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(112) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var keys = new TextBlock { Text = parts[0], FontSize = 11.5, TextWrapping = TextWrapping.Wrap };
+            var what = new TextBlock { Text = parts[1], FontSize = 11.5, TextWrapping = TextWrapping.Wrap };
+            what.SetResourceReference(TextBlock.ForegroundProperty, "SettingsMuted");
+            Grid.SetColumn(what, 1);
+            row.Children.Add(keys);
+            row.Children.Add(what);
+            host.Children.Add(row);
+        }
     }
 
     /// <param name="copy">Null when there can be only one of it.</param>
@@ -132,7 +177,7 @@ public partial class FullscreenWindow
     /// <summary>The parts of the song an element is shown in: any mix of intro, verses, breaks and ending.</summary>
     void BuildMoments(Panel host, Func<SongMoments> get, Action<SongMoments> set)
     {
-        host.Children.Add(VizLabel("MomentTitle", "MomentTip"));
+        host.Children.Add(VizHint("MomentTip"));
         var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(0, 6, 0, 0) };
         foreach (var moment in SongMomentKinds)
         {
@@ -174,8 +219,8 @@ public partial class FullscreenWindow
 
     void BuildNameBox(Panel host, Func<string> get, Action<string> set)
     {
-        host.Children.Add(VizLabel("SceneName"));
         var box = MakeTextBox(false, SceneLimits.MaxNameLength);
+        (box.Margin, box.FontSize, box.ToolTip) = (new Thickness(0), 12.5, Loc.T("SceneName"));
         box.TextChanged += (_, __) =>
         {
             if (_loadingVisualizerMenu) return;
@@ -245,7 +290,7 @@ public partial class FullscreenWindow
         host.Children.Add(VizHint("VisualizerCreditsFormatHint"));
 
         BuildFontPicker(host, () => l.Font, font => { l.Font = font; SceneLayerEdited(l); });
-        VizSlider(host, "SceneFontSize", SceneLimits.MinFontSize, 240, () => l.FontSize, v => { l.FontSize = Math.Round(v); SceneLayerEdited(l); }, Pixels);
+        VizSlider(host, "SceneFontSize", SceneLimits.MinFontSize, 240, () => l.FontSize, v => { l.FontSize = Math.Round(v, 1); SceneLayerEdited(l); }, Pixels);
         VizSegments(host, "VisualizerWeight", new (string, object)[]
         {
             ("Light", WeightSample(FontWeights.Light)),
@@ -339,7 +384,7 @@ public partial class FullscreenWindow
         if (l.Fill2.Length > 0)
         {
             DockColor(host, "SceneColor2", () => l.Fill2, hex => { l.Fill2 = hex; SceneLayerEdited(l); });
-            VizSlider(host, "SceneAngle", 0, 360, () => l.GradientAngle, v => { l.GradientAngle = Math.Round(v); SceneLayerEdited(l); }, Degrees);
+            VizSlider(host, "SceneAngle", 0, 360, () => l.GradientAngle, v => { l.GradientAngle = Math.Round(v, 1); SceneLayerEdited(l); }, Degrees);
         }
     }
 
@@ -393,7 +438,6 @@ public partial class FullscreenWindow
 
     void BuildReactions(Panel host, List<SceneReaction> reactions, ReactionTarget[] targets, Action edited)
     {
-        host.Children.Add(DockHeading("SceneSectionReactions"));
         if (reactions.Count == 0) host.Children.Add(VizHint("SceneReactNone"));
         foreach (var reaction in reactions.ToList()) host.Children.Add(BuildReactionCard(reactions, reaction, targets, edited));
 
@@ -446,7 +490,7 @@ public partial class FullscreenWindow
         {
             Margin = new Thickness(0, 8, 0, 0),
             Padding = new Thickness(10, 6, 8, 8),
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = new CornerRadius(5),
             BorderThickness = new Thickness(1),
         };
         card.SetResourceReference(Border.BackgroundProperty, "SettingsGlassFill");
@@ -488,9 +532,9 @@ public partial class FullscreenWindow
             (ReactionSource.Pulse, Loc.T("SceneSrcPulse")),
         }, 3, () => r.Source, v => { r.Source = v; Changed(); });
         VizSegments(body, "SceneReactTarget", targets.Select(t => (t, (object)TargetName(t))).ToArray(), 3, () => r.Target, v => { r.Target = v; Changed(); });
-        VizSlider(body, "SceneReactAmount", -300, 300, () => r.Amount * 100, v => { r.Amount = Math.Round(v) / 100; edited(); }, Percent);
-        VizSlider(body, "SceneSmooth", 0, 100, () => r.Smooth * 100, v => { r.Smooth = Math.Round(v) / 100; edited(); }, Percent);
-        VizSlider(body, "SceneReactThreshold", 0, 90, () => r.Threshold * 100, v => { r.Threshold = Math.Round(v) / 100; edited(); }, Percent);
+        VizSlider(body, "SceneReactAmount", -300, 300, () => r.Amount * 100, v => { r.Amount = Math.Round(v, 1) / 100; edited(); }, Percent);
+        VizSlider(body, "SceneSmooth", 0, 100, () => r.Smooth * 100, v => { r.Smooth = Math.Round(v, 1) / 100; edited(); }, Percent);
+        VizSlider(body, "SceneReactThreshold", 0, 90, () => r.Threshold * 100, v => { r.Threshold = Math.Round(v, 1) / 100; edited(); }, Percent);
         VizSwitch(body, "SceneReactInvert", () => r.Invert, v => { r.Invert = v; edited(); });
 
         _dockLoaders.Add(() => title.Text = $"{SourceName(r.Source)}  →  {TargetName(r.Target)}");

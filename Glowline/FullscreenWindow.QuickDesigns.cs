@@ -20,6 +20,7 @@ public partial class FullscreenWindow
 
     void SetActiveDesignId(string id)
     {
+        if (OpenDesign.Id != id) _openDesign = new DesignFile { Id = id };
         if (_settings.Settings.ActiveDesignId == id) return;
         _settings.Settings.ActiveDesignId = id;
         _settings.ScheduleSave();

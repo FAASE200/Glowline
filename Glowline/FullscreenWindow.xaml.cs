@@ -222,7 +222,7 @@ public partial class FullscreenWindow : Window
         {
             if (App.IsExiting || _allowClose) return;
             e.Cancel = true;
-            App.MainWindowRef?.ExitApp();
+            App.Quit();
         };
 
         Closed += (_, __) =>
@@ -246,7 +246,7 @@ public partial class FullscreenWindow : Window
         LightPrevButton.Click += async (_, __) => await _media.SkipPreviousAsync();
         LightPlayPauseButton.Click += async (_, __) => await _media.TogglePlayPauseAsync();
         LightNextButton.Click += async (_, __) => await _media.SkipNextAsync();
-        CloseButton.Click += (_, __) => App.MainWindowRef?.ExitApp();
+        CloseButton.Click += (_, __) => App.Quit();
         SettingsButton.Click += (_, __) => ToggleSettingsPanel();
         ShareButton.Click += (_, __) => ShareLine();
         SettingsCloseButton.Click += (_, __) => CloseSettingsPanel();
@@ -454,7 +454,7 @@ public partial class FullscreenWindow : Window
     void UpdateWindowModeUi()
     {
         if (HintText is null) return;
-        HintText.Text = Loc.T(_windowed ? "HintWindowed" : "HintFullscreen");
+        HintText.Text = Loc.T(App.IsDirector ? "HintPreview" : _windowed ? "HintWindowed" : "HintFullscreen");
         if (SettingsFullscreenRadio is not null)
         {
             _loadingSettingsPanel = true;
@@ -608,6 +608,11 @@ public partial class FullscreenWindow : Window
         if (HandleDirectorKey(e))
         {
             e.Handled = true;
+            return;
+        }
+        if (App.IsDirector)
+        {
+            e.Handled = HandleDirectorPreviewKey(e.Key);
             return;
         }
         if (e.Key == Key.Space &&

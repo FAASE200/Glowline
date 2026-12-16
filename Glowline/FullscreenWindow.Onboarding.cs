@@ -273,28 +273,16 @@ public partial class FullscreenWindow
         if (!_visualizerEditing) return;
         var steps = new List<TourStep>
         {
-            new() { Title = Loc.T("DesignTourWelcomeTitle"), Body = Loc.T("DesignTourWelcomeBody") },
-            new() { Title = Loc.T("DesignTourBackgroundTitle"), Body = Loc.T("DesignTourBackgroundBody"),
-                    Target = () => DirectorLibrary, Enter = () => ShowDirectorTab(DirectorTab.Background) },
-            new() { Title = Loc.T("DirectorTour3DTitle"), Body = Loc.T("DirectorTour3DBody"),
-                    Target = () => DirectorLibrary, Enter = () => ShowDirectorTab(DirectorTab.Stage) },
-            new() { Title = Loc.T("DesignTourLyricsTitle"), Body = Loc.T("DesignTourLyricsBody"),
-                    Target = () => VisualizerLyricsHandle, Enter = CloseVisualizerMenu },
-            new() { Title = Loc.T("DesignTourCreditsTitle"), Body = Loc.T("DesignTourCreditsBody"),
-                    Target = () => VisualizerCreditsHandle, Enter = CloseVisualizerMenu },
-            new() { Title = Loc.T("DesignTourLayersTitle"), Body = Loc.T("DesignTourLayersBody"),
-                    Target = () => DirectorInspector, Enter = () => OpenVisualizerMenu(VisualizerMenuKind.Lyrics) },
-            new() { Title = Loc.T("DirectorTourTimelineTitle"), Body = Loc.T("DirectorTourTimelineBody"),
-                    Target = () => DirectorInspector, Enter = () =>
+            new() { Title = Loc.T("TourWelcomeTitle"), Body = Loc.T("TourWelcomeBody") },
+            new() { Title = Loc.T("TourAddTitle"), Body = Loc.T("TourAddBody"), Target = () => DirectorLibrary, Enter = () => ShowDirectorTab(DirectorTab.Add) },
+            new() { Title = Loc.T("TourViewTitle"), Body = Loc.T("TourViewBody"), Target = () => DirectorTools, Enter = () => SetView3D(true) },
+            new() { Title = Loc.T("TourEditTitle"), Body = Loc.T("TourEditBody"), Target = () => DirectorInspector, Enter = () =>
                     {
-                        _dockMotion = true;
-                        if (Visualizer.Layers.FirstOrDefault() is { } layer) SelectLayer(layer.Id);
-                        else CloseVisualizerMenu();
+                        SetView3D(false);
+                        OpenVisualizerMenu(VisualizerMenuKind.Lyrics);
                     } },
-            new() { Title = Loc.T("DesignTourSaveTitle"), Body = Loc.T("DesignTourSaveBody"),
-                    Target = () => DirectorLibrary, Enter = () => ShowDirectorTab(DirectorTab.Designs) },
-            new() { Title = Loc.T("DesignTourDoneTitle"), Body = Loc.T("DesignTourDoneBody"),
-                    Target = () => VisualizerDoneButton, Enter = CloseVisualizerMenu },
+            new() { Title = Loc.T("TourMotionTitle"), Body = Loc.T("TourMotionBody"), Target = () => DirectorMotionButton, Enter = CloseVisualizerMenu },
+            new() { Title = Loc.T("TourSendTitle"), Body = Loc.T("TourSendBody"), Target = () => VisualizerDoneButton, Enter = CloseVisualizerMenu },
         };
         StartTour(steps, completed =>
         {

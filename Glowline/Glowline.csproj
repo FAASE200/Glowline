@@ -22,6 +22,16 @@
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
 
+  <!-- -p:Director=true: the same code as the editor, a program of its own. See Directory.Build.props. -->
+  <PropertyGroup Condition="'$(Director)' == 'true'">
+    <AssemblyName>GlowlineDirector</AssemblyName>
+    <Product>Glowline Director</Product>
+    <AssemblyTitle>Glowline Director</AssemblyTitle>
+    <Description>The editor of Glowline designs.</Description>
+    <ApplicationIcon>director.ico</ApplicationIcon>
+    <DefineConstants>$(DefineConstants);DIRECTOR</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <Resource Include="app.ico" />
     <PackageReference Include="NAudio" Version="2.2.1" />
@@ -44,6 +54,8 @@
     <EmbeddedResource Include="Localization\Strings-ko.json" />
     <EmbeddedResource Include="Localization\Strings-zh-CN.json" />
     <EmbeddedResource Include="Localization\Strings-ru.json" />
+    <!-- Glowline Director is only in English: what only it says is here, and nowhere else. -->
+    <EmbeddedResource Include="Localization\Strings-director.json" Condition="'$(Director)' == 'true'" />
   </ItemGroup>
 
   <ItemGroup>

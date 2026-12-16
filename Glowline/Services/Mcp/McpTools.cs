@@ -24,7 +24,7 @@ public static class McpTools
     public const int MaxModelText = 400_000;
 
     public const string Instructions =
-        "Glowline shows the lyrics of the song that is playing over a visualizer. These tools create and edit its 3D visualizer live, in the open app. " +
+        "Glowline shows the lyrics of the song that is playing over a visualizer. These tools create and edit its 3D visualizer live, in Glowline Director, the app where its designs are made. " +
         "Call glowline_guide first. Work in steps: build the scene, look at it with preview, and correct what you see before saying it is done. " +
         "The user's designs are theirs: call new_design to start something new, and edit the current one only when asked to.";
 
@@ -160,10 +160,13 @@ public static class McpTools
     {
         ["visible"] = Flag("Shows or hides the whole 3D scene."),
         ["fov"] = Number(StageLimits.Fov, "Camera field of view in degrees."),
-        ["distance"] = Number(StageLimits.Distance, "From the camera to the middle of the scene."),
+        ["distance"] = Number(StageLimits.Distance, "From the camera to the point it looks at."),
         ["yaw"] = Number(StageLimits.Yaw, "Camera angle around the scene, degrees."),
         ["pitch"] = Number(StageLimits.Pitch, "Camera height angle, degrees."),
-        ["move"] = Choice<StageCameraMove>("Camera movement."),
+        ["targetX"] = Number(StageLimits.Position, "The point the camera looks at and goes around."),
+        ["targetY"] = Number(StageLimits.Position, "The same, up."),
+        ["targetZ"] = Number(StageLimits.Position, "The same, towards the viewer."),
+        ["move"] = Choice<StageCameraMove>("Camera movement. Still unless the user asks for motion."),
         ["moveSpeed"] = Number(StageLimits.MoveSpeed, "Speed of that movement."),
         ["moveAmount"] = Number(StageLimits.MoveAmount, "Size of that movement."),
         ["beatPush"] = Number(StageLimits.Sway, "The beat pushes the camera in a little."),

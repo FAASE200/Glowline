@@ -35,7 +35,7 @@ experimental Android APK.
 - Ten interface languages: Spanish, English, Portuguese, French, German,
   Italian, Japanese, Korean, Simplified Chinese and Russian.
 - Import and export `.glow` design files.
-- **Glowline Director**: a design editor laid out like a video editor, with your own pictures in 2D and 3D, imported 3D models (GLB, glTF, OBJ, STL), solid text, shapes and lyrics, and looping animations with keyframes.
+- **Glowline Director**: a separate app to make designs, with a 3D view you can walk around in, handles and keys to move, turn and size things, your own pictures in 2D and 3D, imported 3D models (GLB, glTF, OBJ, STL), solid text, shapes and lyrics, and looping animations with keyframes.
 - **Visualizers made with AI**: connect Claude, Cursor or another app through the built-in [MCP server](docs/mcp.md) and ask for a 3D visualizer.
 - **Floating lyrics**: a small always-on-top window with only the letters (no panel) over your desktop, in five looks (List, Subtitles, Card, Compact, Edge), with the same waiting dots and beat glow as the app.
 - **Global shortcuts** that work while you play or work in other apps.
@@ -77,6 +77,8 @@ In the full-screen view:
 | `←` / `→` | Shift lyrics timing by −250 ms / +250 ms |
 | `F11` | Toggle between full screen and window |
 | `Esc` | Close the settings panel or leave full screen |
+
+The keys of Glowline Director are listed in its own Settings tab.
 
 Clicking a lyric line seeks the player to that line. Right-clicking it lets you
 share it as an image or nudge just that line earlier or later.
@@ -149,6 +151,12 @@ Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download) on Windows.
 dotnet build Glowline/Glowline.csproj -c Release
 ```
 
+Glowline Director is built from the same project:
+
+```powershell
+dotnet build Glowline/Glowline.csproj -c Release -p:Director=true
+```
+
 Run the core tests (no extra packages needed; this also works on Linux and
 macOS):
 
@@ -164,6 +172,8 @@ dotnet publish Glowline/Glowline.csproj -c Release -r win-x64 `
   -p:EnableCompressionInSingleFile=true `
   -p:IncludeNativeLibrariesForSelfExtract=true -o Glowline/publish
 ```
+
+Add `-p:Director=true` and another folder for Glowline Director. Both apps find each other when their .exe files are in the same folder.
 
 To build the Windows installer:
 

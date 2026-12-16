@@ -483,6 +483,8 @@ public partial class FullscreenWindow
     internal void UpdateScene(double dt)
     {
         if (!_visualizerActive) return;
+        // The sample starts again when it ends.
+        if (_lyrics.OnSample && _lyrics.IsPlaying && _lyrics.GetDisplayPosition() > _lyrics.Track!.DurationSeconds) _lyrics.PlaySample(true, 0);
         var backgroundReacts = BackgroundReactsOn;
         if (_scene.Count == 0 && !backgroundReacts && _stage is null)
         {
@@ -496,17 +498,24 @@ public partial class FullscreenWindow
         var live = App.SoundSenseOn && sense is not null && !calm;
         AdvanceLoops(dt, calm);
 
+        // While editing nothing reacts until Play is pressed; a spectrum shows a fixed moment, so it can be seen.
+        var held = _visualizerEditing && !LoopsRun;
         var frame = AudioFrame.Silence(_sceneTime);
         var bands = _sceneBands.AsSpan();
         var haveBands = false;
-        if (live)
+        if (held)
+        {
+            FillDemoBands(1.2, bands);
+            haveBands = true;
+        }
+        else if (live)
         {
             frame = sense!.Frame(_sceneTime);
             haveBands = sense.CopyBands(bands) > 0;
         }
         var hasSignal = haveBands || frame.Energy > 0.01f;
         _sceneDemo = false;
-        if (!calm && !hasSignal && (_visualizerEditing && _sceneDemoForced || _visualizerEditing && !App.SoundSenseOn || _sceneDemoForced))
+        if (!calm && !held && !hasSignal && (_visualizerEditing && _sceneDemoForced || _visualizerEditing && !App.SoundSenseOn || _sceneDemoForced))
         {
             frame = DemoFrame(_sceneTime);
             FillDemoBands(_sceneTime, bands);
@@ -540,7 +549,7 @@ public partial class FullscreenWindow
             if (presence <= 0.001) continue;
             item.Spectrum?.Feed(bands, dt);
             AdvanceGif(item, dt, calm);
-            var pose = calm || item.Layer.Reactions.Count == 0
+            var pose = calm || held || item.Layer.Reactions.Count == 0
                 ? LayerPose.Neutral
                 : item.Engine.Evaluate(item.Layer, frame, dt);
             var loop = item.Layer.Loop?.At(_loopTime) ?? LoopPose.Rest;

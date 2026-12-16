@@ -12,6 +12,170 @@ namespace Glowline;
 // The Director's part of the snapshot run (GLOWLINE_QA_DIRECTOR).
 public partial class App
 {
+    /// <summary>The snapshot run of the Director: a made-up song, and the parts that are asked for.</summary>
+    async Task RunDirectorSnapshotAsync(string dir)
+    {
+        try
+        {
+            var track = new TrackInfo { Title = "Espresso", Artist = "Sabrina Carpenter", Album = "Short n' Sweet", DurationSeconds = 175 };
+            Lyrics.OnSnapshot(new SessionSnapshot { Track = track, DurationSeconds = 175, PositionSeconds = 18, PlaybackStatus = "Paused", CapturedAt = DateTimeOffset.Now });
+            for (var i = 0; i < 32 && Lyrics.State is LyricsState.Idle or LyricsState.Searching; i++) await Task.Delay(250);
+            Designs.Active.Visualizer.Enabled = true;
+            var fullscreen = new FullscreenWindow(Settings, Media, Lyrics, CoverArt, AnimatedCover);
+            fullscreen.OpenForSnapshot();
+            await Task.Delay(500);
+            fullscreen.DebugApplyArt(MakeTestArt(whiteCover: false));
+            await Task.Delay(700);
+
+            // GLOWLINE_QA_SCENE=1 captures the builder: layers, the dock, the inspector and the sound reactions.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_SCENE") == "1")
+            {
+                fullscreen.DebugSetVisualizer(true, "", editing: true);
+                await Task.Delay(500);
+                fullscreen.DebugBuildScene();
+                await Task.Delay(700);
+                Log.Write("scene: " + fullscreen.DebugScene());
+                SnapshotWindow(fullscreen, Path.Combine(dir, "scene-edit.png"), Colors.Black);
+                var sceneFailures = await fullscreen.DebugSceneChecksAsync();
+                Log.Write(sceneFailures.Count == 0 ? "SCENE-QA OK" : "SCENE-QA FAIL: " + string.Join(" | ", sceneFailures));
+                var overlaps = await fullscreen.DebugOverlapChecksAsync();
+                Log.Write(overlaps.Count == 0 ? "OVERLAP-QA OK" : "OVERLAP-QA FAIL: " + string.Join(" | ", overlaps));
+                fullscreen.DebugSelectLayer(1);
+                await Task.Delay(400);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "scene-edit-text.png"), Colors.Black);
+                fullscreen.DebugScrollInspector(fullscreen.DebugInspectorExtent());
+                await Task.Delay(300);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "scene-edit-text-bottom.png"), Colors.Black);
+                fullscreen.DebugSelectLayer(2);
+                await Task.Delay(300);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "scene-edit-shape.png"), Colors.Black);
+                fullscreen.DebugDirectorTab("Settings:Sound");
+                await Task.Delay(300);
+                SnapshotWindow(fullscreen, Path.Combine(dir, "scene-tab.png"), Colors.Black);
+                fullscreen.DebugDirectorTab("Add");
+                fullscreen.DebugNudgeSelected(-0.05, 0.02);
+                fullscreen.DebugUndo();
+                await Task.Delay(300);
+                fullscreen.DebugSetVisualizer(true, null, editing: false);
+                await Task.Delay(700);
+                Log.Write("scene (play): " + fullscreen.DebugScene());
+                SnapshotWindow(fullscreen, Path.Combine(dir, "scene-play.png"), Colors.Black);
+                fullscreen.DebugSetVisualizer(false, null, editing: false);
+                await Task.Delay(500);
+                Log.Write("scene (off): " + fullscreen.DebugScene());
+            }
+
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_ENGINE") == "1") await SnapshotEngineAsync(fullscreen);
+            // GLOWLINE_QA_VIEW=1 uses the 3D view and captures it with each tool.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_VIEW") == "1") await SnapshotViewAsync(fullscreen, dir);
+            // GLOWLINE_QA_DIRECTOR=1 captures the Director with a 3D design: every tab, every shape and finish, both themes, playing.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_DIRECTOR") == "1") await SnapshotDirectorAsync(fullscreen, dir);
+            // GLOWLINE_QA_MCP=1 opens the line for AI apps until the file "stop" appears in the folder of the pictures.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_MCP") == "1") await SnapshotMcpAsync(fullscreen, dir);
+
+            // GLOWLINE_QA_LYRICS3D=1 captures the 3D lyrics: every change of line, several scripts and how smooth they run.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_LYRICS3D") == "1") await SnapshotLyrics3DAsync(fullscreen, dir);
+            // GLOWLINE_QA_FILES_CHECK=1 saves and opens designs.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_FILES_CHECK") == "1")
+            {
+                fullscreen.DebugSetVisualizer(true, "", editing: true);
+                await Task.Delay(400);
+                var failures = await fullscreen.DebugFileChecksAsync();
+                Log.Write(failures.Count == 0 ? "FILES-QA OK" : "FILES-QA FAIL: " + string.Join(" | ", failures));
+            }
+            // GLOWLINE_QA_MENUS=1 captures every option of the panels that are not about 3D.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_MENUS") == "1")
+            {
+                fullscreen.DebugSetVisualizer(true, "", editing: true);
+                await Task.Delay(400);
+                // Every option of each menu, unfolded and scrolled.
+                foreach (var menu in new[] { "background", "lyrics", "credits" })
+                {
+                    fullscreen.DebugSetVisualizer(true, null, editing: true, menu: menu);
+                    await Task.Delay(300);
+                    fullscreen.DebugExpandVisualizerOptions();
+                    await Task.Delay(300);
+                    var extent = fullscreen.DebugVisualizerMenuExtent();
+                    for (var page = 0; page < 4; page++)
+                    {
+                        fullscreen.DebugScrollVisualizerMenu(page * 520);
+                        await Task.Delay(150);
+                        SnapshotWindow(fullscreen, Path.Combine(dir, $"visualizer-menu-{menu}-all-{page + 1}.png"), Colors.Black);
+                        if ((page + 1) * 520 >= extent - 400) break;
+                    }
+                }
+            }
+
+            // GLOWLINE_QA_TOUR=1 captures every step of the tour.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_TOUR") == "1")
+            {
+                fullscreen.DebugSetVisualizer(true, "", editing: true);
+                await Task.Delay(900);
+                for (var step = 0; step < 8; step++)
+                {
+                    fullscreen.DebugTour("design", step);
+                    await Task.Delay(900);
+                    SnapshotWindow(fullscreen, Path.Combine(dir, $"tour-design-{step + 1}.png"), Colors.Black);
+                }
+                fullscreen.DebugCloseTour();
+            }
+            fullscreen.CloseForSnapshot();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("snapshot: " + ex);
+        }
+        IsExiting = true;
+        Shutdown(0);
+    }
+
+    static async Task SnapshotViewAsync(FullscreenWindow window, string dir)
+    {
+        void Shot(string name)
+        {
+            using (window.DebugStillStage())
+            {
+                window.UpdateLayout();
+                SnapshotWindow(window, Path.Combine(dir, $"view-{name}.png"), Colors.Black);
+            }
+        }
+        window.DebugResize(1600, 900);
+        window.DebugSetVisualizer(true, "", editing: true);
+        window.DebugDirectorTab("Add:3D");
+        window.DebugSetStage(DemoStage(), 1);
+        await Task.Delay(3000);
+        Shot("design");
+        window.DebugView(true);
+        await Task.Delay(900);
+        Shot("move");
+        window.DebugView(true, "Rotate");
+        await Task.Delay(400);
+        Shot("rotate");
+        window.DebugView(true, "Scale");
+        window.DebugSelectStage(0);
+        await Task.Delay(400);
+        Shot("scale");
+        window.DebugView(true);
+        foreach (var key in new[] { System.Windows.Input.Key.G, System.Windows.Input.Key.X, System.Windows.Input.Key.D1 }) window.DebugViewKey(key);
+        await Task.Delay(400);
+        Shot("grab");
+        window.DebugViewKey(System.Windows.Input.Key.Escape);
+        window.DebugSelectCamera();
+        window.DebugViewKey(System.Windows.Input.Key.Home);
+        await Task.Delay(700);
+        Shot("camera");
+        window.DebugViewKey(System.Windows.Input.Key.D7);
+        window.DebugViewKey(System.Windows.Input.Key.D5);
+        await Task.Delay(700);
+        Shot("top");
+        window.DebugViewKey(System.Windows.Input.Key.D5);
+        window.DebugSetStage(new Stage3D());
+        await Task.Delay(900);
+        Shot("empty");
+        var failures = await window.DebugViewChecksAsync();
+        Log.Write(failures.Count == 0 ? "VIEW-QA OK" : "VIEW-QA FAIL: " + string.Join(" | ", failures));
+    }
+
     static async Task SnapshotDirectorAsync(FullscreenWindow window, string dir)
     {
         void Shot(string name)
@@ -76,17 +240,17 @@ public partial class App
         window.DebugEditVisualizer(v => v.Layers.Clear());
         window.DebugDockPage(motion: false);
         window.DebugSetStage(DemoStage(), 0);
-        foreach (var tab in new[] { "Designs", "Background", "Elements", "Text", "Stage:Objects", "Stage:Scene", "Stage:Quality", "Sound", "Ai" })
+        foreach (var tab in new[] { "Designs", "Background", "Add:3D", "Add:2D", "Scene", "Settings:Quality", "Settings:Sound", "Settings:Ai" })
         {
             window.DebugDirectorTab(tab);
             await Task.Delay(1100);
             Shot("tab-" + tab.Replace(":", "-").ToLowerInvariant());
         }
-        window.DebugDirectorTab("Stage:Quality");
+        window.DebugDirectorTab("Settings:Quality");
         window.DebugScrollLibrary(5000);
         await Task.Delay(300);
-        Shot("tab-stage-quality-bottom");
-        window.DebugDirectorTab("Stage:Objects");
+        Shot("tab-settings-quality-bottom");
+        window.DebugDirectorTab("Add:3D");
         window.DebugScrollInspector(700);
         await Task.Delay(300);
         Shot("inspector-middle");
@@ -133,16 +297,10 @@ public partial class App
         }
         StageQualityService.Choose(StageQualityLevel.Auto);
 
-        // Editing in the light theme and in small windows.
-        ThemePaletteService.SetInterfaceTheme(InterfaceTheme.Light);
-        window.ApplyInterfaceTheme();
+        // Editing in small windows.
         window.DebugSetVisualizer(true, null, editing: true);
         window.DebugSetStage(DemoStage(), 1);
-        window.DebugDirectorTab("Stage:Objects");
-        await Task.Delay(1000);
-        Shot("light");
-        ThemePaletteService.SetInterfaceTheme(InterfaceTheme.Dark);
-        window.ApplyInterfaceTheme();
+        window.DebugDirectorTab("Add:3D");
         foreach (var (w, h) in new[] { (1366, 768), (960, 680) })
         {
             window.DebugResize(w, h);
@@ -171,7 +329,7 @@ public partial class App
         await Task.Delay(2500);
         Tell("design without 3D");
         window.DebugSetVisualizer(true, "", editing: true);
-        foreach (var tab in new[] { "Designs", "Media", "Background", "Elements", "Text", "Sound" })
+        foreach (var tab in new[] { "Designs", "Media", "Background", "Add:2D", "Scene", "Settings:Sound" })
         {
             window.DebugDirectorTab(tab);
             await Task.Delay(900);
@@ -303,13 +461,13 @@ public partial class App
         position = 5.6;
         window.DebugSetVisualizer(true, null, editing: true);
         window.DebugSetStage(full, 0);
-        window.DebugDirectorTab("Stage:Objects");
+        window.DebugDirectorTab("Add:3D");
         await Task.Delay(2500);
         Shot("director");
         window.DebugScrollInspector(520);
         await Task.Delay(300);
         Shot("director-scrolled");
-        window.DebugDirectorTab("Text");
+        window.DebugDirectorTab("Add:2D");
         window.DebugResize(960, 680);
         await Task.Delay(1000);
         Shot("director-960x680");
@@ -324,11 +482,11 @@ public partial class App
     {
         window.DebugResize(1920, 1080);
         window.DebugSetVisualizer(true, "", editing: true);
-        window.DebugDirectorTab("Ai");
+        window.DebugDirectorTab("Settings:Ai");
         await Task.Delay(1500);
         Settings.Settings.AiAccess = true;
         window.SyncAiAccess();
-        window.DebugDirectorTab("Ai");
+        window.DebugDirectorTab("Settings:Ai");
         File.WriteAllText(Path.Combine(dir, "ready"), "");
         for (var i = 0; i < 1800 && !File.Exists(Path.Combine(dir, "stop")); i++) await Task.Delay(100);
         await Task.Delay(1500);

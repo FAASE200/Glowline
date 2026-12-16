@@ -72,10 +72,9 @@ public partial class FullscreenWindow
         SettingsEditVisualizerButton.Click += (_, __) =>
         {
             CloseSettingsPanel();
-            if (!Visualizer.Enabled) SetVisualizerEnabled(true);
-            BeginVisualizerEditing();
+            _ = EditInDirectorAsync();
         };
-        VisualizerDoneButton.Click += (_, __) => EndVisualizerEditing();
+        VisualizerDoneButton.Click += (_, __) => _ = SendToGlowlineAsync();
         WireDirector();
         WireVisualizerStyleOptions();
         WireVisualizerLibrary();
@@ -211,7 +210,7 @@ public partial class FullscreenWindow
             return;
         }
 
-        VisualizerLayer.Visibility = Visibility.Visible;
+        VisualizerLayer.Visibility = _view3D && _directorOpen ? Visibility.Hidden : Visibility.Visible;
         // The regular layouts are fully covered: collapsing them keeps WPF
         // from drawing (and the animated cover from decoding) what nobody sees.
         DarkLayout.Visibility = Visibility.Collapsed;
@@ -239,8 +238,7 @@ public partial class FullscreenWindow
     void PersistVisualizer()
     {
         RecordVisualizerUndo();
-        if (App.SnapshotMode) return;
-        App.MainWindowRef?.PersistActiveDesign();
+        App.PersistActiveDesign();
     }
 
     /// <summary>Re-applies what an in-place edit changed.</summary>
@@ -900,13 +898,16 @@ public partial class FullscreenWindow
 
     void ToggleVisualizerEditing()
     {
-        if (_visualizerEditing) EndVisualizerEditing();
+        if (!App.IsDirector) _ = EditInDirectorAsync();
+        else if (_visualizerEditing) EndVisualizerEditing();
         else BeginVisualizerEditing();
     }
 
     void BeginVisualizerEditing()
     {
-        if (!_visualizerActive || _visualizerEditing) return;
+        // Designs are only made in the Director.
+        if (!App.IsDirector || !_visualizerActive || _visualizerEditing) return;
+        ShowWholeScreen(false);
         _visualizerEditing = true;
         StartVisualizerUndo();
         LyricsHost.IsHitTestVisible = false;
@@ -927,6 +928,7 @@ public partial class FullscreenWindow
     void EndVisualizerEditing(bool persist = true)
     {
         if (!_visualizerEditing) return;
+        EndHandling(keep: true);
         _visualizerEditing = false;
         _lyricsDragging = false;
         CloseVisualizerMenu();
@@ -943,6 +945,7 @@ public partial class FullscreenWindow
         if (persist) PersistVisualizer();
         // The loop waits while editing; start a fresh round from here.
         StartCreditsLoopIfNeeded();
+        ShowWholeScreen(true);
         WakeChrome();
     }
 

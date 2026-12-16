@@ -33,6 +33,7 @@ public sealed class ThemePalette
 
     /// <summary>Colors only the black and white palettes set; null means "take the usual one".</summary>
     public Color? SegmentActive { get; init; }
+    public Color? SegmentOn { get; init; }
     public Color? SwitchOn { get; init; }
     public Color? SliderThumb { get; init; }
 
@@ -44,6 +45,7 @@ public sealed class ThemePalette
     {
         get
         {
+            if (SegmentOn is { } chosen) return chosen;
             var fill = SegmentFill;
             if (ThemePaletteService.ContrastRatio(Ink, fill) >= 4.5) return Ink;
             return ThemePaletteService.ContrastRatio(Colors.Black, fill) >= ThemePaletteService.ContrastRatio(Colors.White, fill)
@@ -145,6 +147,38 @@ public sealed class ThemePalette
         SliderThumb = Colors.White,
     };
 
+    /// <summary>The colors of Glowline Director: neutral grays that do not change how the colors of a design look, and a quiet blue.</summary>
+    public static ThemePalette Director { get; } = new()
+    {
+        Theme = InterfaceTheme.Dark,
+        Ink = Color.FromRgb(0xE4, 0xE6, 0xEA),
+        Muted = Color.FromRgb(0x9B, 0xA0, 0xA9),
+        Faint = Color.FromRgb(0x7E, 0x83, 0x8C),
+        Line = Color.FromRgb(0x34, 0x37, 0x3D),
+        Paper = Color.FromRgb(0x24, 0x26, 0x2A),
+        Canvas = Color.FromRgb(0x17, 0x18, 0x1B),
+        Accent = Color.FromRgb(0x4A, 0x7D, 0xDB),
+        AccentSoft = Color.FromRgb(0x2C, 0x38, 0x50),
+        Hover = Color.FromRgb(0x2E, 0x31, 0x37),
+        Track = Color.FromRgb(0x3A, 0x3D, 0x44),
+        Thumb = Color.FromRgb(0xE4, 0xE6, 0xEA),
+        ThumbStroke = Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF),
+        ScrollThumb = Color.FromRgb(0x4C, 0x50, 0x58),
+        ScrollThumbHover = Color.FromRgb(0x6A, 0x6F, 0x79),
+        Border = Color.FromRgb(0x34, 0x37, 0x3D),
+        GlassSurface = Color.FromRgb(0x24, 0x26, 0x2A),
+        GlassBorder = Color.FromRgb(0x3A, 0x3D, 0x44),
+        GlassFill = Color.FromRgb(0x2F, 0x32, 0x38),
+        GlassFillHover = Color.FromRgb(0x3A, 0x3E, 0x46),
+        GlassFillActive = Color.FromRgb(0x35, 0x42, 0x5C),
+        OverlayHover = Colors.White,
+        OnAccent = Colors.White,
+        SegmentActive = Color.FromRgb(0x4A, 0x7D, 0xDB),
+        SegmentOn = Colors.White,
+        SwitchOn = Color.FromRgb(0x4A, 0x7D, 0xDB),
+        SliderThumb = Color.FromRgb(0xE4, 0xE6, 0xEA),
+    };
+
     public bool SameAs(ThemePalette other) =>
         Theme == other.Theme &&
         Ink == other.Ink && Muted == other.Muted && Faint == other.Faint && Line == other.Line &&
@@ -162,7 +196,7 @@ public static class ThemePaletteService
 {
     public static bool Enabled { get; private set; } = true;
     public static InterfaceTheme Theme { get; private set; } = InterfaceTheme.Dark;
-    public static ThemePalette Current { get; private set; } = ThemePalette.BlackWhiteDark;
+    public static ThemePalette Current { get; private set; } = App.IsDirector ? ThemePalette.Director : ThemePalette.BlackWhiteDark;
     public static event Action<ThemePalette>? Changed;
 
     static double seedHue;
@@ -202,6 +236,7 @@ public static class ThemePaletteService
 
     static void Set(ThemePalette palette)
     {
+        if (App.IsDirector) palette = ThemePalette.Director;
         if (Current.SameAs(palette)) return;
         Current = palette;
         Changed?.Invoke(palette);

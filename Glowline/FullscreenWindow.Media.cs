@@ -82,7 +82,7 @@ public partial class FullscreenWindow
 
     StageObject? AddStagePicture(string asset, string name) =>
         // A cut-out is a panel until its picture turns out to have see-through parts, so it is always the right choice.
-        PlaceStageObject(new StageObject { Kind = StageKind.Picture, Asset = asset, PictureStyle = StagePictureStyle.Cutout, Color = "#F4F4F8", Depth = 0.1, Roughness = 0.4, Glow = 0.25, RotationY = -16, Sway = 0.4 }, "StagePicture", name);
+        PlaceStageObject(new StageObject { Kind = StageKind.Picture, Asset = asset, PictureStyle = StagePictureStyle.Cutout, Color = "#F4F4F8", Depth = 0.1, Roughness = 0.4, Glow = 0.25, RotationY = -16 }, "StagePicture", name);
 
     internal async Task<bool> AddStageModelAsync(string path)
     {
@@ -273,7 +273,7 @@ public partial class FullscreenWindow
 
     Button WideButton(string key, Action click)
     {
-        var button = new Button { Content = Loc.T(key), Margin = new Thickness(0, 10, 0, 0), Padding = new Thickness(10, 7, 10, 7), Style = (Style)FindResource("SettingsAction") };
+        var button = new Button { Content = Loc.T(key), Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(10, 6, 10, 7), FontSize = 12, Style = (Style)FindResource("SettingsAction") };
         button.Click += (_, __) => click();
         return button;
     }

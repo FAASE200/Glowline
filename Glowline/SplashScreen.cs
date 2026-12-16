@@ -169,7 +169,7 @@ internal static class SplashScreen
         var version = typeof(SplashScreen).Assembly.GetName().Version;
         var name = new TextBlock
         {
-            Text = "Glowline",
+            Text = App.ProductName,
             FontFamily = new FontFamily("Segoe UI Variable Display, Segoe UI"),
             FontSize = 28,
             FontWeight = FontWeights.SemiBold,
@@ -233,7 +233,7 @@ internal static class SplashScreen
             Height = 330,
             WindowStartupLocation = WindowStartupLocation.CenterScreen,
             Content = card,
-            Title = "Glowline",
+            Title = App.ProductName,
         };
     }
 

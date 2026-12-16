@@ -946,6 +946,9 @@ public static class GlowPackageService
         Num(sb, "distance", s.Distance); sb.Append(',');
         Num(sb, "yaw", s.Yaw); sb.Append(',');
         Num(sb, "pitch", s.Pitch); sb.Append(',');
+        Num(sb, "targetX", s.TargetX); sb.Append(',');
+        Num(sb, "targetY", s.TargetY); sb.Append(',');
+        Num(sb, "targetZ", s.TargetZ); sb.Append(',');
         Str(sb, "move", s.Move.ToString()); sb.Append(',');
         Num(sb, "moveSpeed", s.MoveSpeed); sb.Append(',');
         Num(sb, "moveAmount", s.MoveAmount); sb.Append(',');
@@ -1126,6 +1129,9 @@ public static class GlowPackageService
         s.Distance = InRange(el, "distance", StageLimits.Distance);
         s.Yaw = InRange(el, "yaw", StageLimits.Yaw);
         s.Pitch = InRange(el, "pitch", StageLimits.Pitch);
+        s.TargetX = InRange(el, "targetX", StageLimits.Position);
+        s.TargetY = InRange(el, "targetY", StageLimits.Position);
+        s.TargetZ = InRange(el, "targetZ", StageLimits.Position);
         s.Move = GetEnum(el, "move", s.Move);
         s.MoveSpeed = InRange(el, "moveSpeed", StageLimits.MoveSpeed);
         s.MoveAmount = InRange(el, "moveAmount", StageLimits.MoveAmount);

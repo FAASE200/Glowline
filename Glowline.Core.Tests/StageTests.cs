@@ -1,5 +1,6 @@
 using System.Numerics;
 using Glowline.Models;
+using Glowline.Services;
 
 namespace Glowline.Core.Tests;
 
@@ -9,6 +10,135 @@ static class StageTests
     static string Font(string s) => s.Contains('/') ? "" : s;
 
     static List<LrcLine> Lines(params double[] times) => times.Select(t => new LrcLine { Time = t, Text = "a" }).ToList();
+
+    [Test]
+    static void TheSampleSongWaitsPlaysAndStartsAgain()
+    {
+        var song = new SampleSong();
+        var now = DateTimeOffset.Now;
+        Assert.True(!song.Playing && song.Position(now.AddMinutes(5)) == SampleSong.Rest);
+        Assert.True(song.Lines.Count(l => l.Time < SampleSong.Rest) >= 2 && song.Lines.Count(l => l.Time > SampleSong.Rest) >= 2);
+        Assert.True(song.Lines.Zip(song.Lines.Skip(1)).All(p => p.First.Words![^1].Time < p.Second.Time));
+        Assert.True(song.Lines.All(l => string.Join(" ", l.Words!.Select(w => w.Text)) == l.Text));
+        song.Play(true, 50);
+        Assert.True(song.Position(DateTimeOffset.Now.AddSeconds(5)) is > 2.5 and < 3.5);
+        song.Play(false);
+        Assert.True(song.Position(now.AddMinutes(5)) is >= 50 and < 51);
+    }
+
+    // ---------------------------------------------------------------- the editor
+
+    [Test]
+    static void ANewStageIsStillUntilItIsAskedToMove()
+    {
+        var stage = new Stage3D { Objects = { new StageObject(), new StageObject { Kind = StageKind.Shape } } };
+        Assert.True(!stage.Moves);
+        var (a, b) = (StageAnimation.Camera(stage, 1.7, 0), StageAnimation.Camera(stage, 1.7, 40, 1));
+        Assert.Equal(a.ViewProjection, b.ViewProjection);
+        Assert.Equal(StageMath.World(stage.Objects[0], LayerPose.Neutral, 0), StageMath.World(stage.Objects[0], LayerPose.Neutral, 25));
+
+        (stage.Move, stage.BeatPush, stage.CameraLoop) = (StageCameraMove.Orbit, 1, LoopAnimation.Create(LoopPreset.Orbit, flat: false));
+        (stage.Objects[0].SpinY, stage.Objects[0].Loop) = (40, LoopAnimation.Create(LoopPreset.Spin, flat: false));
+        stage.Objects[1].Reactions.Add(new SceneReaction());
+        Assert.True(stage.Moves);
+        stage.StopMotion();
+        Assert.True(!stage.Moves);
+    }
+
+    [Test]
+    static void TheCameraLooksAtItsOwnPointAndCanBePutAnywhere()
+    {
+        var stage = new Stage3D { TargetX = 2, TargetY = -1, TargetZ = 1.5 };
+        var view = StageAnimation.Camera(stage, 1.6, 0);
+        var middle = view.Project(new Vector3(2, -1, 1.5f))!.Value;
+        Assert.Near(0.5, middle.X, 1e-4);
+        Assert.Near(0.5, middle.Y, 1e-4);
+        var random = new Random(3);
+        for (var i = 0; i < 200; i++)
+        {
+            var eye = new Vector3(2, -1, 1.5f) + Vector3.Normalize(new Vector3((float)random.NextDouble() - 0.5f, (float)random.NextDouble() * 0.6f - 0.3f, (float)random.NextDouble() - 0.5f)) * (2.5f + 10 * (float)random.NextDouble());
+            stage.SetEye(eye);
+            Assert.True(Vector3.Distance(eye, StageAnimation.Camera(stage, 1.6, 0).Eye) < 0.02f);
+        }
+    }
+
+    [Test]
+    static void TheEditorCameraGoesAroundFramesAndReturnsItsRays()
+    {
+        foreach (var flat in new[] { false, true })
+        {
+            var orbit = new StageOrbit { Target = new Vector3(1, 2, -1), Flat = flat };
+            foreach (var (yaw, pitch) in new[] { (0f, 0f), (90f, 0f), (12f, 89.9f), (-140f, -50f) })
+            {
+                (orbit.Yaw, orbit.Pitch) = (yaw, pitch);
+                var view = orbit.View(1.5);
+                var p = view.Project(orbit.Target)!.Value;
+                Assert.Near(0.5, p.X, 1e-3);
+                Assert.Near(0.5, p.Y, 1e-3);
+                // A ray through where a point is seen goes through the point.
+                var point = new Vector3(0.4f, 1.1f, 0.3f);
+                var seen = view.Project(point)!.Value;
+                var (from, along) = view.Ray(seen.X, seen.Y);
+                Assert.True(Vector3.Cross(point - from, along).Length() < 0.02f);
+            }
+            (orbit.Yaw, orbit.Pitch) = (30, 20);
+            orbit.Frame(new Vector3(-3, 0, 2), 1.5f, 1.5);
+            var framed = orbit.View(1.5);
+            foreach (var side in new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, -Vector3.UnitX, -Vector3.UnitY, -Vector3.UnitZ })
+            {
+                var p = framed.Project(new Vector3(-3, 0, 2) + side * 1.5f)!.Value;
+                Assert.True(p.X is > 0 and < 1 && p.Y is > 0 and < 1);
+            }
+        }
+        // Panning keeps what is under the pointer there.
+        var o = new StageOrbit();
+        var before = o.View(1).Project(o.Target)!.Value;
+        var was = o.Target;
+        o.Pan(-0.25, 0.1);
+        var after = o.View(1).Project(was)!.Value;
+        Assert.Near(0.25, after.X - before.X, 1e-3);
+        Assert.Near(0.1, after.Y - before.Y, 1e-3);
+    }
+
+    [Test]
+    static void HandlesFollowThePointerAlongAxesAndPlanes()
+    {
+        var view = new StageOrbit().View(1.5);
+        var center = new Vector3(0.5f, -0.4f, 1);
+        foreach (var axis in new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ })
+        {
+            var p = view.Project(center + axis * 1.75f)!.Value;
+            var (from, along) = view.Ray(p.X, p.Y);
+            Assert.Near(1.75, StageHandles.AlongAxis(from, along, center, axis)!.Value, 0.01);
+            var flat = center + (axis == Vector3.UnitX ? new Vector3(0, 1, -0.5f) : axis == Vector3.UnitY ? new Vector3(1, 0, -0.5f) : new Vector3(1, -0.5f, 0));
+            var q = view.Project(flat)!.Value;
+            (from, along) = view.Ray(q.X, q.Y);
+            Assert.True(Vector3.Distance(flat, StageHandles.OnPlane(from, along, center, axis)!.Value) < 0.01f);
+        }
+        Assert.True(StageHandles.AlongAxis(Vector3.Zero, Vector3.UnitX, new Vector3(0, 1, 0), Vector3.UnitX) is null);
+        Assert.True(StageHandles.OnPlane(Vector3.Zero, Vector3.UnitX, new Vector3(5, 1, 0), Vector3.UnitY) is null);
+    }
+
+    [Test]
+    static void TurnsAddUpAndTheirNumbersNeverJump()
+    {
+        static double Apart(in Matrix4x4 a, in Matrix4x4 b) => Vector3.Distance(Vector3.TransformNormal(new(1, 2, 3), a), Vector3.TransformNormal(new(1, 2, 3), b))
+            + Vector3.Distance(Vector3.TransformNormal(new(-2, 1, 0.5f), a), Vector3.TransformNormal(new(-2, 1, 0.5f), b));
+        var random = new Random(11);
+        for (var i = 0; i < 500; i++)
+        {
+            var angles = new Vector3(random.Next(-180, 181), i % 5 == 0 ? random.Next(2) * 180 - 90 : random.Next(-180, 181), random.Next(-180, 181));
+            var m = StageHandles.Rotation(angles.X, angles.Y, angles.Z);
+            var back = StageHandles.Angles(m, angles);
+            Assert.True(Apart(m, StageHandles.Rotation(back.X, back.Y, back.Z)) < 0.01);
+            // A small turn changes the numbers a little, away from where an angle has no meaning.
+            if (Math.Abs(Math.Cos(angles.Y * Math.PI / 180)) < 0.3) continue;
+            Assert.True(Vector3.Distance(back, angles) < 0.1f);
+            Assert.True(Vector3.Distance(StageHandles.Turned(angles, Vector3.UnitY, 1), angles) < 6);
+        }
+        Assert.Near(50, StageHandles.Turned(new Vector3(0, 20, 0), Vector3.UnitY, 30).Y, 0.01);
+        Assert.Near(0.75, StageHandles.Snap(0.8, 0.25));
+    }
 
     // ---------------------------------------------------------------- song parts
 

@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Glowline" />
+    <InternalsVisibleTo Include="GlowlineDirector" />
     <InternalsVisibleTo Include="Glowline.Android" />
     <InternalsVisibleTo Include="Glowline.Core.Tests" />
   </ItemGroup>

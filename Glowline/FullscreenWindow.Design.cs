@@ -213,7 +213,8 @@ public partial class FullscreenWindow
         AlbumText.Visibility = c.ShowMetadata ? Visibility.Visible : Visibility.Collapsed;
         LightArtist.Visibility = c.ShowMetadata ? Visibility.Visible : Visibility.Collapsed;
         LightAlbum.Visibility = c.ShowMetadata ? Visibility.Visible : Visibility.Collapsed;
-        SettingsButton.Visibility = c.ChromeStyle == ChromeStyle.Hidden ? Visibility.Collapsed : Visibility.Visible;
+        // In the preview of the Director the only button is the one that goes back.
+        SettingsButton.Visibility = c.ChromeStyle == ChromeStyle.Hidden || App.IsDirector ? Visibility.Collapsed : Visibility.Visible;
         ShareButton.Visibility = SettingsButton.Visibility;
         ApplyChromeTheme();
         SetTransportsVisible(!_chromeHidden);

@@ -79,7 +79,8 @@ public sealed class StageSurface : Image, IDisposable
     /// <summary>Draws the stage. Returns false when nothing could be drawn (a lost card is tried again a little later).</summary>
     /// <param name="live">Keep the picture in the card; otherwise one still bitmap is made.</param>
     /// <param name="software">Draw with the processor, for computers without a usable card.</param>
-    public bool Draw(Stage3D stage, in StageView view, IReadOnlyList<StageItem> items, int width, int height, StageSettings settings, bool live, bool software)
+    /// <param name="guides">What only the editor shows.</param>
+    public bool Draw(Stage3D stage, in StageView view, IReadOnlyList<StageItem> items, int width, int height, StageSettings settings, bool live, bool software, StageGuides? guides = null)
     {
         if (GaveUp || DateTime.UtcNow < _retryAt || width < 2 || height < 2) return false;
         try
@@ -95,7 +96,7 @@ public sealed class StageSurface : Image, IDisposable
                 Log.Write($"3D: {(live ? "live" : "still")} on {_renderer.Adapter}");
             }
             if (_renderer.Resize(width, height, settings, shared: live) && live) Share();
-            _renderer.Render(stage, view, items);
+            _renderer.Render(stage, view, items, guides);
             if (live)
             {
                 if (_image is { IsFrontBufferAvailable: true })

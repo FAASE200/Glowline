@@ -49,7 +49,7 @@ public static class StageMath
         var yaw = (float)s.Yaw * Deg;
         var pitch = (float)s.Pitch * Deg;
         var distance = (float)s.Distance;
-        var target = Vector3.Zero;
+        var target = new Vector3((float)s.TargetX, (float)s.TargetY, (float)s.TargetZ);
         switch (s.Move)
         {
             case StageCameraMove.Sway:

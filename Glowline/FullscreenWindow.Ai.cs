@@ -186,7 +186,11 @@ public partial class FullscreenWindow
         var kept = await KeepDesignAsync(replaces);
         _aiUndo.Add(CloneVisualizer(Visualizer));
         if (_aiUndo.Count > 30) _aiUndo.RemoveAt(0);
-        if (replaces) SetActiveDesignId("");
+        if (replaces)
+        {
+            _openDesign = new DesignFile();
+            SetActiveDesignId("");
+        }
         ApplyAiDesign(edit);
         return new McpAnswer(kept.Length == 0 ? done : $"{done} The design that was there is in the library as '{kept}'.");
     }

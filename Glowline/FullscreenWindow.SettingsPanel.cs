@@ -263,7 +263,7 @@ public partial class FullscreenWindow
         // The table the Director's panels lie on: a step darker than the panels in either theme.
         var paper = palette.Paper;
         var deep = palette.Theme == InterfaceTheme.Dark ? 0.45 : 0.925;
-        SetQuickPaletteBrush("DirectorCanvas", Color.FromRgb((byte)(paper.R * deep), (byte)(paper.G * deep), (byte)(paper.B * deep)));
+        SetQuickPaletteBrush("DirectorCanvas", App.IsDirector ? palette.Canvas : Color.FromRgb((byte)(paper.R * deep), (byte)(paper.G * deep), (byte)(paper.B * deep)));
         SetQuickPaletteBrush("SettingsInk", palette.Ink);
         SetQuickPaletteBrush("SettingsMuted", palette.Muted);
         SetQuickPaletteBrush("SettingsLine", palette.Line);

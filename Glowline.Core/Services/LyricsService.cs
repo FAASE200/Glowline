@@ -94,6 +94,21 @@ public sealed class LyricsService
 
     public bool IsPlaying => _snapshot?.IsPlaying == true;
 
+    /// <summary>The song to show while nothing is playing; null shows that nothing is.</summary>
+    public SampleSong? Sample { get; set; }
+
+    /// <summary>What is on is the sample.</summary>
+    public bool OnSample => Sample is not null && ReferenceEquals(Track, Sample.Track);
+
+    /// <summary>Plays the sample, or leaves it still at a moment.</summary>
+    public void PlaySample(bool playing, double? from = null)
+    {
+        if (!OnSample) return;
+        Sample!.Play(playing, from);
+        _smoothInit = false;
+        _snapshot = Sample.Snapshot();
+    }
+
     public void OnSnapshot(SessionSnapshot snap)
     {
         _snapshot = snap;
@@ -101,6 +116,19 @@ public sealed class LyricsService
 
         if (track is null || (track.Title.Length == 0 && track.Artist.Length == 0))
         {
+            if (Sample is { } sample)
+            {
+                _snapshot = sample.Snapshot();
+                if (OnSample && State == LyricsState.Synced) return;
+                _cts?.Cancel();
+                _resolveGeneration++;
+                _currentKey = sample.Track.Key;
+                Track = sample.Track;
+                _smoothInit = false;
+                SetState(LyricsState.Synced, sample.Lines, null, null);
+                _sourceLines = sample.Lines;
+                return;
+            }
             if (State != LyricsState.Idle)
             {
                 _cts?.Cancel();

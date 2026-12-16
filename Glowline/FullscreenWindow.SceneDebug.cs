@@ -41,12 +41,14 @@ public partial class FullscreenWindow
         else SelectLayer(null);
     }
 
-    /// <summary>Opens a tab of the Director by name (and a section of the 3D tab: "Stage:Quality").</summary>
+    /// <summary>Opens a tab of the Director by name, and a section of it: "Settings:Quality", "Add:2D".</summary>
     public void DebugDirectorTab(string name)
     {
         var parts = name.Split(':');
-        if (parts.Length > 1) _stageSection = Enum.Parse<StageSection>(parts[1]);
+        if (parts.Length > 1 && parts[0] == "Add") _addFlat = parts[1] == "2D";
+        else if (parts.Length > 1) _settingsSection = Enum.Parse<SettingsSection>(parts[1]);
         ShowDirectorTab(Enum.Parse<DirectorTab>(parts[0]));
+        RebuildLibrary();
     }
 
     public void DebugScrollInspector(double offset)
@@ -134,7 +136,7 @@ public partial class FullscreenWindow
         GC.Collect();
         using var process = System.Diagnostics.Process.GetCurrentProcess();
         var modules = process.Modules.Cast<System.Diagnostics.ProcessModule>().Select(m => m.ModuleName.ToLowerInvariant()).ToHashSet();
-        var parts = AppDomain.CurrentDomain.GetAssemblies().Count(a => a.GetName().Name is { } n && (n.StartsWith("Vortice", StringComparison.Ordinal) || n.StartsWith("SharpGen", StringComparison.Ordinal) || n == "LibTessDotNet"));
+        var parts = string.Join('+', AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name ?? "").Where(n => n.StartsWith("Vortice", StringComparison.Ordinal) || n.StartsWith("SharpGen", StringComparison.Ordinal) || n == "LibTessDotNet"));
         return $"libraries={parts} compiler={modules.Any(m => m.StartsWith("d3dcompiler", StringComparison.Ordinal))} d3d11={modules.Contains("d3d11.dll")} private={process.PrivateMemorySize64 >> 20} MB threads={process.Threads.Count}";
     }
 
@@ -255,12 +257,15 @@ public partial class FullscreenWindow
         // Sound reactions: with the demo beat the cover (bass -> size) must pulse above 1 at some moment.
         var cover = v.Layers[0];
         var maxScale = 0.0;
+        Check(!LoopsRun && _scene[cover.Id].Scale.ScaleX == 1, "nothing moves until it is asked to");
+        ToggleLoops();
         for (var i = 0; i < 40; i++)
         {
             await Task.Delay(30);
             if (_scene.TryGetValue(cover.Id, out var item)) maxScale = Math.Max(maxScale, item.Scale.ScaleX);
         }
         Check(maxScale > 1.01, $"the cover reacts to the bass (max scale {maxScale:F3})");
+        ToggleLoops();
 
         // Move, then undo.
         SelectLayer(v.Layers[2].Id);
@@ -349,7 +354,7 @@ public partial class FullscreenWindow
         var solid = Stage.Lyrics;
         Check(solid is not null && _selectedStageId == solid.Id && _stageItems.Count > 0, "the 3D lyrics are added and drawn: " + DebugStage());
         Check(_flatLyricsHidden && VisualizerLyricsHandle.Visibility == Visibility.Collapsed, "the flat lyrics step aside");
-        Check(_stageFrame is { Visibility: Visibility.Visible }, "the 3D lyrics have a frame");
+        Check(_gizmo!.Scene.Shown, "the 3D lyrics have handles");
         Check(PickStage(middle) == solid?.Id, "a click in the middle finds the lyrics");
         DebugAddStage("StageLyrics");
         if (solid is not null) DuplicateStageObject(solid.Id);
@@ -370,7 +375,7 @@ public partial class FullscreenWindow
 
         // The interface tokens the menus are drawn with.
         var app = Application.Current.Resources;
-        Check(((CornerRadius)app["UiRadiusControl"]).TopLeft == 10, "controls have soft corners");
+        Check(((CornerRadius)app["UiRadiusControl"]).TopLeft == 5, "the corners of the Director are small");
         return fail;
     }
 }
@@ -396,15 +401,16 @@ public partial class FullscreenWindow
         var fail = new List<string>();
         var looped = Visualizer.Layers[0];
         SetLoop(looped.Id, LoopAnimation.Create(LoopPreset.Pulse, flat: true));
-        foreach (var (width, height) in new[] { (1920d, 1080d), (1600d, 900d), (1280d, 720d), (960d, 680d) })
+        foreach (var (width, height, free) in new[] { (1920d, 1080d, false), (1920d, 1080d, true), (1600d, 900d, true), (1366d, 768d, true), (1280d, 720d, false), (1280d, 720d, true), (960d, 680d, false), (960d, 680d, true) })
         {
+            SetView3D(free);
             DebugResize(width, height);
             await Task.Delay(400);
             UpdateLayout();
             var parts = new (string Name, FrameworkElement Element)[]
             {
-                ("picture", VisualizerLayer), ("library", DirectorLibrary), ("inspector", DirectorInspector), ("timeline", DirectorTimeline),
-                ("play button", DirectorPlayButton), ("done button", VisualizerDoneButton), ("time", DirectorTime),
+                ("picture", free ? DirectorViewport : VisualizerLayer), ("library", DirectorLibrary), ("inspector", DirectorInspector), ("timeline", DirectorTimeline),
+                ("tools", DirectorTools), ("view tools", DirectorViewSide), ("play button", DirectorPlayButton), ("done button", VisualizerDoneButton), ("time", DirectorTime),
             };
             var window = new Rect(0, 0, VisualizerLayer.ActualWidth, VisualizerLayer.ActualHeight);
             for (var i = 0; i < parts.Length; i++)
@@ -418,6 +424,7 @@ public partial class FullscreenWindow
             OpenSettingsPanel();
             if (_settingsPanelOpen) fail.Add($"the quick settings opened over the Director at {width}");
         }
+        SetView3D(false);
         SetLoop(looped.Id, null);
         DebugResize(1600, 900);
         await Task.Delay(300);

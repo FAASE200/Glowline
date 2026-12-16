@@ -28,7 +28,7 @@ public partial class FullscreenWindow
     const double SnapDistance = 7;
     const double HandleSize = 11;
 
-    static readonly Color EditorAccent = Color.FromRgb(0x4D, 0xA3, 0xFF);
+    static readonly Color EditorAccent = Color.FromRgb(0xFF, 0x9A, 0x3C);
 
     Grid? _selBox;
     Canvas? _selParts;
@@ -409,8 +409,11 @@ public partial class FullscreenWindow
     /// <summary>Arrow keys nudge, Delete removes, Ctrl+D copies, PageUp / PageDown reorder. Returns true when the key was used.</summary>
     internal bool HandleSceneKey(KeyEventArgs e)
     {
-        if (!_visualizerEditing || !_visualizerActive) return false;
-        if (HandleLoopKey(e) || HandleStageKey(e)) return true;
+        if (!_visualizerEditing || !_visualizerActive || TourActive) return false;
+        // A number field in use has its own keys.
+        if (Keyboard.FocusedElement is Controls.NumberField field && field.Wants(e.Key)) return false;
+        if (_handling is null && HandleLoopKey(e)) return true;
+        if (HandleViewportKey(e.Key, Keyboard.Modifiers) || HandleStageKey(e)) return true;
         var layer = SelectedLayer;
         if (layer is null) return false;
         var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
@@ -421,7 +424,7 @@ public partial class FullscreenWindow
             {
                 var w = Math.Max(1, VisualizerCanvas.ActualWidth);
                 var h = Math.Max(1, VisualizerCanvas.ActualHeight);
-                var step = shift ? 10 : 1;
+                var step = shift ? 0.1 : ctrl ? 10 : 1;
                 layer.X += e.Key == Key.Left ? -step / w : e.Key == Key.Right ? step / w : 0;
                 layer.Y += e.Key == Key.Up ? -step / h : e.Key == Key.Down ? step / h : 0;
                 if (_scene.TryGetValue(layer.Id, out var nudged)) LayoutScene(nudged);

@@ -11,14 +11,14 @@ using ModelContextProtocol.Server;
 namespace Glowline.Services.Mcp;
 
 /// <summary>
-/// "Glowline.exe mcp": what an AI app starts. It has no window, talks MCP through its standard input and output
-/// and passes every call to the Glowline that is open. It ends when the AI app closes the line.
+/// "GlowlineDirector.exe mcp": what an AI app starts. It has no window, talks MCP through its standard input and output
+/// and passes every call to the Glowline Director that is open. It ends when the AI app closes the line.
 /// </summary>
 public static class McpProcess
 {
     const string NotReachable =
-        "Glowline is not open, or it does not allow AI apps yet. Ask the user to open Glowline, open the design editor (Glowline Director), " +
-        "go to its AI tab and turn on the switch there. Then try again.";
+        "Glowline Director is not open, or it does not allow AI apps yet. Ask the user to open Glowline Director, go to Settings, AI, " +
+        "and turn on the switch there. Then try again.";
 
     public static bool Asked(IReadOnlyList<string> args) => args.Count > 0 && args[0] is "mcp" or "--mcp";
 

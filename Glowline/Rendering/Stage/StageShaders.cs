@@ -36,6 +36,31 @@ float4 ShadowVS(VSIn i) : SV_Position { return mul(mul(float4(i.p, 1), World), L
 PSIn ShadowCutVS(VSIn i) { PSIn o = VS(i); o.sv = mul(float4(o.w, 1), LightViewProj); return o; }
 void ShadowCutPS(PSIn i) { clip(Cover.Sample(CoverSampler, i.uv.xy).a * i.c.a - Skin.z); }
 
+// The floor of the editor: thin lines every unit, stronger every five, and the two axes in their colors.
+PSIn GridVS(uint id : SV_VertexID)
+{
+    PSIn o = (PSIn)0;
+    float2 c = float2(id == 1 || id == 2 || id == 4 ? 1 : -1, id == 2 || id == 4 || id == 5 ? 1 : -1) * Wear.w + Wear.xy;
+    float4 w = mul(float4(c.x, 0, c.y, 1), World);
+    o.w = w.xyz; o.sv = mul(w, ViewProj); o.uv = float3(c, 0);
+    return o;
+}
+float4 GridPS(PSIn i) : SV_Target
+{
+    float2 g = i.uv.xy, f = max(fwidth(g), 1e-5);
+    float2 a = abs(frac(g - 0.5) - 0.5) / f, b = abs(frac(g / 5 - 0.5) - 0.5) * 5 / f;
+    float dense = saturate(1.2 - max(f.x, f.y) * 5);
+    float thin = saturate(1.1 - min(a.x, a.y)) * 0.34 * dense, strong = saturate(1.1 - min(b.x, b.y)) * 0.6;
+    float3 color = float3(0.16, 0.165, 0.18);
+    float alpha = max(thin, strong);
+    float alongX = saturate(1.5 - abs(g.y) / f.y), alongZ = saturate(1.5 - abs(g.x) / f.x);
+    color = lerp(color, Sung.rgb, alongX); color = lerp(color, Shine.rgb, alongZ);
+    alpha = max(alpha, max(alongX, alongZ) * 0.95);
+    alpha *= pow(saturate(1 - length(g - Wear.xy) / Wear.z), 0.7);
+    return float4(color * alpha, alpha);
+}
+float4 MaskPS(PSIn i) : SV_Target { if (Skin.y == 1) clip(Cover.Sample(CoverSampler, i.uv.xy).a - Skin.z); return 1; }
+
 // A made-up photo studio: a dark room, two soft boxes and a coloured rim.
 float3 Env(float3 d, float rough)
 {
@@ -108,6 +133,18 @@ float4 Blur(V i) : SV_Target
     float4 s = 0, t = 0;
     for (int k = -8; k <= 8; k++) { float w = exp(-k * k / 11.0); s += Src.Sample(Lin, i.uv + Step.xy * k) * w; t += w; }
     return s / t;
+}
+// A line around what is selected, outside of its shape.
+float4 Outline(V i) : SV_Target
+{
+    float inside = Src.Sample(Lin, i.uv).r, around = 0;
+    for (int k = 0; k < 16; k++)
+    {
+        float2 d = float2(cos(k * 0.3927), sin(k * 0.3927));
+        around = max(around, max(Src.SampleLevel(Lin, i.uv + d * Step.xy, 0).r, Src.SampleLevel(Lin, i.uv + d * Step.xy * 0.5, 0).r));
+    }
+    float a = saturate(around - inside);
+    return float4(float3(1, 0.58, 0.16) * a, a);
 }
 float3 Tone(float3 x) { x = saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)); return pow(x, 1 / 2.2); }
 float4 Final(V i) : SV_Target

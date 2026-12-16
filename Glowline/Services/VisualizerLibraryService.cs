@@ -23,7 +23,12 @@ public sealed class VisualizerLibraryService
 
     public string LibraryDirectory { get; }
 
-    public VisualizerLibraryService() : this(Path.Combine(SettingsService.DataDir, "visualizers"))
+    /// <summary>Glowline and Glowline Director show the same designs, so both use this folder.</summary>
+    public static string SharedDirectory => App.IsDirector && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GLOWLINE_DATA_DIR"))
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Glowline", "visualizers")
+        : Path.Combine(SettingsService.DataDir, "visualizers");
+
+    public VisualizerLibraryService() : this(SharedDirectory)
     {
     }
 
@@ -156,6 +161,17 @@ public sealed class VisualizerLibraryService
         var clean = new string((name ?? "").Where(c => !char.IsControl(c)).ToArray()).Trim();
         if (clean.Length > MaxNameLength) clean = clean[..MaxNameLength].TrimEnd();
         return clean.Length == 0 ? "Visualizer" : clean;
+    }
+
+    /// <summary>The file of a saved design.</summary>
+    public string FileOf(string id) => PathFor(id);
+
+    /// <summary>The saved design a file is, or null when it is not one of this library.</summary>
+    public string? IdOf(string path)
+    {
+        var full = Path.GetFullPath(path);
+        return string.Equals(Path.GetDirectoryName(full), LibraryDirectory.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Path.GetExtension(full), ".glow", StringComparison.OrdinalIgnoreCase) ? Path.GetFileNameWithoutExtension(full) : null;
     }
 
     string PathFor(string id)

@@ -146,6 +146,9 @@ public sealed class StageObject
     [System.Text.Json.Serialization.JsonIgnore]
     public bool Wears => Kind == StageKind.Picture || Kind == StageKind.Shape && (Cover || Asset.Length > 0);
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Moves => SpinX != 0 || SpinY != 0 || SpinZ != 0 || Sway > 0 || Bob > 0 || Loop is not null || Reactions.Count > 0;
+
     public StageObject Clone()
     {
         var copy = (StageObject)MemberwiseClone();
@@ -228,7 +231,12 @@ public sealed class Stage3D
     public double Distance { get; set; } = StageLimits.Distance.Default;
     public double Yaw { get; set; }
     public double Pitch { get; set; } = StageLimits.Pitch.Default;
-    public StageCameraMove Move { get; set; } = StageCameraMove.Sway;
+    /// <summary>The point the camera looks at and goes around.</summary>
+    public double TargetX { get; set; }
+    public double TargetY { get; set; }
+    public double TargetZ { get; set; }
+    /// <summary>Nothing moves until it is asked to.</summary>
+    public StageCameraMove Move { get; set; } = StageCameraMove.Still;
     public double MoveSpeed { get; set; } = 1;
     public double MoveAmount { get; set; } = 0.5;
     /// <summary>The loop of the camera: turns go around the stage and size brings it closer.</summary>
@@ -245,6 +253,32 @@ public sealed class Stage3D
     public double Bloom { get; set; } = 1;
 
     public bool HasObjects => Objects.Count > 0;
+
+    /// <summary>Something on the stage moves by itself, with the sound or with a loop (the lyrics follow the song and do not count).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Moves => Move != StageCameraMove.Still || BeatPush > 0 || CameraLoop is not null || Objects.Any(o => o.Moves);
+
+    /// <summary>Leaves everything still where it stands: no loops, no turns, no reactions and a quiet camera.</summary>
+    public void StopMotion()
+    {
+        (Move, BeatPush, CameraLoop) = (StageCameraMove.Still, 0, null);
+        foreach (var o in Objects)
+        {
+            (o.SpinX, o.SpinY, o.SpinZ, o.Sway, o.Bob, o.Loop) = (0, 0, 0, 0, 0, null);
+            o.Reactions.Clear();
+        }
+    }
+
+    /// <summary>Puts the camera at a place, still looking at the same point.</summary>
+    public void SetEye(System.Numerics.Vector3 eye)
+    {
+        var from = eye - new System.Numerics.Vector3((float)TargetX, (float)TargetY, (float)TargetZ);
+        var far = from.Length();
+        if (far < 0.01f) return;
+        Distance = Math.Round(StageLimits.Distance.Clamp(far), 3);
+        Pitch = Math.Round(StageLimits.Pitch.Clamp(Math.Asin(Math.Clamp(from.Y / far, -1, 1)) * 180 / Math.PI), 2);
+        Yaw = Math.Round(StageLimits.Yaw.Clamp(Math.Atan2(from.X, from.Z) * 180 / Math.PI), 2);
+    }
 
     /// <summary>The lyrics of the stage, if it has them (never more than one).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -275,7 +309,10 @@ public sealed class Stage3D
         Distance = StageLimits.Distance.Clamp(Distance);
         Yaw = StageLimits.Yaw.Clamp(Yaw);
         Pitch = StageLimits.Pitch.Clamp(Pitch);
-        if (!Enum.IsDefined(Move)) Move = StageCameraMove.Sway;
+        TargetX = StageLimits.Position.Clamp(TargetX);
+        TargetY = StageLimits.Position.Clamp(TargetY);
+        TargetZ = StageLimits.Position.Clamp(TargetZ);
+        if (!Enum.IsDefined(Move)) Move = StageCameraMove.Still;
         MoveSpeed = StageLimits.MoveSpeed.Clamp(MoveSpeed);
         MoveAmount = StageLimits.MoveAmount.Clamp(MoveAmount);
         BeatPush = StageLimits.Sway.Clamp(BeatPush);
