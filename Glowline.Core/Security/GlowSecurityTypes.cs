@@ -45,8 +45,9 @@ public static class GlowLimits
     public const int MaxImages = 48;
     public const int MaxVideos = 2;
     public const int MaxFonts = 4;
-    public const int MaxModels = Models.StageLimits.MaxModels;
-    public const long MaxModelBytes = Services.ModelLimits.MaxStoredBytes;
+    /// <summary>3D models of designs made with a test version of the Director: allowed in the package, never used.</summary>
+    public const int MaxModels = 6;
+    public const long MaxModelBytes = 32L * 1024 * 1024;
     public const int MaxPixelSide = 16384;
     public const long MaxPixels = 64L * 1000 * 1000;
     public const int MaxGifFrames = 500;

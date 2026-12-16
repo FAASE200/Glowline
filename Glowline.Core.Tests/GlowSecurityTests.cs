@@ -55,6 +55,39 @@ static class GlowSecurityTests
         finally { try { Directory.Delete(work, true); } catch { } }
     }
 
+    // ------------------------------------------------------------ models of test versions
+
+    static byte[] OldModel(int extra = 0, uint magic = 0x46546C67)
+    {
+        var data = new byte[12 + extra];
+        BitConverter.GetBytes(magic).CopyTo(data, 0);
+        BitConverter.GetBytes(2u).CopyTo(data, 4);
+        BitConverter.GetBytes(12u).CopyTo(data, 8);
+        return data;
+    }
+
+    [Test]
+    static void TheModelOfAnOldTestDesignIsAcceptedOnlyIfItIsOne()
+    {
+        var work = GlowTestKit.Work("old-model");
+        try
+        {
+            Assert.True(GlowTestKit.TryExtract(GlowTestKit.BuildZip(WithEntry(new ZipEntrySpec { Name = "model-1.glb", Data = OldModel() })), work) is null);
+            foreach (var bad in new[]
+            {
+                new ZipEntrySpec { Name = "model-1.glb", Data = OldModel(magic: 0x00905A4D) },
+                new ZipEntrySpec { Name = "model-1.glb", Data = OldModel(extra: 40) },
+                new ZipEntrySpec { Name = "model-1.glb", Data = new byte[5] },
+                new ZipEntrySpec { Name = "model-1.obj", Data = OldModel() },
+            })
+                Assert.True(GlowTestKit.TryExtract(GlowTestKit.BuildZip(WithEntry(bad)), work) is not null);
+            var many = GlowTestKit.ValidSpec();
+            for (var i = 1; i <= GlowLimits.MaxModels + 1; i++) many.Entries.Add(new ZipEntrySpec { Name = $"model-{i}.glb", Data = OldModel() });
+            Assert.True(GlowTestKit.TryExtract(GlowTestKit.BuildZip(many), work) is not null);
+        }
+        finally { try { Directory.Delete(work, true); } catch { } }
+    }
+
     // ------------------------------------------------------------ archive tricks
 
     [Test]

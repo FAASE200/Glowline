@@ -13,14 +13,12 @@ using Glowline.Services;
 
 namespace Glowline;
 
-// The Director's timeline is for the loops of the 2D and 3D elements and of the camera: one bar for each, with its keys.
+// The Director's timeline is for the loops of the elements: one bar for each, with its keys.
 // It has nothing to do with the song and it is only there while something has a loop. Every element is listed in its tab.
 public partial class FullscreenWindow
 {
     const string RowBackground = "#background";
-    const string RowCamera = "#camera";
 
-    bool _cameraSelected;
     StackPanel? _elementList;
 
     readonly TimelineModel _timeline = new();
@@ -35,8 +33,6 @@ public partial class FullscreenWindow
     static readonly Color HueLyrics = Color.FromRgb(0x5B, 0x7C, 0xFF);
     static readonly Color HueCredits = Color.FromRgb(0x3D, 0xB8, 0xA5);
     static readonly Color HueLayer = Color.FromRgb(0xE8, 0x7B, 0x9D);
-    static readonly Color HueStage = Color.FromRgb(0x9B, 0x6B, 0xF2);
-    static readonly Color HueCamera = Color.FromRgb(0xE0, 0x9B, 0x3D);
     static readonly Color HueBackground = Color.FromRgb(0x8A, 0x93, 0xA6);
 
     void WireTimeline()
@@ -180,7 +176,7 @@ public partial class FullscreenWindow
 
     // ------------------------------------------------------------------ rows
 
-    /// <summary>Rebuilds the rows: what is in front first and the camera at the end. Without loops there is no timeline and the picture takes its room.</summary>
+    /// <summary>Rebuilds the rows: what is in front first. Without loops there is no timeline and the picture takes its room.</summary>
     void RebuildTimeline()
     {
         if (!_directorOpen || _lanes is null) return;
@@ -192,11 +188,8 @@ public partial class FullscreenWindow
             rows.Add(new TimelineRow(key, loop, hue, selected, visible, selected ? SelectedLoopKey?.At : null));
             DirectorRowLabels.Children.Add(label);
         }
-        for (var i = Stage.Objects.Count - 1; i >= 0; i--)
-            if (Stage.Objects[i] is { Loop: { } loop } o) Add(o.Id, loop, HueStage, o.Id == _selectedStageId, o.Visible && Stage.Visible, StageRowLabel(o));
         foreach (var layer in Visualizer.Layers.OrderByDescending(l => l.Order))
             if (layer.Loop is { } loop) Add(layer.Id, loop, HueLayer, layer.Id == _selectedLayerId, layer.Visible, LayerRowLabel(layer));
-        if (Stage is { HasObjects: true, CameraLoop: { } around }) Add(RowCamera, around, HueCamera, _cameraSelected, Stage.Visible, CameraRowLabel());
 
         var before = _timeline.Rows.Count;
         _timeline.Rows = rows;
@@ -227,17 +220,10 @@ public partial class FullscreenWindow
         _keyDelete!.IsEnabled = SelectedLoopKey is not null && loop!.Keys.Count > 1;
     }
 
-    FrameworkElement StageRowLabel(StageObject o) =>
-        BuildRowLabel(o.Id, StageGlyph(o), StageObjectName(o), HueStage, o.Id == _selectedStageId, o.Visible && Stage.Visible,
-            () => { o.Visible = !o.Visible; if (o.Visible) Stage.Visible = true; SyncScene(); StageEdited(); BuilderRefresh(structure: true); },
-            o.Locked, () => { o.Locked = !o.Locked; StageEdited(); UpdateStageSelection(); RebuildTimeline(); }, StackStage);
-
     FrameworkElement LayerRowLabel(SceneLayer layer) =>
         BuildRowLabel(layer.Id, LayerGlyph(layer.Kind), layer.Name.Length > 0 ? layer.Name : LayerKindName(layer.Kind), HueLayer, layer.Id == _selectedLayerId, layer.Visible,
             () => { layer.Visible = !layer.Visible; SceneLayerEdited(layer); UpdateSceneSelection(); RebuildTimeline(); },
             layer.Locked, () => { layer.Locked = !layer.Locked; SceneLayerEdited(layer); SetSceneEditing(true); RebuildTimeline(); }, layer.Id);
-
-    FrameworkElement CameraRowLabel() => BuildRowLabel(RowCamera, "\uE714", Loc.T("StageCamera"), HueCamera, _cameraSelected, Stage.Visible, null, false, null, null);
 
     /// <summary>Everything the design has, what is in front first.</summary>
     void FillElementList()
@@ -247,24 +233,15 @@ public partial class FullscreenWindow
         _elementList.Children.Clear();
         var entries = StackEntries();
         entries.Reverse();
-        // In the 3D view what is in it comes first.
-        if (_view3D) entries = entries.OrderBy(e => e.Key == StackStage ? 0 : 1).ToList();
         foreach (var (key, _) in entries)
         {
             if (key == StackLyrics)
-                _elementList.Children.Add(BuildRowLabel(key, "\uE8D6", Loc.T("VisualizerLyrics"), HueLyrics, _visualizerMenu == VisualizerMenuKind.Lyrics, !_flatLyricsHidden,
-                    Stage.Lyrics is not { } solid ? null : () => { solid.HideFlat = !solid.HideFlat; StageEdited(); BuilderValuesChanged(); }, false, null, key));
+                _elementList.Children.Add(BuildRowLabel(key, "\uE8D6", Loc.T("VisualizerLyrics"), HueLyrics, _visualizerMenu == VisualizerMenuKind.Lyrics, true, null, false, null, key));
             else if (key == StackCredits)
                 _elementList.Children.Add(BuildRowLabel(key, "\uE8EC", Loc.T("VisualizerCredits"), HueCredits, _visualizerMenu == VisualizerMenuKind.Credits, v.ShowCredits,
                     () => { SetCreditsVisible(!v.ShowCredits); LoadVisualizerMenu(); RebuildTimeline(); }, false, null, key));
-            else if (key == StackStage)
-            {
-                for (var i = Stage.Objects.Count - 1; i >= 0; i--) _elementList.Children.Add(StageRowLabel(Stage.Objects[i]));
-                if (Stage.HasObjects) _elementList.Children.Add(CameraRowLabel());
-            }
             else if (v.Layers.FirstOrDefault(l => l.Id == key) is { } layer) _elementList.Children.Add(LayerRowLabel(layer));
         }
-        if (!Stage.HasObjects && _view3D) _elementList.Children.Insert(0, CameraRowLabel());
         _elementList.Children.Add(BuildRowLabel(RowBackground, "\uE91B", Loc.T("VisualizerBackground"), HueBackground, false, true, null, false, null, null));
     }
 
@@ -292,22 +269,9 @@ public partial class FullscreenWindow
         SceneLayerKind.Cover => "\uE93C",
         SceneLayerKind.Image => "\uE91B",
         SceneLayerKind.Text => "\uE8D2",
-        SceneLayerKind.Shape => "\uF158",
+        SceneLayerKind.Shape => "\uEA3A",
         _ => "\uE9D9",
     };
-
-    static string StageObjectName(StageObject o) => o.Name.Length > 0 ? o.Name : StageKindName(o);
-
-    static string StageKindName(StageObject o) => o.Kind switch
-    {
-        StageKind.Text => Loc.T("StageText"),
-        StageKind.Lyrics => Loc.T("StageLyrics"),
-        StageKind.Picture => Loc.T("StagePicture"),
-        StageKind.Model => Loc.T("StageModel"),
-        _ => StageShapeName(o.Shape),
-    };
-
-    static string StageGlyph(StageObject o) => o.Kind switch { StageKind.Text => "\uE8D2", StageKind.Lyrics => "\uE8D6", StageKind.Picture => "\uE91B", _ => "\uF158" };
 
     FrameworkElement BuildRowLabel(string key, string glyph, string title, Color hue, bool selected, bool visible,
         Action? toggleVisible, bool locked, Action? toggleLock, string? stack)
@@ -376,21 +340,13 @@ public partial class FullscreenWindow
 
     void SelectRow(string key)
     {
-        if (key == RowCamera)
-        {
-            if (_cameraSelected) return;
-            SelectLayer(null);
-            (_cameraSelected, _aimSelected) = (true, false);
-            BuilderSelectionChanged();
-        }
-        else if (key == StackLyrics) OpenVisualizerMenu(VisualizerMenuKind.Lyrics);
+        if (key == StackLyrics) OpenVisualizerMenu(VisualizerMenuKind.Lyrics);
         else if (key == StackCredits) OpenVisualizerMenu(VisualizerMenuKind.Credits);
         else if (key == RowBackground)
         {
             SelectLayer(null);
             ShowDirectorTab(DirectorTab.Background);
         }
-        else if (Stage.Objects.Any(o => o.Id == key)) SelectStage(key);
         else SelectLayer(key);
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -11,7 +12,7 @@ namespace Glowline;
 
 internal static partial class SelfTest
 {
-    /// <summary>What an AI app sends goes through the checks of a shared .glow, and the rest of the stage stays as it was.</summary>
+    /// <summary>What an AI app sends goes through the checks of a shared .glow, and the rest of the design stays as it was.</summary>
     static void RunAiChecks(Action<bool, string> check)
     {
         static JsonObject Json(string text) => JsonNode.Parse(text)!.AsObject();
@@ -21,48 +22,43 @@ internal static partial class SelfTest
             catch (InvalidDataException) { return true; }
         }
 
-        var stage = new Stage3D { Distance = 9 };
-        stage.Objects.Add(new StageObject { Id = "mine", Kind = StageKind.Shape, Locked = true, Color = "#123456" });
-        var (added, ids) = StageEdits.Add(stage, Json("""
-            {"objects":[{"id":"a","kind":"Shape","shape":"Gem","parts":["Intro","Breaks"],"enter":"Fly","loop":{"seconds":6,"keys":[{"at":0},{"at":0.5,"rotationY":90,"scale":1.5}]}},{"kind":"Text","text":"{title}"}]}
-            """));
-        check(added.Objects.Count == 3 && ids.Count == 2 && ids[0] == "a" && added.Distance == 9 && added.Objects[0].Color == "#123456" &&
-              added.Objects[1].Moments == (SongMoments.Intro | SongMoments.Breaks) && added.Objects[1] is { Enter: StageEnter.Fly, Loop: { Seconds: 6, Keys: [{ Scale: 1 }, { RotationY: 90, Scale: 1.5 }] } },
-            "an AI app adds 3D objects and leaves the rest alone");
-        var normal = new StageObject();
-        var plain = added.Objects[2];
-        check(plain.Roughness == normal.Roughness && plain.Scale == normal.Scale && plain.Opacity == normal.Opacity && plain.Depth == normal.Depth &&
-              plain.Bevel == normal.Bevel && plain.Moments == normal.Moments,
+        var layers = new List<SceneLayer> { new() { Id = "mine", Kind = SceneLayerKind.Shape, Locked = true, Fill = "#123456", Order = 3 } };
+        var (added, ids) = LayerEdits.Add(layers, Json("""
+            {"elements":[{"id":"a","kind":"Shape","shape":"Ellipse","parts":["Intro","Breaks"],"loop":{"seconds":6,"keys":[{"at":0},{"at":0.5,"rotationZ":90,"scale":1.5}]}},{"kind":"Text","text":"{title}"}]}
+            """), 10);
+        check(added.Count == 3 && ids.Count == 2 && ids[0] == "a" && added[0].Fill == "#123456" && added[0].Locked && added[1].Order == 10 && added[2].Order == 11 &&
+              added[1].Moments == (SongMoments.Intro | SongMoments.Breaks) && added[1] is { Shape: SceneShape.Ellipse, Loop: { Seconds: 6, Keys: [{ Scale: 1 }, { RotationZ: 90, Scale: 1.5 }] } },
+            "an AI app adds elements and leaves the rest alone");
+        var normal = new SceneLayer();
+        var plain = added[2];
+        check(plain.Opacity == normal.Opacity && plain.FontSize == normal.FontSize && plain.ShadowBlur == normal.ShadowBlur && plain.Color == normal.Color && plain.Moments == normal.Moments && plain.Visible && !plain.Locked,
             "fields an AI app leaves out keep their normal values");
-        var moved = StageEdits.Update(added, Json("""{"objects":[{"id":"a","x":2}]}"""));
-        check(moved.Objects[1].X == 2 && moved.Objects[1].Shape == StageShape.Gem && moved.Objects[1].Loop?.Keys.Count == 2 && added.Objects[1].X == 0,
-            "a change of an AI app touches only its field");
-        check(StageEdits.Update(added, Json("""{"objects":[{"id":"a","loop":{"keys":[]}}]}""")).Objects[1].Loop is null, "an empty list of keys removes the loop");
-        check(StageEdits.Scene(added, Json("""{"cameraLoop":{"mode":"PingPong","keys":[{"at":0},{"at":1,"rotationY":40}]}}""")).CameraLoop is { Mode: LoopMode.PingPong, Keys.Count: 2 }, "an AI app animates the camera");
-        check(StageEdits.Scene(added, Json("""{"yaw":30}""")) is { Yaw: 30, Distance: 9, Objects.Count: 3 }, "an AI app changes the camera alone");
-        check(StageEdits.Remove(added, Json("""{"ids":["a"]}""")).Objects.Count == 2 && added.Objects.Count == 3, "an AI app removes an object");
-        var told = StageEdits.Describe(added);
-        check(told["objects"]!.AsArray().Count == 3 && told["distance"]!.GetValue<double>() == 9 && told["fov"] is null &&
-              told["objects"]![1]!["parts"]!.AsArray().Count == 2 && told["objects"]![1]!["text"] is null,
-            "the design is described without its default values");
+        var moved = LayerEdits.Update(added, Json("""{"elements":[{"id":"a","x":0.2}]}"""));
+        check(moved[1].X == 0.2 && moved[1].Shape == SceneShape.Ellipse && moved[1].Loop?.Keys.Count == 2 && added[1].X == 0.5, "a change of an AI app touches only its field");
+        check(LayerEdits.Update(added, Json("""{"elements":[{"id":"a","loop":{"keys":[]}}]}"""))[1].Loop is null, "an empty list of keys removes the loop");
+        check(LayerEdits.Remove(added, Json("""{"ids":["a"]}""")).Count == 2 && added.Count == 3, "an AI app removes an element");
+        var told = LayerEdits.Describe(added);
+        check(told.Count == 3 && told[1]!["parts"]!.AsArray().Count == 2 && told[1]!["text"] is null && told[1]!["opacity"] is null && told[2]!["text"] is not null && told[2]!["shape"] is null,
+            "the design is described without its default values: " + told.ToJsonString());
 
         foreach (var (name, edit) in new (string, Action)[]
         {
-            ("a change to a locked object", () => StageEdits.Update(added, Json("""{"objects":[{"id":"mine","x":1}]}"""))),
-            ("removing a locked object", () => StageEdits.Remove(added, Json("""{"ids":["mine"]}"""))),
-            ("an unknown field", () => StageEdits.Add(added, Json("""{"objects":[{"kind":"Shape","size":2}]}"""))),
-            ("a value out of range", () => StageEdits.Add(added, Json("""{"objects":[{"kind":"Shape","z":900}]}"""))),
-            ("an empty value", () => StageEdits.Scene(added, Json("""{"yaw":null}"""))),
-            ("too many objects", () => StageEdits.Add(added, new JsonObject { ["objects"] = new JsonArray(Enumerable.Range(0, 22).Select(_ => (JsonNode)new JsonObject { ["kind"] = "Shape" }).ToArray()) })),
-            ("a repeated id", () => StageEdits.Add(added, Json("""{"objects":[{"id":"a","kind":"Shape"}]}"""))),
-            ("an id that is a path", () => StageEdits.Add(added, Json("""{"objects":[{"id":"../x","kind":"Shape"}]}"""))),
-            ("a key with an unknown field", () => StageEdits.Add(added, Json("""{"objects":[{"kind":"Shape","loop":{"keys":[{"at":0,"part":"Intro"}]}}]}"""))),
-            ("a loop for the lyrics", () => StageEdits.Add(added, Json("""{"objects":[{"kind":"Lyrics","loop":{"keys":[{"at":0}]}}]}"""))),
-            ("a loop out of range", () => StageEdits.Add(added, Json("""{"objects":[{"kind":"Shape","loop":{"seconds":0,"keys":[{"at":0}]}}]}"""))),
-            ("a model without its file", () => StageEdits.Add(added, Json("""{"objects":[{"kind":"Model"}]}"""))),
-            ("a file that is a path", () => StageEdits.Add(added, Json("""{"objects":[{"kind":"Picture","asset":"..\\..\\secret.png"}]}"""))),
-            ("a file that does not exist", () => StageEdits.Add(added, Json("""{"objects":[{"kind":"Model","asset":"model-123.glb"}]}"""))),
-            ("an object that is not one", () => StageEdits.Add(added, Json("""{"objects":["cube"]}"""))),
+            ("a change to a locked element", () => LayerEdits.Update(added, Json("""{"elements":[{"id":"mine","x":1}]}"""))),
+            ("removing a locked element", () => LayerEdits.Remove(added, Json("""{"ids":["mine"]}"""))),
+            ("an unknown field", () => LayerEdits.Add(added, Json("""{"elements":[{"kind":"Shape","size":2}]}"""), 1)),
+            ("a value out of range", () => LayerEdits.Add(added, Json("""{"elements":[{"kind":"Shape","x":900}]}"""), 1)),
+            ("an empty value", () => LayerEdits.Update(added, Json("""{"elements":[{"id":"a","x":null}]}"""))),
+            ("too many elements", () => LayerEdits.Add(added, new JsonObject { ["elements"] = new JsonArray(Enumerable.Range(0, SceneLimits.MaxLayers - 2).Select(_ => (JsonNode)new JsonObject { ["kind"] = "Shape" }).ToArray()) }, 1)),
+            ("a repeated id", () => LayerEdits.Add(added, Json("""{"elements":[{"id":"a","kind":"Shape"}]}"""), 1)),
+            ("an id that is a path", () => LayerEdits.Add(added, Json("""{"elements":[{"id":"../x","kind":"Shape"}]}"""), 1)),
+            ("a key with an unknown field", () => LayerEdits.Add(added, Json("""{"elements":[{"kind":"Shape","loop":{"keys":[{"at":0,"part":"Intro"}]}}]}"""), 1)),
+            ("a loop out of range", () => LayerEdits.Add(added, Json("""{"elements":[{"kind":"Shape","loop":{"seconds":0,"keys":[{"at":0}]}}]}"""), 1)),
+            ("a kind that does not exist", () => LayerEdits.Add(added, Json("""{"elements":[{"kind":"Model"}]}"""), 1)),
+            ("a setting of another kind", () => LayerEdits.Add(added, Json("""{"elements":[{"kind":"Shape","text":"hi"}]}"""), 1)),
+            ("a picture without its file", () => LayerEdits.Add(added, Json("""{"elements":[{"kind":"Image"}]}"""), 1)),
+            ("a file that is a path", () => LayerEdits.Add(added, Json("""{"elements":[{"kind":"Image","asset":"..\\..\\secret.png"}]}"""), 1)),
+            ("a file that does not exist", () => LayerEdits.Add(added, Json("""{"elements":[{"kind":"Image","asset":"bg-123.png"}]}"""), 1)),
+            ("an element that is not one", () => LayerEdits.Add(added, Json("""{"elements":["cube"]}"""), 1)),
         })
             check(Refused(edit), "refused from an AI app: " + name);
 

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
@@ -13,7 +12,6 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Glowline.Localization;
 using Glowline.Models;
-using Glowline.Rendering.Stage;
 using Glowline.Services;
 using Glowline.Services.Mcp;
 
@@ -50,7 +48,7 @@ public partial class FullscreenWindow
     async Task<McpAnswer> RunAiToolAsync(string tool, JsonObject arguments)
     {
         var info = McpTools.All.FirstOrDefault(t => t.Name == tool) ?? throw new InvalidDataException("Glowline has no tool with that name.");
-        StageEdits.Check(arguments, info.Schema["properties"]!.AsObject().Select(p => p.Key).ToList(), tool);
+        LayerEdits.Check(arguments, info.Schema["properties"]!.AsObject().Select(p => p.Key).ToList(), tool);
         switch (tool)
         {
             case McpTools.Guide:
@@ -59,43 +57,25 @@ public partial class FullscreenWindow
             case McpTools.GetDesign:
                 return new McpAnswer(DescribeDesign().ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
 
-            case McpTools.SetScene:
+            case McpTools.AddElements:
             {
-                var stage = StageEdits.Scene(Stage, arguments);
-                return await AiEditAsync(v => v.Stage = stage, "Done.");
+                var (layers, ids) = LayerEdits.Add(Visualizer.Layers, arguments, NextStackOrder());
+                return await AiEditAsync(v => v.Layers = layers, $"Added. Ids: {string.Join(", ", ids)}. Look at it with preview.");
             }
-            case McpTools.AddObjects:
+            case McpTools.UpdateElements:
             {
-                var (stage, ids) = StageEdits.Add(Stage, arguments);
-                return await AiEditAsync(v => v.Stage = stage, $"Added. Ids: {string.Join(", ", ids)}. Look at it with preview.");
+                var layers = LayerEdits.Update(Visualizer.Layers, arguments);
+                return await AiEditAsync(v => v.Layers = layers, "Changed. Look at it with preview.");
             }
-            case McpTools.AddModel:
+            case McpTools.RemoveElements:
             {
-                var text = StageEdits.TextOf(arguments["obj"], "obj");
-                if (text.Length > McpTools.MaxModelText) throw new InvalidDataException($"The model is too long: at most {McpTools.MaxModelText} characters.");
-                try
-                {
-                    var (name, triangles) = await Task.Run(() =>
-                    {
-                        var model = ModelReader.Read(System.Text.Encoding.UTF8.GetBytes(text), ".obj", new ModelPictures());
-                        return (VisualizerMediaStore.StoreModel(model), model.Triangles);
-                    });
-                    return new McpAnswer($"Made, with {triangles} triangles. Its name is {name}. Use it as the asset of an object of kind Model.");
-                }
-                catch (ModelException ex)
-                {
-                    throw new InvalidDataException("This OBJ cannot be used: " + ex.Message, ex);
-                }
+                var layers = LayerEdits.Remove(Visualizer.Layers, arguments);
+                return await AiEditAsync(v => v.Layers = layers, $"Removed. {layers.Count} left.");
             }
-            case McpTools.UpdateObjects:
+            case McpTools.SetLyrics:
             {
-                var stage = StageEdits.Update(Stage, arguments);
-                return await AiEditAsync(v => v.Stage = stage, "Changed. Look at it with preview.");
-            }
-            case McpTools.RemoveObjects:
-            {
-                var stage = StageEdits.Remove(Stage, arguments);
-                return await AiEditAsync(v => v.Stage = stage, $"Removed. {stage.Objects.Count} left.");
+                var edits = LyricsEdits(arguments);
+                return await AiEditAsync(v => edits.ForEach(e => e(v)), "Done.");
             }
             case McpTools.SetBackground:
             {
@@ -105,9 +85,16 @@ public partial class FullscreenWindow
                     var hex = ColorOf(color, "color");
                     edits.Add(v => v.BackgroundColor = hex);
                 }
+                if (arguments["color2"] is { } second)
+                {
+                    var hex = second is JsonValue text && text.TryGetValue<string>(out var none) && none.Length == 0 ? "" : ColorOf(second, "color2");
+                    edits.Add(v => v.BackgroundColor2 = hex);
+                }
+                if (arguments["gradientAngle"] is { } angle) { var n = NumberOf(angle, "gradientAngle", 0, 360); edits.Add(v => v.BackgroundGradientAngle = n); }
+                if (arguments["grain"] is { } grain) { var n = NumberOf(grain, "grain", 0, 1); edits.Add(v => v.BackgroundGrain = n); }
                 if (arguments["kind"] is { } kind)
                 {
-                    var name = StageEdits.TextOf(kind, "kind");
+                    var name = LayerEdits.TextOf(kind, "kind");
                     var chosen = name is "Color" or "Cover" ? Enum.Parse<VisualizerBackgroundKind>(name) : throw new InvalidDataException("'kind' must be Color or Cover.");
                     edits.Add(v => v.BackgroundKind = chosen);
                 }
@@ -122,7 +109,7 @@ public partial class FullscreenWindow
                 var fresh = new DesignVisualizer { Enabled = true };
                 if (arguments["backgroundColor"] is { } color) fresh.BackgroundColor = ColorOf(color, "backgroundColor");
                 if (arguments["credits"] is { } credits)
-                    fresh.ShowCredits = credits is JsonValue value && value.TryGetValue<bool>(out var on) ? on : throw new InvalidDataException("'credits' must be true or false.");
+                    fresh.ShowCredits = FlagOf(credits, "credits");
                 return await AiEditAsync(v => v.CopyFrom(fresh), "A new empty design is on the screen.", replaces: true);
             }
             case McpTools.Undo:
@@ -146,23 +133,23 @@ public partial class FullscreenWindow
             }
             case McpTools.UseDesign:
             {
-                var id = StageEdits.TextOf(arguments["id"], "id");
+                var id = LayerEdits.TextOf(arguments["id"], "id");
                 var entry = (await _visualizerLibrary.ListAsync()).FirstOrDefault(e => e.Id == id) ?? throw new InvalidDataException("There is no design with that id. Use list_designs.");
                 var saved = await _visualizerLibrary.LoadAsync(entry.Id);
                 var answer = await AiEditAsync(v => v.CopyFrom(saved), $"'{entry.Name}' is on the screen.", replaces: true);
-                SetActiveDesignId(entry.Id);
+                AiDesignIsFile(entry.Id, entry.Name);
                 return answer;
             }
             case McpTools.SaveDesign:
             {
-                var name = VisualizerLibraryService.CleanName(StageEdits.TextOf(arguments["name"], "name"));
+                var name = VisualizerLibraryService.CleanName(LayerEdits.TextOf(arguments["name"], "name"));
                 var picture = CaptureVisualizerPreview();
                 // Only what was saved from here is replaced; the designs of the user are never written over.
                 if (_aiSavedId.Length > 0 && _aiSavedName == name && (await _visualizerLibrary.ListAsync()).Any(e => e.Id == _aiSavedId && e.Name == name))
                     await _visualizerLibrary.ReplaceAsync(_aiSavedId, Visualizer, picture);
                 else
                     (_aiSavedId, _aiSavedName) = ((await _visualizerLibrary.SaveAsync(name, Visualizer, picture)).Id, name);
-                SetActiveDesignId(_aiSavedId);
+                AiDesignIsFile(_aiSavedId, name);
                 await RefreshVisualizerLibraryAsync();
                 return new McpAnswer($"Saved in the library as '{name}'.");
             }
@@ -172,13 +159,70 @@ public partial class FullscreenWindow
 
     static string ColorOf(JsonNode node, string key)
     {
-        var hex = StageEdits.TextOf(node, key);
+        var hex = LayerEdits.TextOf(node, key);
         return VisualizerMediaStore.IsHexColor(hex) ? hex : throw new InvalidDataException($"'{key}' must be a color like #1A2B3C.");
+    }
+
+    static bool FlagOf(JsonNode node, string key) =>
+        node is JsonValue v && v.TryGetValue<bool>(out var on) ? on : throw new InvalidDataException($"'{key}' must be true or false.");
+
+    /// <summary>What set_lyrics asks for, checked before anything is changed.</summary>
+    static List<Action<DesignVisualizer>> LyricsEdits(JsonObject arguments)
+    {
+        var edits = new List<Action<DesignVisualizer>>();
+        void Number(string key, StudioRange range, Action<DesignVisualizer, double> set, double scale = 1)
+        {
+            if (arguments[key] is not { } node) return;
+            var n = NumberOf(node, key, range.Min / scale, range.Max / scale) * scale;
+            edits.Add(v => set(v, n));
+        }
+        Number("x", LyricsStudioLimits.X, (v, n) => v.LyricsX = n);
+        Number("y", LyricsStudioLimits.Y, (v, n) => v.LyricsY = n);
+        Number("width", LyricsStudioLimits.WidthPercent, (v, n) => v.LyricsWidthPercent = n, 100);
+        Number("height", LyricsStudioLimits.HeightPercent, (v, n) => v.LyricsHeightPercent = n, 100);
+        Number("scale", LyricsStudioLimits.Scale, (v, n) => v.LyricsScale = n);
+        Number("order", new StudioRange(-1000, 1000, 0), (v, n) => v.LyricsOrder = n);
+        if (arguments["align"] is { } align)
+        {
+            var name = LayerEdits.TextOf(align, "align");
+            var chosen = name is "Left" or "Center" or "Right" ? Enum.Parse<VisualizerTextAlign>(name) : throw new InvalidDataException("'align' must be Left, Center or Right.");
+            edits.Add(v => v.LyricsAlign = chosen);
+        }
+        if (arguments["font"] is { } font)
+        {
+            var family = VisualizerMediaStore.SanitizeFontName(LayerEdits.TextOf(font, "font"));
+            if (family.Length == 0) throw new InvalidDataException("'font' must be the name of a font.");
+            edits.Add(v => (v.LyricsFont, v.LyricsFontFile) = (family, ""));
+        }
+        if (arguments["color"] is { } color)
+        {
+            var auto = LayerEdits.TextOf(color, "color") == "Auto";
+            var hex = auto ? "" : ColorOf(color, "color");
+            edits.Add(v =>
+            {
+                v.LyricsColorMode = auto ? VisualizerLyricsColorMode.Auto : VisualizerLyricsColorMode.Custom;
+                if (!auto) v.LyricsColor = hex;
+            });
+        }
+        if (arguments["credits"] is { } credits)
+        {
+            var on = FlagOf(credits, "credits");
+            edits.Add(v => v.ShowCredits = on);
+        }
+        return edits.Count > 0 ? edits : throw new InvalidDataException("Nothing to change was given.");
     }
 
     static double NumberOf(JsonNode? node, string key, double min, double max) =>
         node is JsonValue v && v.TryGetValue<double>(out var n) && n >= min && n <= max ? n
             : throw new InvalidDataException(FormattableString.Invariant($"'{key}' must be a number from {min} to {max}."));
+
+    /// <summary>What is on the screen is this design of the library, so saving by hand goes on in the same file.</summary>
+    void AiDesignIsFile(string id, string name)
+    {
+        _openDesign = new DesignFile { Id = id, Name = name, Saved = VisualizerJson(Visualizer) };
+        SetActiveDesignId(id);
+        UpdateDirectorSong();
+    }
 
     /// <summary>Changes the design on the screen, keeping what was there so nobody loses a design to an AI.</summary>
     async Task<McpAnswer> AiEditAsync(Action<DesignVisualizer> edit, string done, bool replaces = false)
@@ -243,16 +287,25 @@ public partial class FullscreenWindow
     JsonObject DescribeDesign()
     {
         var v = Visualizer;
-        static JsonObject Box(double x, double y, double w, double h) => new()
-        { ["left"] = Math.Round(x - w / 2, 3), ["top"] = Math.Round(y - h / 2, 3), ["width"] = Math.Round(w, 3), ["height"] = Math.Round(h, 3) };
-        var flat = new JsonArray();
-        foreach (var layer in v.Layers.Where(l => l.Visible))
+        var lyrics = new JsonObject
         {
-            var item = Box(layer.X, layer.Y, layer.Width, layer.Height);
-            item["kind"] = layer.Kind.ToString();
-            flat.Add((JsonNode)item);
+            ["x"] = v.LyricsX, ["y"] = v.LyricsY, ["width"] = v.LyricsWidthPercent / 100, ["height"] = v.LyricsHeightPercent / 100, ["scale"] = v.LyricsScale,
+            ["align"] = v.LyricsAlign.ToString(), ["font"] = v.LyricsFont, ["order"] = v.LyricsOrder,
+            ["color"] = v.LyricsColorMode == VisualizerLyricsColorMode.Custom ? v.LyricsColor : v.LyricsColorMode.ToString(),
+        };
+        // Names only: the pictures themselves are never sent.
+        var pictures = new JsonArray();
+        try
+        {
+            var folder = new DirectoryInfo(VisualizerMediaStore.Directory);
+            if (folder.Exists)
+                foreach (var file in folder.EnumerateFiles().Where(f => IsPicture(f.Name)).OrderByDescending(f => f.LastWriteTimeUtc).Take(20)) pictures.Add((JsonNode)file.Name);
         }
-        var background = new JsonObject { ["kind"] = v.BackgroundKind.ToString(), ["color"] = v.BackgroundColor, ["dim"] = v.BackgroundDim, ["blur"] = v.BackgroundBlur, ["vignette"] = v.BackgroundVignette };
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Write("mcp: media list: " + ex.Message);
+        }
+        var background = new JsonObject { ["kind"] = v.BackgroundKind.ToString(), ["color"] = v.BackgroundColor, ["color2"] = v.BackgroundColor2, ["gradientAngle"] = v.BackgroundGradientAngle, ["grain"] = v.BackgroundGrain, ["dim"] = v.BackgroundDim, ["blur"] = v.BackgroundBlur, ["vignette"] = v.BackgroundVignette };
         if (v.BackgroundKind is not (VisualizerBackgroundKind.Color or VisualizerBackgroundKind.Cover)) background["note"] = "A file of the user. Changing the kind hides it.";
         var screen = VisualizerLayer.ActualHeight > 1 ? VisualizerLayer.ActualWidth / VisualizerLayer.ActualHeight : 16 / 9.0;
         return new JsonObject
@@ -260,11 +313,10 @@ public partial class FullscreenWindow
             ["onScreen"] = v.Enabled,
             ["screenWidthOverHeight"] = Math.Round(screen, 2),
             ["background"] = background,
-            ["flatLyricsBox"] = Box(v.LyricsX, v.LyricsY, v.LyricsWidthPercent / 100, v.LyricsHeightPercent / 100),
-            ["flatLyricsHiddenBy3DLyrics"] = v.Stage.Lyrics is { HideFlat: true, Visible: true },
-            ["credits"] = v.ShowCredits ? new JsonObject { ["left"] = v.CreditsX, ["top"] = v.CreditsY } : false,
-            ["flatElements"] = flat,
-            ["scene"] = StageEdits.Describe(v.Stage),
+            ["lyrics"] = lyrics,
+            ["credits"] = v.ShowCredits ? new JsonObject { ["left"] = v.CreditsX, ["top"] = v.CreditsY, ["order"] = v.CreditsOrder } : false,
+            ["elements"] = LayerEdits.Describe(v.Layers),
+            ["picturesForImages"] = pictures,
         };
     }
 
@@ -278,7 +330,7 @@ public partial class FullscreenWindow
 
     async Task<McpAnswer> PreviewForAiAsync(JsonObject arguments)
     {
-        var part = arguments["part"] is { } given ? StageEdits.PartOf(given) : SongMoments.Verses;
+        var part = arguments["part"] is { } given ? LayerEdits.PartOf(given) : SongMoments.Verses;
         var seconds = new List<double> { 3 };
         if (arguments["seconds"] is { } wanted)
         {
@@ -291,114 +343,121 @@ public partial class FullscreenWindow
         var height = (int)Math.Clamp(Math.Round(width / aspect / 2) * 2, 300, 1200);
 
         var design = CloneVisualizer(Visualizer);
-        var stage = design.Stage;
-        // The pictures of the user stay here: a made-up one takes their place.
-        foreach (var o in stage.Objects.Where(o => o.Kind != StageKind.Model && o.Asset.Length > 0)) (o.Asset, o.Cover) = ("", true);
-        var font = StageFont();
-        // As long as a usual title, so that what is placed around it has the room it needs.
-        const string title = "A Song for Later", artist = "The Example Band";
         var start = AiSong.First(s => s.Kind == part).Start;
-        var software = StageQualityService.NoCard;
-        string Words(StageObject o) => CaseText(o.Text.Replace("\\n", " ").Replace("{title}", title, StringComparison.OrdinalIgnoreCase)
-            .Replace("{artist}", artist, StringComparison.OrdinalIgnoreCase).Replace("{album}", title, StringComparison.OrdinalIgnoreCase), o.Case);
-
-        var solid = new List<byte[]>();
-        if (stage is { HasObjects: true, Visible: true })
-            solid = await Task.Run(() =>
-            {
-                var result = new List<byte[]>();
-                using var files = StageAssets.Pin(stage);
-                StageAssets.LoadAsync(stage).Wait();
-                using var renderer = new StageRenderer(software);
-                renderer.Resize(width, height, new StageSettings { Resolution = 1, Antialiasing = 4, Shadows = 1024, Glow = true }, shared: false);
-                renderer.SetCover(SampleCover(), 64, 64);
-                foreach (var second in seconds)
-                {
-                    var place = start + Math.Min(second, 59.9);
-                    var items = new List<StageItem>();
-                    foreach (var o in stage.Objects.Where(o => o.Visible))
-                    {
-                        var presence = SongSections.Presence(o.Moments, AiSong, place);
-                        if (presence <= 0.002) continue;
-                        var world = StageMath.World(o, LayerPose.Neutral, place, presence);
-                        if (o.Kind == StageKind.Lyrics)
-                        {
-                            items.AddRange(LyricStage.Sample(o, Enumerable.Repeat("La la la la la la la la", 5).Select(t => new LrcLine { Text = t }).Take(Math.Max(3, o.Lines)).ToList(), Math.Max(3, o.Lines) / 2, world));
-                            continue;
-                        }
-                        var text = o.Kind == StageKind.Text ? Words(o) : "";
-                        var loop = o.Loop?.At(second) ?? LoopPose.Rest;
-                        if (StageItemFor(o, text, font, StageAnimation.Apply(world, o, loop, AiSong, place), loop, o.Glow, o.Opacity * presence) is { } item) items.Add(item);
-                    }
-                    renderer.Render(stage, StageAnimation.Camera(stage, (double)width / height, place, loop: stage.CameraLoop?.At(second)), items);
-                    result.Add((byte[])renderer.Read().Clone());
-                }
-                return result;
-            });
-
-        var pictures = seconds.Select((_, i) => ComposeAiPicture(design, solid.Count > i ? solid[i] : null, width, height, title, artist)).ToArray();
+        var pictures = seconds.Select(second => DrawForAi(design, width, height, start + Math.Min(second, 59.9), second)).ToArray();
         var moments = string.Join(", ", seconds.Select(s => s.ToString("0.##", CultureInfo.InvariantCulture) + " s"));
         var note = design.BackgroundKind is VisualizerBackgroundKind.Color ? "" :
             design.BackgroundKind is VisualizerBackgroundKind.Cover ? " The background is a made-up cover." : " The background is a file of the user and is not shown.";
-        var boxes = design.Layers.Any(l => l.Visible) ? " Dashed boxes are flat elements of the user." : "";
-        return new McpAnswer($"{part}, {moments} into it. The song and the lyrics are made up.{note}{boxes}", Pictures: pictures);
+        return new McpAnswer($"{part}, {moments} into it. The song, the lyrics, the cover and the pictures are made up.{note}", Pictures: pictures);
     }
 
-    /// <summary>The 3D picture over the background, with stand-ins for the flat lyrics and the flat elements.</summary>
-    static byte[] ComposeAiPicture(DesignVisualizer v, byte[]? solid, int width, int height, string title, string artist)
+    /// <summary>
+    /// The design at one moment, drawn with the same elements as on the screen but apart from it, and with nothing of the
+    /// user in it: the title, the lyrics, the cover and the pictures are made up.
+    /// </summary>
+    byte[] DrawForAi(DesignVisualizer v, int width, int height, double place, double second)
     {
-        var visual = new DrawingVisual();
-        using (var dc = visual.RenderOpen())
+        // As long as a usual title, so that what is placed around it has the room it needs.
+        const string title = "A Song for Later", artist = "The Example Band";
+        var cover = SampleCover();
+        var all = new Rect(0, 0, width, height);
+        var back = new DrawingVisual();
+        using (var dc = back.RenderOpen())
         {
-            var all = new Rect(0, 0, width, height);
             if (v.BackgroundKind == VisualizerBackgroundKind.Color)
-                dc.DrawRectangle(new SolidColorBrush(Hex(v.BackgroundColor)), null, all);
+                dc.DrawRectangle(v.BackgroundColor2.Length > 0 ? new LinearGradientBrush(Hex(v.BackgroundColor), Hex(v.BackgroundColor2), v.BackgroundGradientAngle) : new SolidColorBrush(Hex(v.BackgroundColor)), null, all);
             else
             {
-                dc.DrawRectangle(v.BackgroundKind == VisualizerBackgroundKind.Cover
-                    ? new LinearGradientBrush(Color.FromRgb(0x5A, 0x46, 0xC8), Color.FromRgb(0xF0, 0x6E, 0x8C), 45) : new SolidColorBrush(Color.FromRgb(0x50, 0x50, 0x58)), null, all);
+                dc.DrawRectangle(v.BackgroundKind == VisualizerBackgroundKind.Cover ? new ImageBrush(cover) { Stretch = Stretch.UniformToFill } : new SolidColorBrush(Color.FromRgb(0x50, 0x50, 0x58)), null, all);
                 dc.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)(255 * v.BackgroundDim), 0, 0, 0)), null, all);
             }
-            if (solid is not null)
-                dc.DrawImage(BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, solid, width * 4), all);
-            var ink = new SolidColorBrush(v.LyricsColorMode switch
-            {
-                VisualizerLyricsColorMode.Custom => Hex(v.LyricsColor),
-                VisualizerLyricsColorMode.Black => Colors.Black,
-                VisualizerLyricsColorMode.White => Colors.White,
-                _ => v.BackgroundKind == VisualizerBackgroundKind.Color && Bright(Hex(v.BackgroundColor)) ? Colors.Black : Colors.White,
-            });
-            FormattedText Line(string text, double size) => new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), size, ink, 1);
-
-            var dashes = new Pen(new SolidColorBrush(Color.FromArgb(0xA0, 0x80, 0x80, 0x80)), 1) { DashStyle = DashStyles.Dash };
-            foreach (var layer in v.Layers.Where(l => l.Visible))
-            {
-                var box = new Rect((layer.X - layer.Width / 2) * width, (layer.Y - layer.Height / 2) * height, layer.Width * width, layer.Height * height);
-                dc.DrawRectangle(null, dashes, box);
-                dc.DrawText(Line(layer.Kind.ToString(), 11), new Point(box.X + 4, box.Y + 2));
-            }
-            if (v.Stage is not { Visible: true, Lyrics: { Visible: true, HideFlat: true } })
-            {
-                var size = Math.Clamp(height * 0.052 * v.LyricsScale, 8, height * 0.3);
-                for (var i = -1; i <= 1; i++)
-                {
-                    var line = Line("La la la la la la la la", size);
-                    dc.PushOpacity(i == 0 ? 1 : Math.Clamp(v.LyricsInactiveOpacity, 0, 1));
-                    dc.DrawText(line, new Point(v.LyricsX * width - line.Width / 2, v.LyricsY * height + i * size * 1.9 - line.Height / 2));
-                    dc.Pop();
-                }
-            }
-            if (v.ShowCredits) dc.DrawText(Line($"{title} - {artist}", height * 0.024), new Point(v.CreditsX * width, v.CreditsY * height));
         }
+
+        var canvas = new Canvas { Width = width, Height = height, ClipToBounds = true };
+        var stack = new List<(double Order, UIElement Element)>();
+        var bands = new float[SpectrumAnalyzer.Bands];
+        FillDemoBands(1.2, bands);
+        foreach (var layer in v.Layers.Where(l => l.Visible))
+        {
+            var presence = SongSections.Presence(layer.Moments, AiSong, place);
+            if (presence <= 0.002) continue;
+            var copy = layer.Clone();
+            if (copy.Kind == SceneLayerKind.Image) (copy.Kind, copy.Asset) = (SceneLayerKind.Cover, "");
+            var item = CreateSceneItem(copy);
+            item.Presence = presence;
+            StyleSceneItem(item);
+            if (item.Picture is not null)
+            {
+                item.Picture.Source = cover;
+                ShowPlaceholder(item, false);
+            }
+            if (item.Label is not null)
+                item.Label.Text = CaseText(copy.Text.Replace("\\n", "\n").Replace("{title}", title, StringComparison.OrdinalIgnoreCase)
+                    .Replace("{artist}", artist, StringComparison.OrdinalIgnoreCase).Replace("{album}", title, StringComparison.OrdinalIgnoreCase), copy.Case);
+            LayoutSceneItem(item, width, height, height / 1080.0);
+            for (var i = 0; i < 30; i++) item.Spectrum?.Feed(bands, 0.1);
+            item.Loop = copy.Loop?.At(second) ?? LoopPose.Rest;
+            ApplyPose(item, LayerPose.Neutral, width, height);
+            stack.Add((copy.Order, item.Root));
+        }
+
+        var ink = new SolidColorBrush(v.LyricsColorMode switch
+        {
+            VisualizerLyricsColorMode.Custom => Hex(v.LyricsColor),
+            VisualizerLyricsColorMode.Black => Colors.Black,
+            VisualizerLyricsColorMode.White => Colors.White,
+            _ => v.BackgroundKind == VisualizerBackgroundKind.Color && Bright(Hex(v.BackgroundColor)) ? Colors.Black : Colors.White,
+        });
+        var family = v.LyricsFont.Length > 0 && v.LyricsFontFile.Length == 0 ? new FontFamily(v.LyricsFont + ", Segoe UI") : new FontFamily("Segoe UI");
+        var lines = new StackPanel { Width = Math.Max(1, v.LyricsWidthPercent / 100 * width) };
+        var size = Math.Clamp(height * 0.052 * v.LyricsScale, 8, height * 0.3);
+        for (var i = -1; i <= 1; i++)
+            lines.Children.Add(new TextBlock
+            {
+                Text = "La la la la la la la la", FontFamily = family, FontSize = size, FontWeight = FontWeights.SemiBold, Foreground = ink, TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, size * 0.25, 0, size * 0.25), Opacity = i == 0 ? 1 : Math.Clamp(v.LyricsInactiveOpacity, 0, 1),
+                TextAlignment = v.LyricsAlign switch { VisualizerTextAlign.Left => TextAlignment.Left, VisualizerTextAlign.Right => TextAlignment.Right, _ => TextAlignment.Center },
+            });
+        lines.Measure(new Size(lines.Width, double.PositiveInfinity));
+        Canvas.SetLeft(lines, v.LyricsX * width - lines.Width / 2);
+        Canvas.SetTop(lines, v.LyricsY * height - lines.DesiredSize.Height / 2);
+        stack.Add((v.LyricsOrder, lines));
+        if (v.ShowCredits)
+        {
+            var credits = new TextBlock { Text = $"{title} - {artist}", FontFamily = family, FontSize = height * 0.024, Foreground = ink };
+            Canvas.SetLeft(credits, v.CreditsX * width);
+            Canvas.SetTop(credits, v.CreditsY * height);
+            stack.Add((v.CreditsOrder, credits));
+        }
+        foreach (var (_, element) in stack.OrderBy(s => s.Order)) canvas.Children.Add(element);
+        canvas.Measure(all.Size);
+        canvas.Arrange(all);
+        canvas.UpdateLayout();
+
         var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(visual);
+        bitmap.Render(back);
+        bitmap.Render(canvas);
         // Small enough for the apps that limit the size of an answer.
         var encoder = new JpegBitmapEncoder { QualityLevel = 85 };
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var stream = new MemoryStream();
         encoder.Save(stream);
         return stream.ToArray();
+    }
+
+    /// <summary>A made-up cover: two colors and a sun.</summary>
+    static BitmapSource SampleCover()
+    {
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(0x5A, 0x46, 0xC8), Color.FromRgb(0xF0, 0x6E, 0x8C), 45), null, new Rect(0, 0, 400, 400));
+            dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(0xFF, 0xD6, 0x78)), null, new Point(250, 165), 80, 80);
+        }
+        var bitmap = new RenderTargetBitmap(400, 400, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
     }
 
     static Color Hex(string hex) => VisualizerMediaStore.IsHexColor(hex) ? (Color)ColorConverter.ConvertFromString(hex) : Colors.Black;

@@ -12,12 +12,12 @@ using Glowline.Services;
 
 namespace Glowline;
 
-// Glowline Director: what can be added on the left, the design or the 3D scene in the middle, and on the right everything
+// Glowline Director: what can be added on the left, the design in the middle, and on the right everything
 // there is and the settings of what is selected. When something has a loop the timeline shows at the bottom.
 // The picture in the middle is the visualizer itself, made smaller.
 public partial class FullscreenWindow
 {
-    enum DirectorTab { Designs, Add, Media, Background, Scene, Settings }
+    enum DirectorTab { Designs, Add, Media, Background, Settings }
 
     const double DirectorTop = 88;
     const double DirectorTransport = 46;
@@ -54,7 +54,6 @@ public partial class FullscreenWindow
             (DirectorTab.Add, "\uE710", "DirectorTabAdd"),
             (DirectorTab.Media, "\uE8B7", "DirectorTabMedia"),
             (DirectorTab.Background, "", "VisualizerBackground"),
-            (DirectorTab.Scene, "\uE706", "DirectorTabScene"),
             (DirectorTab.Settings, "\uE713", "DirectorTabSettings"),
         })
         {
@@ -82,17 +81,14 @@ public partial class FullscreenWindow
             else await _media.TogglePlayPauseAsync();
         };
         DirectorNextButton.Click += async (_, __) => await _media.SkipNextAsync();
-        DirectorQualityButton.Click += (_, __) => ShowSettingsSection(SettingsSection.Quality);
         DirectorMotionButton.Click += (_, __) => ToggleLoops();
         DirectorNewButton.Click += (_, __) => _ = NewDesignAsync();
         DirectorOpenButton.Click += (_, __) => _ = PickGlowFilesAsync();
         DirectorSaveButton.Click += (_, __) => _ = SaveDesignAsync();
         DirectorPreviewButton.Click += (_, __) => EndVisualizerEditing();
         _elementList = DirectorElements;
-        StageQualityService.Changed += OnStageQualityChanged;
-        Rendering.Stage.StageAssets.Ready += OnStageFileReady;
         WireTimeline();
-        WireViewport();
+        WireDirectorTools();
     }
 
     /// <summary>Opens or closes the table: the picture shrinks into it, or grows back to the whole window.</summary>
@@ -106,9 +102,6 @@ public partial class FullscreenWindow
             ChromeLayer.Visibility = Visibility.Collapsed;
             UpdateDirectorSong();
             UpdateUndoButtons();
-            DirectorQualityChanged();
-            // The 3D engine is only for designs that use it (and for the tab that offers it).
-            if (Stage.HasObjects) MeasureStageQuality();
             ShowDirectorTab(_directorTab);
             RebuildDock();
             RebuildTimeline();
@@ -125,8 +118,7 @@ public partial class FullscreenWindow
             // Back here everything is still again.
             (_keyAt, _loopHeld) = (null, true);
         }
-        SyncStage();
-        ShowViewParts();
+        if (_pictureGuides is not null) _pictureGuides.Visibility = open && DirectorGuidesButton.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         LayoutDirector(animate: true);
         ShowHints();
     }
@@ -157,9 +149,7 @@ public partial class FullscreenWindow
             DirectorTimelineRow.Height = new GridLength(bottom);
             DirectorOutlinerRow.Height = new GridLength(Math.Round(Math.Clamp(h * 0.32, 140, 340)));
             var room = new Rect(left + 8, DirectorTop, Math.Max(40, w - left - right - 16), Math.Max(40, h - DirectorTop - DirectorTransport - DirectorStatus - bottom));
-            _room = room;
-            DirectorViewport.Margin = new Thickness(room.X, room.Y, 0, 0);
-            (DirectorViewport.Width, DirectorViewport.Height) = (room.Width, room.Height);
+            _pictureRoom = room.Width;
             scale = Math.Min(room.Width / w, room.Height / h);
             x = Math.Round(room.X + (room.Width - w * scale) / 2);
             y = Math.Round(room.Y + (room.Height - h * scale) / 2);
@@ -171,13 +161,13 @@ public partial class FullscreenWindow
             FitToolStrip();
         }
         _editorScale = scale;
+        LayoutPictureGuides();
         if (_directorOpen && _dockColumns != DockColumns)
         {
             _dockColumns = DockColumns;
             Dispatcher.BeginInvoke(RebuildDock);
         }
         VisualizerLayer.Clip = _directorOpen ? new RectangleGeometry(new Rect(0, 0, w, h), 3 / scale, 3 / scale) : null;
-        _stageDirty = true;
 
         if (animate && !App.SnapshotMode && !App.Designs.Active.ReduceMotion)
         {
@@ -198,23 +188,6 @@ public partial class FullscreenWindow
         }
         _directorTarget = (scale, x, y);
         UpdateEditHandles();
-    }
-
-    /// <summary>In a narrow window the strip over the picture keeps what has no other way to be reached with the mouse.</summary>
-    void FitToolStrip()
-    {
-        var buttons = DirectorViewTools.Children.OfType<FrameworkElement>().ToList();
-        // The last ones to leave are the views that are used the most.
-        var leave = new List<FrameworkElement> { DirectorMotionText, DirectorFlatButton, DirectorAxisGroup, DirectorSideButton, DirectorTopButton, DirectorFrontButton, DirectorFrameButton, DirectorCameraHereButton };
-        foreach (var part in leave) part.Visibility = Visibility.Visible;
-        foreach (var part in leave)
-        {
-            DirectorTools.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            DirectorViewSide.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            if (DirectorTools.DesiredSize.Width + DirectorViewSide.DesiredSize.Width + 8 <= _room.Width) break;
-            if (!_view3D && buttons.Contains(part)) continue;
-            part.Visibility = Visibility.Collapsed;
-        }
     }
 
     (double Scale, double X, double Y) _directorTarget = (1, 0, 0);
@@ -244,7 +217,6 @@ public partial class FullscreenWindow
         }
         VisualizerLyricsTag.RenderTransform = new ScaleTransform(1 / _editorScale, 1 / _editorScale);
         UpdateSceneSelection();
-        UpdateStageSelection();
     }
 
     // ------------------------------------------------------------------ left panel
@@ -286,86 +258,78 @@ public partial class FullscreenWindow
                 LoadVisualizerMenu();
                 break;
             case DirectorTab.Add:
-                if (!_addFlat) MeasureStageQuality();
                 BuildControls(_libraryLoaders, () => BuildAddTab(DirectorDynamic));
                 break;
-            case DirectorTab.Scene:
-                BuildControls(_libraryLoaders, () => BuildStageScene(DirectorDynamic));
-                break;
             case DirectorTab.Settings:
-                if (_settingsSection == SettingsSection.Quality) MeasureStageQuality();
                 BuildControls(_libraryLoaders, () => BuildSettingsTab(DirectorDynamic));
                 break;
         }
     }
 
-    bool _addFlat;
-
-    /// <summary>Everything that can be put in a design, solid or flat.</summary>
+    /// <summary>Everything that can be put in a design; a click adds it.</summary>
     void BuildAddTab(Panel host)
     {
-        VizSegments(host, null, new (bool, object)[] { (false, Loc.T("DirectorAdd3D")), (true, Loc.T("DirectorAdd2D")) }, 2, () => _addFlat, flat =>
+        Panel Group(string title)
         {
-            _addFlat = flat;
-            Dispatcher.BeginInvoke(() => { RebuildLibrary(); DirectorLibraryScroll.ScrollToTop(); });
-        });
-        if (_addFlat) BuildFlatTiles(host);
-        else BuildSolidTiles(host);
-    }
+            host.Children.Add(DockHeading(title, first: host.Children.Count == 0));
+            var grid = TileGrid();
+            host.Children.Add(grid);
+            return grid;
+        }
 
-    void BuildSolidTiles(Panel host)
-    {
-        host.Children.Add(DockHeading("StageLetters"));
-        BuildStageTiles(host, StageSampleText);
-        host.Children.Add(DockHeading("StageShapes"));
-        BuildStageTiles(host, preset => !StageSampleText(preset));
-        host.Children.Add(DockHeading("StageYours"));
-        var yours = TileGrid();
-        yours.Children.Add(Tile("StagePicture", Glyph("\uE91B"), () => _ = PickFilesAsync(ImportAs.Solid)));
-        yours.Children.Add(Tile("StageModel", Glyph("\uF158"), () => _ = PickFilesAsync(ImportAs.Model)));
-        host.Children.Add(yours);
-    }
-
-    void BuildFlatTiles(Panel host)
-    {
-        host.Children.Add(DockHeading("SceneKindText"));
-        var grid = TileGrid();
-        void Words(string key, string text, double size, double height, string weight = "SemiBold") =>
-            grid.Children.Add(Tile(key, TextSample(weight), () => AddWith(SceneLayerKind.Text, l =>
+        var texts = Group("SceneKindText");
+        void Words(string key, string text, double size, double height, string weight = "SemiBold", Action<SceneLayer>? more = null, TextBlock? sample = null) =>
+            texts.Children.Add(Tile(key, sample ?? TextSample(weight), () => AddWith(SceneLayerKind.Text, l =>
             {
-                l.Text = text;
-                l.FontSize = size;
-                l.Height = height;
-                l.Weight = weight;
+                (l.Text, l.FontSize, l.Height, l.Weight) = (text, size, height, weight);
+                more?.Invoke(l);
             })));
         Words("DirectorTextFree", Loc.T("SceneTextDefault"), 64, 0.12);
         Words("DirectorTextTitle", "{title}", 72, 0.14, "Bold");
         Words("DirectorTextArtist", "{artist}", 40, 0.09, "Normal");
         Words("DirectorTextBoth", "{title}\n{artist}", 48, 0.2);
-        host.Children.Add(grid);
+        var neon = TextSample("Bold");
+        neon.Foreground = Brushes.White;
+        neon.Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Color.FromRgb(0xFF, 0x3D, 0x9A), ShadowDepth = 0, BlurRadius = 16, Opacity = 1 };
+        Words("AddNeonText", "{title}", 72, 0.16, "Bold", l => (l.ShadowColor, l.ShadowBlur, l.ShadowOpacity) = ("#FF3D9A", 34, 1), neon);
 
+        var pictures = Group("DirectorPictures");
+        pictures.Children.Add(Tile("SceneKindCover", Glyph("\uE93C"), () => AddSceneLayer(SceneLayerKind.Cover)));
+        // The cover as a record: round and turning once Play is pressed, and always in Glowline.
+        var record = new Grid { Width = 36, Height = 36, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        record.Children.Add(Round(36, "SettingsInk"));
+        record.Children.Add(Round(16, "SettingsAccent"));
+        record.Children.Add(Round(5, "SettingsPaper"));
+        pictures.Children.Add(Tile("AddRecord", record, () => AddWith(SceneLayerKind.Cover, l =>
+        {
+            (l.CornerRadius, l.BorderThickness, l.BorderColor) = (0.5, 10, "#141418");
+            l.Loop = LoopAnimation.Create(LoopPreset.Spin);
+        })));
+        pictures.Children.Add(Tile("SceneKindImage", Glyph("\uE91B"), () => _ = PickPicturesAsync()));
 
-        host.Children.Add(DockHeading("DirectorPictures"));
-        var pictures = TileGrid();
-        pictures.Children.Add(Tile("SceneKindCover", Glyph(""), () => AddSceneLayer(SceneLayerKind.Cover)));
-        pictures.Children.Add(Tile("SceneKindImage", Glyph(""), () => _ = PickSceneImageAsync()));
-        host.Children.Add(pictures);
-
-        host.Children.Add(DockHeading("SceneKindShape"));
-        var shapes = TileGrid();
-        void Shape(string key, SceneShape shape, FrameworkElement sample) =>
+        var shapes = Group("SceneKindShape");
+        void Shape(string key, SceneShape shape, FrameworkElement sample, Action<SceneLayer>? more = null) =>
             shapes.Children.Add(Tile(key, sample, () => AddWith(SceneLayerKind.Shape, l =>
             {
                 l.Shape = shape;
                 if (shape == SceneShape.Line) (l.Width, l.Height) = (0.4, 0.012);
+                more?.Invoke(l);
             })));
         Shape("SceneShapeRect", SceneShape.Rectangle, Sample(new System.Windows.Shapes.Rectangle { Width = 34, Height = 26, RadiusX = 4, RadiusY = 4 }));
         Shape("SceneShapeEllipse", SceneShape.Ellipse, Sample(new System.Windows.Shapes.Ellipse { Width = 32, Height = 32 }));
         Shape("SceneShapeLine", SceneShape.Line, Sample(new System.Windows.Shapes.Rectangle { Width = 44, Height = 3, RadiusX = 1.5, RadiusY = 1.5 }));
-        host.Children.Add(shapes);
+        var glass = Sample(new System.Windows.Shapes.Rectangle { Width = 40, Height = 26, RadiusX = 5, RadiusY = 5, Opacity = 0.35, StrokeThickness = 1.5 });
+        glass.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "SettingsInk");
+        Shape("AddGlass", SceneShape.Rectangle, glass, l =>
+        {
+            (l.Width, l.Height, l.CornerRadius) = (0.5, 0.36, 0.06);
+            (l.Fill, l.Fill2, l.GradientAngle, l.BorderThickness, l.BorderColor) = ("#33FFFFFF", "#14FFFFFF", 60, 1.5, "#59FFFFFF");
+        });
+        var glow = Sample(new System.Windows.Shapes.Ellipse { Width = 34, Height = 34 });
+        glow.Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 14 };
+        Shape("AddGlow", SceneShape.Ellipse, glow, l => (l.Blur, l.Opacity) = (SceneLimits.MaxBlur, 0.8));
 
-        host.Children.Add(DockHeading("SceneKindSpectrum"));
-        var spectrum = TileGrid();
+        var spectrum = Group("SceneKindSpectrum");
         foreach (var (style, key) in new[]
         {
             (SpectrumStyle.Bars, "SceneSpecBars"), (SpectrumStyle.Mirror, "SceneSpecMirror"), (SpectrumStyle.Circle, "SceneSpecCircle"),
@@ -376,13 +340,17 @@ public partial class FullscreenWindow
                 l.Spectrum = style;
                 if (style == SpectrumStyle.Circle) (l.Width, l.Height, l.Y) = (0.5 * VisualizerCanvas.ActualHeight / Math.Max(1, VisualizerCanvas.ActualWidth), 0.5, 0.5);
             })));
-        host.Children.Add(spectrum);
 
-        host.Children.Add(DockHeading("DirectorTextSong"));
-        var song = TileGrid();
-        song.Children.Add(Tile("VisualizerLyrics", Glyph(""), () => OpenVisualizerMenu(VisualizerMenuKind.Lyrics)));
-        song.Children.Add(Tile("VisualizerCredits", Glyph(""), () => OpenVisualizerMenu(VisualizerMenuKind.Credits)));
-        host.Children.Add(song);
+        var song = Group("DirectorTextSong");
+        song.Children.Add(Tile("VisualizerLyrics", Glyph("\uE8D6"), () => OpenVisualizerMenu(VisualizerMenuKind.Lyrics)));
+        song.Children.Add(Tile("VisualizerCredits", Glyph("\uE8EC"), () => OpenVisualizerMenu(VisualizerMenuKind.Credits)));
+    }
+
+    static System.Windows.Shapes.Ellipse Round(double size, string fill)
+    {
+        var disc = new System.Windows.Shapes.Ellipse { Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        disc.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, fill);
+        return disc;
     }
 
     void BuildSoundTab(Panel host)
@@ -475,7 +443,7 @@ public partial class FullscreenWindow
         if (style == SpectrumStyle.Circle)
             for (var i = 0; i < 16; i++)
             {
-                var bar = new RectangleGeometry(new Rect(-1.2, -11 - levels[i % levels.Length] * 8, 2.4, levels[i % levels.Length] * 8), 1, 1) { Transform = new RotateTransform(i * 22.5) };
+                var bar = new RectangleGeometry(new Rect(20.8, 11 - levels[i % levels.Length] * 8, 2.4, levels[i % levels.Length] * 8), 1, 1) { Transform = new RotateTransform(i * 22.5, 22, 22) };
                 group.Children.Add(bar);
             }
         if (style == SpectrumStyle.Wave)
@@ -578,16 +546,6 @@ public partial class FullscreenWindow
         {
             (glyph, title) = (LayerGlyph(layer.Kind), LayerKindName(layer.Kind));
             BuildControls(_dockLoaders, () => BuildInspector(DirectorInspectorBody, layer));
-        }
-        else if (_cameraSelected)
-        {
-            (glyph, title) = ("\uE714", Loc.T("StageCamera"));
-            BuildControls(_dockLoaders, () => BuildCameraInspector(DirectorInspectorBody));
-        }
-        else if (SelectedStageObject is { } o)
-        {
-            (glyph, title) = (StageGlyph(o), StageKindName(o));
-            BuildControls(_dockLoaders, () => BuildStageInspector(DirectorInspectorBody, o));
         }
         else
         {

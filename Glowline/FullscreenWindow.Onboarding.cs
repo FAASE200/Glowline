@@ -275,12 +275,8 @@ public partial class FullscreenWindow
         {
             new() { Title = Loc.T("TourWelcomeTitle"), Body = Loc.T("TourWelcomeBody") },
             new() { Title = Loc.T("TourAddTitle"), Body = Loc.T("TourAddBody"), Target = () => DirectorLibrary, Enter = () => ShowDirectorTab(DirectorTab.Add) },
-            new() { Title = Loc.T("TourViewTitle"), Body = Loc.T("TourViewBody"), Target = () => DirectorTools, Enter = () => SetView3D(true) },
-            new() { Title = Loc.T("TourEditTitle"), Body = Loc.T("TourEditBody"), Target = () => DirectorInspector, Enter = () =>
-                    {
-                        SetView3D(false);
-                        OpenVisualizerMenu(VisualizerMenuKind.Lyrics);
-                    } },
+            new() { Title = Loc.T("TourViewTitle"), Body = Loc.T("TourViewBody"), Target = () => DirectorTools, Enter = SelectForTour },
+            new() { Title = Loc.T("TourEditTitle"), Body = Loc.T("TourEditBody"), Target = () => DirectorInspector, Enter = () => OpenVisualizerMenu(VisualizerMenuKind.Lyrics) },
             new() { Title = Loc.T("TourMotionTitle"), Body = Loc.T("TourMotionBody"), Target = () => DirectorMotionButton, Enter = CloseVisualizerMenu },
             new() { Title = Loc.T("TourSendTitle"), Body = Loc.T("TourSendBody"), Target = () => VisualizerDoneButton, Enter = CloseVisualizerMenu },
         };
@@ -292,6 +288,9 @@ public partial class FullscreenWindow
             Log.Write($"tour: design tour {(completed ? "completed" : "skipped")}");
         });
     }
+
+    /// <summary>The tools of the strip only work with something selected, so the tour shows them in use.</summary>
+    void SelectForTour() => OpenVisualizerMenu(VisualizerMenuKind.Lyrics);
 
     /// <summary>Snapshot QA: opens a tour at a given step.</summary>
     internal void DebugTour(string which, int step)

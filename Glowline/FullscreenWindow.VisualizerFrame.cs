@@ -401,7 +401,7 @@ public partial class FullscreenWindow
     void VisualizerDragOver(object sender, DragEventArgs e)
     {
         var files = _visualizerActive ? DroppedFiles(e) : new List<string>();
-        var usable = files.Any(f => IsGlowFile(f) || VisualizerMediaStore.KindForFile(f) is not null || VisualizerMediaStore.IsFontExtension(f) || _visualizerEditing && ModelReader.IsModel(f));
+        var usable = files.Any(f => IsGlowFile(f) || VisualizerMediaStore.KindForFile(f) is not null || VisualizerMediaStore.IsFontExtension(f));
         e.Effects = usable ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
@@ -422,12 +422,10 @@ public partial class FullscreenWindow
                 if (App.IsDirector) OpenVisualizerMenu(VisualizerMenuKind.Library);
                 return;
             }
-            // Models, and any number of pictures while editing, become elements of the design.
-            var models = files.Any(ModelReader.IsModel);
-            if (_visualizerEditing && (models || files.Count(f => VisualizerMediaStore.KindForFile(f) is VisualizerBackgroundKind.Image or VisualizerBackgroundKind.Gif) > 1))
+            // Several pictures at once become elements of the design.
+            if (_visualizerEditing && files.Count(IsPicture) > 1)
             {
-                // In the 3D view a picture lands on the stage.
-                await ImportFilesAsync(files, _view3D ? ImportAs.Solid : ImportAs.Flat);
+                await ImportPicturesAsync(files);
                 return;
             }
             var media = files.FirstOrDefault(f => VisualizerMediaStore.KindForFile(f) is not null);
@@ -435,7 +433,7 @@ public partial class FullscreenWindow
             {
                 // While building, a dropped picture becomes a layer; the Background menu replaces the background.
                 if (_visualizerEditing && VisualizerMediaStore.KindForFile(media) is VisualizerBackgroundKind.Image or VisualizerBackgroundKind.Gif
-                    && await (_view3D ? AddStagePictureAsync(media) : AddSceneImageAsync(media))) return;
+                    && await AddSceneImageAsync(media)) return;
                 await SetVisualizerBackgroundFileAsync(media);
                 return;
             }

@@ -116,7 +116,6 @@ public partial class FullscreenWindow
 
     async Task NewDesignAsync()
     {
-        EndHandling(keep: false);
         if (!await LeaveDesignAsync()) return;
         RecordVisualizerUndo();
         var fresh = new DesignVisualizer { Enabled = true };
@@ -133,7 +132,6 @@ public partial class FullscreenWindow
     async Task<string?> SaveDesignAsync()
     {
         if (_visualizerLibraryBusy) return null;
-        EndHandling(keep: true);
         var id = _settings.Settings.ActiveDesignId;
         var path = id.Length > 0 ? _visualizerLibrary.FileOf(id) : null;
         if (path is null || !File.Exists(path))

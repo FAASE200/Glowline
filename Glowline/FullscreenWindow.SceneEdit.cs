@@ -24,7 +24,6 @@ public partial class FullscreenWindow
 
     const string StackLyrics = "#lyrics";
     const string StackCredits = "#credits";
-    const string StackStage = "#stage";
     const double SnapDistance = 7;
     const double HandleSize = 11;
 
@@ -251,7 +250,7 @@ public partial class FullscreenWindow
                 var nx = s.X + dx / w;
                 var ny = s.Y + dy / h;
                 double? gx = null, gy = null;
-                if (!alt)
+                if (alt != _snapping)
                 {
                     (nx, gx) = SnapAxis(nx, s.Width, w, layer.Id, horizontal: true);
                     (ny, gy) = SnapAxis(ny, s.Height, h, layer.Id, horizontal: false);
@@ -351,6 +350,7 @@ public partial class FullscreenWindow
     (double Center, double? Guide) SnapAxis(double center, double size, double extent, string selfId, bool horizontal)
     {
         var targets = new List<double> { 0, 0.5, 1 };
+        if (GuidesShown) targets.AddRange(new[] { 1 / 3.0, 2 / 3.0 });
         foreach (var other in Visualizer.Layers)
         {
             if (other.Id == selfId || !other.Visible) continue;
@@ -412,8 +412,7 @@ public partial class FullscreenWindow
         if (!_visualizerEditing || !_visualizerActive || TourActive) return false;
         // A number field in use has its own keys.
         if (Keyboard.FocusedElement is Controls.NumberField field && field.Wants(e.Key)) return false;
-        if (_handling is null && HandleLoopKey(e)) return true;
-        if (HandleViewportKey(e.Key, Keyboard.Modifiers) || HandleStageKey(e)) return true;
+        if (HandleLoopKey(e)) return true;
         var layer = SelectedLayer;
         if (layer is null) return false;
         var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
@@ -467,10 +466,8 @@ public partial class FullscreenWindow
     internal void SelectLayer(string? id)
     {
         if (id is not null && Visualizer.Layers.All(l => l.Id != id)) id = null;
-        var changed = _selectedLayerId != id || _selectedStageId is not null || _cameraSelected || _visualizerMenu != VisualizerMenuKind.None;
+        var changed = _selectedLayerId != id || _visualizerMenu != VisualizerMenuKind.None;
         _selectedLayerId = id;
-        _cameraSelected = false;
-        _selectedStageId = null;
         _visualizerMenu = VisualizerMenuKind.None;
         UpdateSceneSelection();
         if (changed) BuilderSelectionChanged();
@@ -489,7 +486,6 @@ public partial class FullscreenWindow
     {
         var v = Visualizer;
         var top = Math.Max(v.LyricsOrder, v.CreditsOrder);
-        if (v.Stage.HasObjects) top = Math.Max(top, v.Stage.Order);
         foreach (var layer in v.Layers) top = Math.Max(top, layer.Order);
         return top + 1;
     }
@@ -612,7 +608,6 @@ public partial class FullscreenWindow
     {
         var v = Visualizer;
         var list = new List<(string, double)> { (StackLyrics, v.LyricsOrder), (StackCredits, v.CreditsOrder) };
-        if (v.Stage.HasObjects) list.Add((StackStage, v.Stage.Order));
         list.AddRange(v.Layers.Select(l => (l.Id, l.Order)));
         // Equal orders keep their natural order (lyrics, credits, then layers as they were added).
         return list.Select((e, i) => (e, i)).OrderBy(t => t.e.Item2).ThenBy(t => t.i).Select(t => t.e).ToList();
@@ -631,7 +626,6 @@ public partial class FullscreenWindow
         {
             if (stack[i] == StackLyrics) v.LyricsOrder = i;
             else if (stack[i] == StackCredits) v.CreditsOrder = i;
-            else if (stack[i] == StackStage) v.Stage.Order = i;
             else if (v.Layers.FirstOrDefault(l => l.Id == stack[i]) is { } layer) layer.Order = i;
         }
         ApplySceneOrder();
@@ -644,10 +638,7 @@ public partial class FullscreenWindow
     {
         _selectedLayerId = select;
         if (select is not null)
-        {
-            _selectedStageId = null;
             _visualizerMenu = VisualizerMenuKind.None;
-        }
         SyncScene();
         UpdateSceneSelection();
         PersistVisualizer();

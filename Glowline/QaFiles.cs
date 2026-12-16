@@ -1,7 +1,5 @@
 using System;
-using System.Globalization;
 using System.IO;
-using System.Text;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -51,39 +49,6 @@ static class QaFiles
         var path = Path.Combine(folder, name);
         using var file = File.Create(path);
         png.Save(file);
-        return path;
-    }
-
-    /// <summary>A vase (OBJ with its MTL): a smooth body with a picture on it and a golden ring at the top.</summary>
-    public static string Model(string folder)
-    {
-        Poster(folder, "vase.png", 512, 256);
-        File.WriteAllText(Path.Combine(folder, "vase.mtl"), "newmtl body\nKd 1 1 1\nNs 200\nmap_Kd vase.png\nnewmtl gold\nKd 1 0.72 0.25\nPm 1\nPr 0.25\n");
-        var text = new StringBuilder("mtllib vase.mtl\n");
-        const int around = 48, up = 24;
-        void Lathe(string material, Func<double, (double R, double Y)> profile, int start)
-        {
-            for (var i = 0; i <= up; i++)
-                for (var k = 0; k <= around; k++)
-                {
-                    var (t, turn) = ((double)i / up, k * 2 * Math.PI / around);
-                    var (r, y) = profile(t);
-                    var (a, b) = (profile(Math.Max(0, t - 0.01)), profile(Math.Min(1, t + 0.01)));
-                    var slope = new Vector(b.Y - a.Y, a.R - b.R);
-                    slope.Normalize();
-                    text.AppendLine(FormattableString.Invariant($"v {r * Math.Sin(turn):F4} {y:F4} {r * Math.Cos(turn):F4}"));
-                    text.AppendLine(FormattableString.Invariant($"vt {(double)k / around:F4} {t:F4}"));
-                    text.AppendLine(FormattableString.Invariant($"vn {slope.X * Math.Sin(turn):F4} {slope.Y:F4} {slope.X * Math.Cos(turn):F4}"));
-                }
-            text.AppendLine("usemtl " + material);
-            string V(int i, int k) => string.Create(CultureInfo.InvariantCulture, $"{start + i * (around + 1) + k}/{start + i * (around + 1) + k}/{start + i * (around + 1) + k}");
-            for (var i = 0; i < up; i++)
-                for (var k = 0; k < around; k++) text.AppendLine($"f {V(i, k)} {V(i, k + 1)} {V(i + 1, k + 1)} {V(i + 1, k)}");
-        }
-        Lathe("body", t => (0.42 + 0.34 * Math.Sin(t * 3.6) * (1 - t * 0.45), t * 2), 1);
-        Lathe("gold", t => (0.36 + 0.07 * Math.Cos(t * 2 * Math.PI), 2 + 0.07 * Math.Sin(t * 2 * Math.PI)), 1 + (around + 1) * (up + 1));
-        var path = Path.Combine(folder, "vase.obj");
-        File.WriteAllText(path, text.ToString());
         return path;
     }
 }

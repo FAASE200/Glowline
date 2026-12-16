@@ -31,7 +31,7 @@ public static class GlowPackageService
 {
     public const string FormatId = "glowline.glow";
     public const int SchemaVersion = 1;
-    /// <summary>Written only for designs with a 3D stage or timed layers, so older versions say they can't open them instead of showing half a design.</summary>
+    /// <summary>Written only for designs with loops or layers of a part of the song, so older versions say they can't open them instead of showing half a design.</summary>
     public const int DirectorSchemaVersion = 2;
 
     const long MaxPreviewBytes = 8L * 1024 * 1024;
@@ -301,8 +301,6 @@ public static class GlowPackageService
         }
         foreach (var layer in v.Layers)
             if (layer.Asset.Length > 0 && !peek.EntryNames.Contains(layer.Asset)) layer.Asset = "";
-        foreach (var o in v.Stage.Objects)
-            if (o.Asset.Length > 0 && !peek.EntryNames.Contains(o.Asset)) o.Asset = "";
         var preview = peek.Preview is null ? null : MediaSanitizer.CleanPng(peek.Preview);
         return new GlowPackage { Profile = profile, PreviewPng = preview };
     }
@@ -355,23 +353,7 @@ public static class GlowPackageService
             await using (source.ConfigureAwait(false))
                 return stored[asset] = await VisualizerMediaStore.StoreAsync(source, extension, VisualizerMediaStore.MaxImageBytes, ct).ConfigureAwait(false);
         }
-        async Task<string> Model(string asset)
-        {
-            if (stored.TryGetValue(asset, out var known)) return known;
-            if (extraction.Media.FirstOrDefault(m => m.Name == asset && m.Role == GlowEntryRole.Model) is not { } entry) return "";
-            try
-            {
-                // Read like any other model and written again: nothing of the file itself is kept.
-                return stored[asset] = await VisualizerMediaStore.ImportModelAsync(entry.Path, new Rendering.Stage.ModelPictures()).ConfigureAwait(false);
-            }
-            catch (ModelException ex)
-            {
-                throw new InvalidDataException("A 3D model of the package cannot be used: " + ex.Message, ex);
-            }
-        }
         foreach (var layer in visualizer.Layers) layer.Asset = await Picture(layer.Asset).ConfigureAwait(false);
-        foreach (var o in visualizer.Stage.Objects)
-            if (o.Asset.Length > 0) o.Asset = o.Kind == StageKind.Model ? await Model(o.Asset).ConfigureAwait(false) : await Picture(o.Asset).ConfigureAwait(false);
 
         var font = visualizer.LyricsFontFile.Length > 0
             ? extraction.Media.FirstOrDefault(m => m.Name == visualizer.LyricsFontFile)
@@ -428,7 +410,7 @@ public static class GlowPackageService
     }
 
     static bool NeedsDirector(DesignProfile p) =>
-        p.Visualizer.Stage.HasObjects || p.Visualizer.Layers.Any(l => l.Moments != SongMoments.All || l.Loop is not null);
+        p.Visualizer.Layers.Any(l => l.Moments != SongMoments.All || l.Loop is not null);
 
     static void AppendProfile(StringBuilder sb, DesignProfile p, string? backgroundEntry, string? fontEntry,
         IReadOnlyDictionary<string, string>? layerEntries)
@@ -584,7 +566,6 @@ public static class GlowPackageService
         Num(sb, "backgroundReactShake", v.BackgroundReactShake); sb.Append(',');
         Num(sb, "backgroundReactSmooth", v.BackgroundReactSmooth);
         AppendLayers(sb, v, layerEntries);
-        if (v.Stage.HasObjects) AppendStage(sb, v.Stage, layerEntries);
         sb.Append("},");
         Bool(sb, "reduceMotion", p.ReduceMotion);
         sb.Append('}');
@@ -844,7 +825,7 @@ public static class GlowPackageService
                 v.BackgroundReactShake = GetDouble(vis, "backgroundReactShake", BackgroundReaction.Shake.Min, BackgroundReaction.Shake.Max, v.BackgroundReactShake);
                 v.BackgroundReactSmooth = GetDouble(vis, "backgroundReactSmooth", BackgroundReaction.Smooth.Min, BackgroundReaction.Smooth.Max, v.BackgroundReactSmooth);
                 ParseLayers(vis, v);
-                ParseStage(vis, v);
+                // Designs of a test version can also have a 3D "stage". It is left out; the rest opens as it was.
             }
 
             return profile;
@@ -856,8 +837,6 @@ public static class GlowPackageService
 
     static readonly Regex LayerEntryName = new(@"^img-\d{1,3}\.(png|jpg|jpeg|gif|webp)$",
         RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromMilliseconds(100));
-
-    static readonly Regex ModelEntryName = new(@"^model-\d{1,3}\.glb$", RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromMilliseconds(100));
 
     static void AppendLayers(StringBuilder sb, DesignVisualizer v, IReadOnlyDictionary<string, string>? entries)
     {
@@ -888,7 +867,8 @@ public static class GlowPackageService
             Str(sb, "shadowColor", l.ShadowColor); sb.Append(',');
             Num(sb, "borderThickness", l.BorderThickness); sb.Append(',');
             Str(sb, "borderColor", l.BorderColor); sb.Append(',');
-            Str(sb, "asset", entries is not null && entries.TryGetValue(l.Asset, out var entry) ? entry : ""); sb.Append(',');
+            // Out of a package the names are the ones of the media folder.
+            Str(sb, "asset", entries is null ? l.Asset : entries.TryGetValue(l.Asset, out var entry) ? entry : ""); sb.Append(',');
             Str(sb, "fit", l.Fit.ToString()); sb.Append(',');
             Str(sb, "text", l.Text); sb.Append(',');
             Str(sb, "font", l.Font); sb.Append(',');
@@ -935,126 +915,25 @@ public static class GlowPackageService
         sb.Append(']');
     }
 
-    // ------------------------------------------------------------------ 3D stage
+    // ------------------------------------------------------------------ layers on their own
 
-    static void AppendStage(StringBuilder sb, Stage3D s, IReadOnlyDictionary<string, string>? entries)
-    {
-        sb.Append(",\"stage\":{");
-        Bool(sb, "visible", s.Visible); sb.Append(',');
-        Num(sb, "order", s.Order); sb.Append(',');
-        Num(sb, "fov", s.Fov); sb.Append(',');
-        Num(sb, "distance", s.Distance); sb.Append(',');
-        Num(sb, "yaw", s.Yaw); sb.Append(',');
-        Num(sb, "pitch", s.Pitch); sb.Append(',');
-        Num(sb, "targetX", s.TargetX); sb.Append(',');
-        Num(sb, "targetY", s.TargetY); sb.Append(',');
-        Num(sb, "targetZ", s.TargetZ); sb.Append(',');
-        Str(sb, "move", s.Move.ToString()); sb.Append(',');
-        Num(sb, "moveSpeed", s.MoveSpeed); sb.Append(',');
-        Num(sb, "moveAmount", s.MoveAmount); sb.Append(',');
-        Num(sb, "beatPush", s.BeatPush); sb.Append(',');
-        Str(sb, "light", s.Light.ToString()); sb.Append(',');
-        Str(sb, "lightColor", s.LightColor); sb.Append(',');
-        Num(sb, "lightPower", s.LightPower); sb.Append(',');
-        Num(sb, "lightAngle", s.LightAngle); sb.Append(',');
-        Num(sb, "bloom", s.Bloom); sb.Append(',');
-        if (s.CameraLoop is { } around) AppendLoop(sb, "cameraLoop", around);
-        sb.Append("\"objects\":[");
-        var first = true;
-        foreach (var o in s.Objects.Take(StageLimits.MaxObjects))
-        {
-            if (!first) sb.Append(',');
-            first = false;
-            sb.Append('{');
-            Str(sb, "id", o.Id); sb.Append(',');
-            Str(sb, "name", o.Name); sb.Append(',');
-            Str(sb, "kind", o.Kind.ToString()); sb.Append(',');
-            Bool(sb, "visible", o.Visible); sb.Append(',');
-            Bool(sb, "locked", o.Locked); sb.Append(',');
-            Num(sb, "moments", (int)o.Moments); sb.Append(',');
-            Str(sb, "text", o.Text); sb.Append(',');
-            Str(sb, "font", o.Font); sb.Append(',');
-            Str(sb, "weight", o.Weight); sb.Append(',');
-            Str(sb, "case", o.Case.ToString()); sb.Append(',');
-            Str(sb, "shape", o.Shape.ToString()); sb.Append(',');
-            Bool(sb, "cover", o.Cover); sb.Append(',');
-            if (o.Asset.Length > 0)
-            {
-                // Out of a package the names are the ones of the media folder.
-                Str(sb, "asset", entries is null ? o.Asset : entries.TryGetValue(o.Asset, out var entry) ? entry : "");
-                sb.Append(',');
-            }
-            if (o.Kind == StageKind.Picture)
-            {
-                Str(sb, "pictureStyle", o.PictureStyle.ToString()); sb.Append(',');
-                Num(sb, "corner", o.Corner); sb.Append(',');
-            }
-            if (o.Kind == StageKind.Model) { Bool(sb, "ownLook", o.OwnLook); sb.Append(','); }
-            if (o.StretchX != 1) { Num(sb, "stretchX", o.StretchX); sb.Append(','); }
-            if (o.StretchY != 1) { Num(sb, "stretchY", o.StretchY); sb.Append(','); }
-            if (o.StretchZ != 1) { Num(sb, "stretchZ", o.StretchZ); sb.Append(','); }
-            if (o.Kind == StageKind.Lyrics)
-            {
-                Num(sb, "lines", o.Lines); sb.Append(',');
-                Num(sb, "lineWidth", o.LineWidth); sb.Append(',');
-                Num(sb, "lineGap", o.LineGap); sb.Append(',');
-                Str(sb, "lineAlign", o.LineAlign.ToString()); sb.Append(',');
-                Str(sb, "lineMotion", o.LineMotion.ToString()); sb.Append(',');
-                Num(sb, "otherLines", o.OtherLines); sb.Append(',');
-                Str(sb, "sungColor", o.SungColor); sb.Append(',');
-                Num(sb, "sungGlow", o.SungGlow); sb.Append(',');
-                Num(sb, "sungLift", o.SungLift); sb.Append(',');
-                Bool(sb, "hideFlat", o.HideFlat); sb.Append(',');
-            }
-            Num(sb, "depth", o.Depth); sb.Append(',');
-            Num(sb, "bevel", o.Bevel); sb.Append(',');
-            Str(sb, "finish", o.Finish.ToString()); sb.Append(',');
-            Str(sb, "color", o.Color); sb.Append(',');
-            Num(sb, "roughness", o.Roughness); sb.Append(',');
-            Num(sb, "glow", o.Glow); sb.Append(',');
-            Num(sb, "opacity", o.Opacity); sb.Append(',');
-            Num(sb, "x", o.X); sb.Append(',');
-            Num(sb, "y", o.Y); sb.Append(',');
-            Num(sb, "z", o.Z); sb.Append(',');
-            Num(sb, "scale", o.Scale); sb.Append(',');
-            Num(sb, "rotationX", o.RotationX); sb.Append(',');
-            Num(sb, "rotationY", o.RotationY); sb.Append(',');
-            Num(sb, "rotationZ", o.RotationZ); sb.Append(',');
-            Num(sb, "spinX", o.SpinX); sb.Append(',');
-            Num(sb, "spinY", o.SpinY); sb.Append(',');
-            Num(sb, "spinZ", o.SpinZ); sb.Append(',');
-            Num(sb, "sway", o.Sway); sb.Append(',');
-            Num(sb, "bob", o.Bob); sb.Append(',');
-            if (o.Enter != StageEnter.Fade) { Str(sb, "enter", o.Enter.ToString()); sb.Append(','); }
-            if (o.Loop is { } loop) AppendLoop(sb, "loop", loop);
-            AppendReactions(sb, o.Reactions);
-            sb.Append('}');
-        }
-        sb.Append("]}");
-    }
-
-    /// <summary>A 3D stage as it is written in a .glow.</summary>
-    internal static string StageJson(Stage3D stage)
+    /// <summary>The layers as they are written in a .glow.</summary>
+    internal static string LayersJson(DesignVisualizer v)
     {
         var sb = new StringBuilder();
-        AppendStage(sb, stage, null);
-        return sb.ToString()[",\"stage\":".Length..];
+        AppendLayers(sb, v, null);
+        return "{" + sb.ToString()[1..] + "}";
     }
 
-    /// <summary>Reads a 3D stage with the checks of an imported .glow.</summary>
-    internal static Stage3D ReadStage(System.Text.Json.Nodes.JsonObject stage)
+    /// <summary>Reads layers with the checks of an imported .glow.</summary>
+    internal static List<SceneLayer> ReadLayers(System.Text.Json.Nodes.JsonObject layers)
     {
-        using var json = JsonDocument.Parse(new System.Text.Json.Nodes.JsonObject { ["stage"] = stage }.ToJsonString());
+        using var json = JsonDocument.Parse(layers.ToJsonString());
         var v = new DesignVisualizer();
-        ParseStage(json.RootElement, v, packed: false);
-        NormalizeStage(v.Stage);
-        return v.Stage;
+        ParseLayers(json.RootElement, v, packed: false);
+        DesignService.NormalizeLayers(v);
+        return v.Layers;
     }
-
-    /// <summary>Keeps a stage inside the limits, with files of the media folder only.</summary>
-    internal static void NormalizeStage(Stage3D stage) => stage.Normalize(VisualizerMediaStore.IsHexColor, VisualizerMediaStore.SanitizeFontName,
-        name => VisualizerMediaStore.SanitizeFileName(name) == name && VisualizerMediaStore.KindForFile(name) is VisualizerBackgroundKind.Image or VisualizerBackgroundKind.Gif,
-        name => VisualizerMediaStore.SanitizeModelName(name) == name);
 
     static void AppendLoop(StringBuilder sb, string name, LoopAnimation loop)
     {
@@ -1079,7 +958,6 @@ public static class GlowPackageService
             }
             Value("x", k.X, 0);
             Value("y", k.Y, 0);
-            Value("z", k.Z, 0);
             Value("rotationX", k.RotationX, 0);
             Value("rotationY", k.RotationY, 0);
             Value("rotationZ", k.RotationZ, 0);
@@ -1108,119 +986,12 @@ public static class GlowPackageService
             loop.Keys.Add(new LoopKey
             {
                 At = InRange(key, "at", LoopLimits.At), Ease = GetEnum(key, "ease", LoopEase.Smooth),
-                X = InRange(key, "x", LoopLimits.Offset), Y = InRange(key, "y", LoopLimits.Offset), Z = InRange(key, "z", LoopLimits.Offset),
+                X = InRange(key, "x", LoopLimits.Offset), Y = InRange(key, "y", LoopLimits.Offset),
                 RotationX = InRange(key, "rotationX", LoopLimits.Turn), RotationY = InRange(key, "rotationY", LoopLimits.Turn), RotationZ = InRange(key, "rotationZ", LoopLimits.Turn),
                 Scale = InRange(key, "scale", LoopLimits.Scale), Opacity = InRange(key, "opacity", LoopLimits.Opacity), Glow = InRange(key, "glow", LoopLimits.Glow),
             });
         }
         return loop.Normalize() ? loop : null;
-    }
-
-    /// <param name="packed">In a package a file is named by its entry; anywhere else by its name in the media folder.</param>
-    static void ParseStage(JsonElement vis, DesignVisualizer v, bool packed = true)
-    {
-        v.Stage = new Stage3D();
-        if (!vis.TryGetProperty("stage", out var el) || el.ValueKind == JsonValueKind.Null) return;
-        RequireObject(el, "stage");
-        var s = v.Stage;
-        s.Visible = GetBool(el, "visible", true);
-        s.Order = InRange(el, "order", StageLimits.Order);
-        s.Fov = InRange(el, "fov", StageLimits.Fov);
-        s.Distance = InRange(el, "distance", StageLimits.Distance);
-        s.Yaw = InRange(el, "yaw", StageLimits.Yaw);
-        s.Pitch = InRange(el, "pitch", StageLimits.Pitch);
-        s.TargetX = InRange(el, "targetX", StageLimits.Position);
-        s.TargetY = InRange(el, "targetY", StageLimits.Position);
-        s.TargetZ = InRange(el, "targetZ", StageLimits.Position);
-        s.Move = GetEnum(el, "move", s.Move);
-        s.MoveSpeed = InRange(el, "moveSpeed", StageLimits.MoveSpeed);
-        s.MoveAmount = InRange(el, "moveAmount", StageLimits.MoveAmount);
-        s.BeatPush = InRange(el, "beatPush", StageLimits.Sway);
-        s.Light = GetEnum(el, "light", s.Light);
-        s.LightColor = GetOptionalColor(el, "lightColor", "");
-        s.LightPower = InRange(el, "lightPower", StageLimits.LightPower);
-        s.LightAngle = InRange(el, "lightAngle", StageLimits.LightAngle);
-        s.Bloom = InRange(el, "bloom", StageLimits.Bloom);
-        s.CameraLoop = ParseLoop(el, "cameraLoop");
-
-        if (!el.TryGetProperty("objects", out var array) || array.ValueKind == JsonValueKind.Null) return;
-        if (array.ValueKind != JsonValueKind.Array) throw new InvalidDataException("'objects' must be an array.");
-        if (array.GetArrayLength() > StageLimits.MaxObjects)
-            throw new InvalidDataException($"A 3D stage may have at most {StageLimits.MaxObjects} objects.");
-        var ids = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var item in array.EnumerateArray())
-        {
-            RequireObject(item, "object");
-            var o = new StageObject();
-            var id = GetString(item, "id", "");
-            o.Id = id.Length is > 0 and <= 24 && id.All(char.IsAsciiLetterOrDigit) && ids.Add(id) ? id : SceneLayer.NewId();
-            ids.Add(o.Id);
-            o.Name = ClampLength(GetString(item, "name", ""), SceneLimits.MaxNameLength);
-            o.Kind = GetEnum(item, "kind", o.Kind);
-            o.Visible = GetBool(item, "visible", true);
-            o.Locked = GetBool(item, "locked", false);
-            o.Moments = GetMoments(item);
-            var text = GetString(item, "text", o.Text);
-            if (text.Length > StageLimits.MaxTextLength) throw new InvalidDataException("A 3D text is too long.");
-            o.Text = text;
-            o.Font = VisualizerMediaStore.SanitizeFontName(GetString(item, "font", ""));
-            var weight = GetString(item, "weight", o.Weight);
-            if (!ValidFontWeights.Contains(weight)) throw new InvalidDataException($"Unknown font weight: '{ClampLength(weight, 20)}'.");
-            o.Weight = weight;
-            o.Case = GetEnum(item, "case", o.Case);
-            o.Shape = GetEnum(item, "shape", o.Shape);
-            o.Cover = GetBool(item, "cover", false);
-            var asset = GetString(item, "asset", "");
-            if (packed && asset.Length > 0 && !(o.Kind == StageKind.Model ? ModelEntryName : LayerEntryName).IsMatch(asset))
-                throw new InvalidDataException($"The file '{ClampLength(asset, 40)}' of a 3D object is not a valid package entry.");
-            o.Asset = asset;
-            o.PictureStyle = GetEnum(item, "pictureStyle", o.PictureStyle);
-            o.Corner = InRange(item, "corner", StageLimits.Corner);
-            o.OwnLook = GetBool(item, "ownLook", true);
-            o.StretchX = InRange(item, "stretchX", StageLimits.Stretch);
-            o.StretchY = InRange(item, "stretchY", StageLimits.Stretch);
-            o.StretchZ = InRange(item, "stretchZ", StageLimits.Stretch);
-            if (o.Kind == StageKind.Lyrics)
-            {
-                if (s.Lyrics is not null) throw new InvalidDataException("A 3D stage may have the lyrics only once.");
-                o.Lines = (int)GetIntInRange(item, "lines", 1, StageLimits.MaxLines, StageLimits.DefaultLines);
-                o.LineWidth = InRange(item, "lineWidth", StageLimits.LineWidth);
-                o.LineGap = InRange(item, "lineGap", StageLimits.LineGap);
-                o.LineAlign = GetEnum(item, "lineAlign", o.LineAlign);
-                if (o.LineAlign == VisualizerTextAlign.Justify) throw new InvalidDataException("3D lyrics cannot be justified.");
-                o.LineMotion = GetEnum(item, "lineMotion", o.LineMotion);
-                o.OtherLines = InRange(item, "otherLines", StageLimits.OtherLines);
-                o.SungColor = GetColor(item, "sungColor", o.SungColor);
-                o.SungGlow = InRange(item, "sungGlow", StageLimits.SungGlow);
-                o.SungLift = InRange(item, "sungLift", StageLimits.SungLift);
-                o.HideFlat = GetBool(item, "hideFlat", true);
-            }
-            o.Depth = InRange(item, "depth", StageLimits.Depth);
-            o.Bevel = InRange(item, "bevel", StageLimits.Bevel);
-            o.Finish = GetEnum(item, "finish", o.Finish);
-            o.Color = GetColor(item, "color", o.Color);
-            o.Roughness = InRange(item, "roughness", StageLimits.Roughness);
-            o.Glow = InRange(item, "glow", StageLimits.Glow);
-            o.Opacity = InRange(item, "opacity", StageLimits.Opacity);
-            o.X = InRange(item, "x", StageLimits.Position);
-            o.Y = InRange(item, "y", StageLimits.Position);
-            o.Z = InRange(item, "z", StageLimits.Position);
-            o.Scale = InRange(item, "scale", StageLimits.Scale);
-            o.RotationX = InRange(item, "rotationX", StageLimits.Angle);
-            o.RotationY = InRange(item, "rotationY", StageLimits.Angle);
-            o.RotationZ = InRange(item, "rotationZ", StageLimits.Angle);
-            o.SpinX = InRange(item, "spinX", StageLimits.Spin);
-            o.SpinY = InRange(item, "spinY", StageLimits.Spin);
-            o.SpinZ = InRange(item, "spinZ", StageLimits.Spin);
-            o.Sway = InRange(item, "sway", StageLimits.Sway);
-            o.Bob = InRange(item, "bob", StageLimits.Sway);
-            o.Enter = GetEnum(item, "enter", StageEnter.Fade);
-            o.Loop = ParseLoop(item, "loop");
-            ParseReactions(item, o.Reactions);
-            s.Objects.Add(o);
-        }
-        if (s.Objects.Where(o => o.Kind == StageKind.Model && o.Asset.Length > 0).Select(o => o.Asset).Distinct().Count() > StageLimits.MaxModels)
-            throw new InvalidDataException($"A 3D stage may have at most {StageLimits.MaxModels} different models.");
     }
 
     static double InRange(JsonElement el, string key, StudioRange range) => GetDouble(el, key, range.Min, range.Max, range.Default);
@@ -1249,7 +1020,8 @@ public static class GlowPackageService
         }
     }
 
-    static void ParseLayers(JsonElement vis, DesignVisualizer v)
+    /// <param name="packed">In a package a picture is named by its entry; anywhere else by its name in the media folder.</param>
+    static void ParseLayers(JsonElement vis, DesignVisualizer v, bool packed = true)
     {
         v.Layers = new List<SceneLayer>();
         if (!vis.TryGetProperty("layers", out var array) || array.ValueKind == JsonValueKind.Null) return;
@@ -1284,7 +1056,7 @@ public static class GlowPackageService
             l.BorderThickness = GetDouble(el, "borderThickness", 0, 24, 0);
             l.BorderColor = GetColor(el, "borderColor", l.BorderColor);
             var asset = GetString(el, "asset", "");
-            if (asset.Length > 0 && !LayerEntryName.IsMatch(asset))
+            if (packed && asset.Length > 0 && !LayerEntryName.IsMatch(asset))
                 throw new InvalidDataException($"The layer picture '{ClampLength(asset, 40)}' is not a valid package entry.");
             l.Asset = asset;
             l.Fit = GetEnum(el, "fit", SceneFit.Cover);
@@ -1322,9 +1094,7 @@ public static class GlowPackageService
     {
         var result = new Dictionary<string, (string, byte[])>(StringComparer.Ordinal);
         var n = 0;
-        var pictures = v.Layers.Take(SceneLimits.MaxLayers).Select(l => l.Asset)
-            .Concat(v.Stage.Objects.Take(StageLimits.MaxObjects).Where(o => o.Kind != StageKind.Model).Select(o => o.Asset));
-        foreach (var asset in pictures)
+        foreach (var asset in v.Layers.Take(SceneLimits.MaxLayers).Select(l => l.Asset))
         {
             if (asset.Length == 0 || result.ContainsKey(asset)) continue;
             var path = VisualizerMediaStore.Resolve(asset);
@@ -1354,22 +1124,6 @@ public static class GlowPackageService
             catch (GlowSecurityException ex)
             {
                 Log.Write($"[glow] layer picture not exported ({ex.Message})");
-            }
-        }
-        var models = 0;
-        foreach (var asset in v.Stage.Objects.Take(StageLimits.MaxObjects).Where(o => o.Kind == StageKind.Model).Select(o => o.Asset).Distinct())
-        {
-            if (models >= GlowLimits.MaxModels || VisualizerMediaStore.ResolveModel(asset) is not { } path) continue;
-            try
-            {
-                if (new FileInfo(path).Length > GlowLimits.MaxModelBytes) throw new GlowSecurityException(GlowThreat.Size, "The model is too big.");
-                var bytes = File.ReadAllBytes(path);
-                ModelValidator.Validate(new MemoryStream(bytes));
-                result[asset] = ($"model-{++models}.glb", bytes);
-            }
-            catch (GlowSecurityException ex)
-            {
-                Log.Write($"[glow] 3D model not exported ({ex.Message})");
             }
         }
         return result;

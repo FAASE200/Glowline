@@ -41,12 +41,11 @@ public partial class FullscreenWindow
         else SelectLayer(null);
     }
 
-    /// <summary>Opens a tab of the Director by name, and a section of it: "Settings:Quality", "Add:2D".</summary>
+    /// <summary>Opens a tab of the Director by name, and a section of it: "Settings:Ai".</summary>
     public void DebugDirectorTab(string name)
     {
         var parts = name.Split(':');
-        if (parts.Length > 1 && parts[0] == "Add") _addFlat = parts[1] == "2D";
-        else if (parts.Length > 1) _settingsSection = Enum.Parse<SettingsSection>(parts[1]);
+        if (parts.Length > 1) _settingsSection = Enum.Parse<SettingsSection>(parts[1]);
         ShowDirectorTab(Enum.Parse<DirectorTab>(parts[0]));
         RebuildLibrary();
     }
@@ -67,77 +66,13 @@ public partial class FullscreenWindow
         DirectorLibraryScroll.UpdateLayout();
     }
 
-    /// <summary>The snapshot cannot copy a picture that lives in the graphics card: it is lent an ordinary one.</summary>
-    public IDisposable DebugStillStage()
+    public void DebugGuides(bool on) => ShowPictureGuides(on);
+
+    public void DebugSelectLoop(int layer, int key = -1)
     {
-        if (_stage is not { Live: true } stage) return new Restore(() => { });
-        var live = stage.Source;
-        stage.Source = stage.Still();
-        return new Restore(() => stage.Source = live);
-    }
-
-    sealed class Restore(Action undo) : IDisposable
-    {
-        public void Dispose() => undo();
-    }
-
-    /// <summary>Replaces the 3D stage with the given objects.</summary>
-    public void DebugSetStage(Stage3D stage, int select = -1)
-    {
-        Visualizer.Stage = stage;
-        StageStructureChanged(select >= 0 && select < stage.Objects.Count ? stage.Objects[select].Id : null);
-        RefreshDockValues();
-    }
-
-    /// <summary>Pictures per second of the 3D stage and the share of one processor core the app used meanwhile.</summary>
-    public async Task<string> DebugStagePaceAsync(int milliseconds = 3000)
-    {
-        if (_stage is not { } stage) return "no stage";
-        using var process = System.Diagnostics.Process.GetCurrentProcess();
-        var (pictures, cpu, clock) = (stage.Pictures, process.TotalProcessorTime, System.Diagnostics.Stopwatch.StartNew());
-        // The longest wait between two pictures: a verse change must not be felt.
-        double longest = 0, last = 0;
-        var seen = stage.Pictures;
-        void Watch(object? sender, EventArgs e)
-        {
-            if (stage.Pictures == seen) return;
-            seen = stage.Pictures;
-            var at = clock.Elapsed.TotalMilliseconds;
-            if (last > 0) longest = Math.Max(longest, at - last);
-            last = at;
-        }
-        System.Windows.Media.CompositionTarget.Rendering += Watch;
-        await Task.Delay(milliseconds);
-        System.Windows.Media.CompositionTarget.Rendering -= Watch;
-        process.Refresh();
-        var seconds = clock.Elapsed.TotalSeconds;
-        return FormattableString.Invariant($"{(stage.Pictures - pictures) / seconds:F1} pictures/s, longest wait {longest:F0} ms, cpu {(process.TotalProcessorTime - cpu).TotalSeconds / seconds * 100:F0}% of one core, {process.WorkingSet64 >> 20} MB");
-    }
-
-    /// <summary>Feeds the 3D lyrics; null gives them back to the song.</summary>
-    public void DebugStageLyrics(Func<(IReadOnlyList<LrcLine> Lines, double Position)>? probe) => _lyricProbe = probe;
-
-    public bool DebugStageDrawn => _stage is { Live: true, Pictures: > 0 };
-
-    public bool DebugFlatLyricsHidden => _flatLyricsHidden;
-
-    /// <param name="row">An id, "#camera", the place of a 3D object in the list, or "layer" for the last flat one.</param>
-    public void DebugSelectLoop(string row, int key = -1)
-    {
-        if (row == "layer") row = Visualizer.Layers[^1].Id;
-        else if (row.Length < 3 && int.TryParse(row, out var i)) row = Stage.Objects[i].Id;
+        var row = Visualizer.Layers[layer].Id;
         SelectRow(row);
         if (key >= 0 && LoopOf(row) is { } loop) SelectLoopKey(row, loop.Keys[key]);
-    }
-
-    /// <summary>What of the 3D engine is in memory.</summary>
-    public static string DebugEngine()
-    {
-        GC.Collect();
-        using var process = System.Diagnostics.Process.GetCurrentProcess();
-        var modules = process.Modules.Cast<System.Diagnostics.ProcessModule>().Select(m => m.ModuleName.ToLowerInvariant()).ToHashSet();
-        var parts = string.Join('+', AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name ?? "").Where(n => n.StartsWith("Vortice", StringComparison.Ordinal) || n.StartsWith("SharpGen", StringComparison.Ordinal) || n == "LibTessDotNet"));
-        return $"libraries={parts} compiler={modules.Any(m => m.StartsWith("d3dcompiler", StringComparison.Ordinal))} d3d11={modules.Contains("d3d11.dll")} private={process.PrivateMemorySize64 >> 20} MB threads={process.Threads.Count}";
     }
 
     public void DebugDockPage(bool motion)
@@ -147,23 +82,7 @@ public partial class FullscreenWindow
         DirectorInspectorScroll.ScrollToTop();
     }
 
-    public Task DebugImportAsync(string path, bool solid) => ImportFilesAsync(new[] { path }, solid ? ImportAs.Solid : ImportAs.Flat);
-
-    public void DebugEditStage(Action<Stage3D> edit)
-    {
-        edit(Stage);
-        StageStructureChanged(_selectedStageId);
-    }
-
-    public void DebugAddStage(string key)
-    {
-        if (StagePresets.FirstOrDefault(p => p.Key == key) is { } preset) AddStageObject(preset);
-    }
-
-    public string DebugStage() =>
-        $"objects={Stage.Objects.Count} drawn={_stageItems.Count} size={_stageSize.Width}x{_stageSize.Height} live={_stage?.Live} " +
-        $"level={StageQualityService.Choice}/{StageQualityService.Level} best={StageQualityService.Best} gpu={_stage?.Renderer?.GpuMilliseconds:F2}ms " +
-        $"adapter={_stage?.Renderer?.Adapter} measured={StageQualityService.Hardware?.MeasuredMs:F2}ms gaveUp={_stage?.GaveUp} scale={_editorScale:F3}";
+    public Task DebugImportAsync(string path) => ImportPicturesAsync(new[] { path });
 
     public string DebugScene() =>
         $"layers={Visualizer.Layers.Count} items={_scene.Count} selected={_selectedLayerId} director={_directorOpen} demo={_sceneDemo} " +
@@ -195,52 +114,100 @@ public partial class FullscreenWindow
     async Task CheckLoopsAsync(Action<bool, string> check)
     {
         check(_timeline.Rows.Count == 0 && DirectorTimeline.Visibility == Visibility.Collapsed, "without loops there is no timeline");
-        var ball = Stage.Objects[0];
-        SelectStage(ball.Id);
-        SetLoop(ball.Id, LoopAnimation.Create(LoopPreset.Spin, flat: false));
+        var ball = AddSceneLayer(SceneLayerKind.Shape)!;
+        SetLoop(ball.Id, LoopAnimation.Create(LoopPreset.Spin));
         await Task.Delay(600);
         check(_timeline.Rows.Count == 1 && DirectorTimeline.Visibility == Visibility.Visible, "the first loop brings the timeline");
-        System.Numerics.Matrix4x4 World(StageObject o) => _stageItems.FirstOrDefault(i => i.Object == o).World;
-        var turned = World(ball);
+        double Angle() => _scene[ball.Id].Rotate.Angle;
+        var turned = Angle();
         await Task.Delay(300);
-        check(turned != World(ball), "a loop plays while the song is paused");
+        check(turned != Angle(), "a loop plays while the song is paused");
         ToggleLoops();
         await Task.Delay(120);
-        turned = World(ball);
+        turned = Angle();
         await Task.Delay(300);
-        check(turned == World(ball), "its own button stops it");
+        check(turned == Angle(), "its own button stops it");
         GoToMoment(ball.Loop!, 0.5);
         AddLoopKeyHere();
-        check(ball.Loop!.Keys.Count == 3 && SelectedLoopKey is { At: > 0.49 and < 0.51 } middle && Math.Abs(middle.RotationY - 180) < 2, "a new key takes the pose of its moment");
+        check(ball.Loop!.Keys.Count == 3 && SelectedLoopKey is { At: > 0.49 and < 0.51 } middle && Math.Abs(middle.RotationZ - 180) < 2, "a new key takes the pose of its moment");
         var place = ball.X;
         check(DebugKey(Key.Right) && ball.X == place && SelectedLoopKey!.X > 0, "with a key in use the arrows move the key, not the element");
-        _keyDragStart = SelectedLoopKey!.Clone();
-        check(DragStageKey(new System.Numerics.Vector3(1, 0, 0), 2, 0, 0, 0) && SelectedLoopKey is { X: > 1, Scale: 2 } && ball.Scale != 2, "and so does a drag");
         check(_dockHasKey, "the inspector has the values of the key");
-        check(DebugKey(Key.Delete) && ball.Loop.Keys.Count == 2 && Stage.Objects.Contains(ball), "Delete removes the key and not the element");
+        check(DebugKey(Key.Delete) && ball.Loop.Keys.Count == 2 && Visualizer.Layers.Contains(ball), "Delete removes the key and not the element");
         ToggleLoops();
         check(LoopsRun, "and the loops go on");
-        SetLoop(RowCamera, CameraLoop(LoopPreset.Orbit));
-        await Task.Delay(300);
-        var view = _stageView.Eye;
-        await Task.Delay(300);
-        check(view != _stageView.Eye && _timeline.Rows.Count == 2, "the camera has a loop too");
-        SetLoop(RowCamera, null);
 
-        // Flat layers have the same loops.
         var flat = AddSceneLayer(SceneLayerKind.Shape, "", 1)!;
-        SetLoop(flat.Id, LoopAnimation.Create(LoopPreset.Slide, flat: true));
+        SetLoop(flat.Id, LoopAnimation.Create(LoopPreset.Slide));
         await Task.Delay(300);
         var (from, x) = (_scene[flat.Id].Move.X, flat.X);
         await Task.Delay(300);
-        check(Math.Abs(_scene[flat.Id].Move.X - from) > 1 && flat.X == x, "a flat layer moves with its loop and keeps its place");
+        check(_timeline.Rows.Count == 2 && Math.Abs(_scene[flat.Id].Move.X - from) > 1 && flat.X == x, "an element moves with its loop and keeps its place");
         SelectLoopKey(flat.Id, flat.Loop!.Keys[1]);
         await Task.Delay(120);
         check(Math.Abs(_scene[flat.Id].Move.X - flat.Loop.Keys[1].X * VisualizerLayer.ActualWidth) < 1.5, "a picked key is what the picture shows");
         DeleteSceneLayer(flat.Id);
-        SetLoop(ball.Id, null);
+        DeleteSceneLayer(ball.Id);
         await Task.Delay(400);
         check(_timeline.Rows.Count == 0 && DirectorTimeline.Visibility == Visibility.Collapsed, "without the last loop the timeline goes away");
+    }
+
+    /// <summary>The strip over the picture: lining up, snapping and the guides; and every tile of the Add tab.</summary>
+    async Task CheckToolsAsync(Action<bool, string> check)
+    {
+        bool Near(double a, double b) => Math.Abs(a - b) < 1e-6;
+        SelectLayer(null);
+        check(!DirectorAlignTools.IsEnabled, "with nothing selected there is nothing to line up");
+        var box = AddSceneLayer(SceneLayerKind.Shape)!;
+        (box.Width, box.Height, box.X, box.Y) = (0.2, 0.1, 0.4, 0.4);
+        check(DirectorAlignTools.IsEnabled, "a new element can be lined up");
+        AlignSelected(AlignTo.Left);
+        AlignSelected(AlignTo.Bottom);
+        check(Near(box.X, 0.1) && Near(box.Y, 0.95), $"left and bottom ({box.X}, {box.Y})");
+        AlignSelected(AlignTo.Right);
+        AlignSelected(AlignTo.Top);
+        check(Near(box.X, 0.9) && Near(box.Y, 0.05), $"right and top ({box.X}, {box.Y})");
+        AlignSelected(AlignTo.Center);
+        AlignSelected(AlignTo.Middle);
+        check(Near(box.X, 0.5) && Near(box.Y, 0.5), $"center and middle ({box.X}, {box.Y})");
+        box.Rotation = 90;
+        AlignSelected(AlignTo.Left);
+        var aspect = VisualizerCanvas.ActualWidth / VisualizerCanvas.ActualHeight;
+        check(Math.Abs(box.X - 0.05 / aspect) < 1e-6, $"a turned element is lined up by what is seen ({box.X})");
+        box.Locked = true;
+        var kept = box.X;
+        AlignSelected(AlignTo.Right);
+        check(box.X == kept, "a locked element stays");
+        ShowPictureGuides(true);
+        var (at, guide) = SnapAxis(1 / 3.0 + 0.001, 0, VisualizerCanvas.ActualWidth, "", horizontal: true);
+        check(GuidesShown && _pictureGuides!.Children.Count == 12 && Near(at, 1 / 3.0) && guide is not null, "with the guides things snap to the thirds");
+        check(CaptureVisualizerPreview() is { Length: > 500 } && GuidesShown, "the picture of a design is taken without the guides");
+        ShowPictureGuides(false);
+        check(!GuidesShown, "and they can be hidden");
+        DeleteSceneLayer(box.Id);
+
+        OpenVisualizerMenu(VisualizerMenuKind.Lyrics);
+        var (x, y) = (Visualizer.LyricsX, Visualizer.LyricsY);
+        AlignSelected(AlignTo.Left);
+        check(DirectorAlignTools.IsEnabled && Near(Visualizer.LyricsX, Visualizer.LyricsWidthPercent / 200), "the lyrics can be lined up too");
+        (Visualizer.LyricsX, Visualizer.LyricsY) = (x, y);
+        OnVisualizerEdited(reloadBackground: false);
+        CloseVisualizerMenu();
+
+        ShowDirectorTab(DirectorTab.Add);
+        RebuildLibrary();
+        var tiles = DirectorDynamic.Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().SelectMany(g => g.Children.OfType<System.Windows.Controls.Button>()).ToList();
+        // The picture of the user opens a dialog and the last two belong to the song.
+        var own = tiles.Where(t => !Equals(t.ToolTip, Localization.Loc.T("SceneKindImage"))).SkipLast(2).ToList();
+        check(tiles.Count == own.Count + 3 && own.Count == 17, $"the Add tab has its tiles ({tiles.Count}, {own.Count})");
+        foreach (var tile in own)
+        {
+            var had = Visualizer.Layers.Count;
+            tile.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            check(Visualizer.Layers.Count == had + 1 && _scene.ContainsKey(Visualizer.Layers[^1].Id), $"the tile '{tile.ToolTip}' adds one element");
+            if (SelectedLayer is { } added) DeleteSceneLayer(added.Id);
+        }
+        await Task.Delay(50);
     }
 
     /// <summary>Exercises the builder end to end and returns what went wrong (empty when everything held).</summary>
@@ -322,56 +289,8 @@ public partial class FullscreenWindow
         Check(Math.Abs(Visualizer.Layers[0].Opacity - 0.4) < 1e-6, "redo applies the opacity again");
         UndoVisualizer();
 
-        // 3D: add, pick on the picture, move with the keys, hide in a part of the song, duplicate, delete.
-        DebugAddStage("StageSphere");
-        // The engine was not loaded until now: the first picture takes a moment.
-        for (var i = 0; i < 40 && _stageItems.Count == 0; i++) await Task.Delay(100);
-        await Task.Delay(300);
-        Check(SelectedStageObject is not null && _stage is not null, "a 3D object is added and selected");
-        Check(_stage is { GaveUp: false } && _stageItems.Count == 1, "the 3D object is drawn: " + DebugStage());
-        var middle = new Point(VisualizerLayer.ActualWidth / 2, VisualizerLayer.ActualHeight / 2);
-        Check(PickStage(middle) == _selectedStageId, "a click in the middle finds the sphere");
-        Check(PickStage(new Point(4, 4)) is null, "a click in the corner finds nothing");
-        var ball = SelectedStageObject!;
-        var ballX = ball.X;
-        Check(DebugKey(Key.Right) && ball.X > ballX, "the arrow key moves the 3D object");
-        DuplicateStageObject(ball.Id);
-        Check(Stage.Objects.Count == 2 && _selectedStageId != ball.Id, "a 3D object is duplicated");
         await CheckLoopsAsync(Check);
-        SelectRow(RowCamera);
-        Check(_cameraSelected && SelectedStageObject is null, "the camera is selected in the timeline");
-        SelectStage(Stage.Objects[1].Id);
-        Check(!_cameraSelected, "and left when something else is");
-        DeleteStageObject(Stage.Objects[1].Id);
-        DeleteStageObject(Stage.Objects[0].Id);
-        Check(!Stage.HasObjects && _stage is null, "without 3D objects the engine is gone");
-
-        // 3D lyrics: only once, they take the place of the flat ones and give it back.
-        // (Changes closer than a moment are one undo step, hence the waits.)
-        await Task.Delay(1200);
-        DebugAddStage("StageLyrics");
-        await Task.Delay(1200);
-        var solid = Stage.Lyrics;
-        Check(solid is not null && _selectedStageId == solid.Id && _stageItems.Count > 0, "the 3D lyrics are added and drawn: " + DebugStage());
-        Check(_flatLyricsHidden && VisualizerLyricsHandle.Visibility == Visibility.Collapsed, "the flat lyrics step aside");
-        Check(_gizmo!.Scene.Shown, "the 3D lyrics have handles");
-        Check(PickStage(middle) == solid?.Id, "a click in the middle finds the lyrics");
-        DebugAddStage("StageLyrics");
-        if (solid is not null) DuplicateStageObject(solid.Id);
-        Check(Stage.Objects.Count == 1, "there is only one of them");
-        if (solid is not null) solid.HideFlat = false;
-        await Task.Delay(200);
-        Check(!_flatLyricsHidden, "both kinds of lyrics can be shown");
-        if (solid is not null) solid.HideFlat = true;
-        await Task.Delay(200);
-        Check(_flatLyricsHidden, "and the flat ones hidden again");
-        UndoVisualizer();
-        await Task.Delay(400);
-        Check(!Stage.HasObjects && !_flatLyricsHidden && VisualizerLyricsFx.Opacity == 1, $"undo brings the flat lyrics back (objects {Stage.Objects.Count}, hidden {_flatLyricsHidden})");
-        DebugAddStage("StageLyrics");
-        await Task.Delay(500);
-        if (Stage.Lyrics is { } gone) DeleteStageObject(gone.Id);
-        Check(!Stage.HasObjects && !_flatLyricsHidden && VisualizerLyricsHandle.Visibility == Visibility.Visible, "deleting them brings the flat lyrics back");
+        await CheckToolsAsync(Check);
 
         // The interface tokens the menus are drawn with.
         var app = Application.Current.Resources;
@@ -400,17 +319,16 @@ public partial class FullscreenWindow
     {
         var fail = new List<string>();
         var looped = Visualizer.Layers[0];
-        SetLoop(looped.Id, LoopAnimation.Create(LoopPreset.Pulse, flat: true));
-        foreach (var (width, height, free) in new[] { (1920d, 1080d, false), (1920d, 1080d, true), (1600d, 900d, true), (1366d, 768d, true), (1280d, 720d, false), (1280d, 720d, true), (960d, 680d, false), (960d, 680d, true) })
+        SetLoop(looped.Id, LoopAnimation.Create(LoopPreset.Pulse));
+        foreach (var (width, height) in new[] { (1920d, 1080d), (1600d, 900d), (1366d, 768d), (1280d, 720d), (960d, 680d) })
         {
-            SetView3D(free);
             DebugResize(width, height);
             await Task.Delay(400);
             UpdateLayout();
             var parts = new (string Name, FrameworkElement Element)[]
             {
-                ("picture", free ? DirectorViewport : VisualizerLayer), ("library", DirectorLibrary), ("inspector", DirectorInspector), ("timeline", DirectorTimeline),
-                ("tools", DirectorTools), ("view tools", DirectorViewSide), ("play button", DirectorPlayButton), ("done button", VisualizerDoneButton), ("time", DirectorTime),
+                ("picture", VisualizerLayer), ("library", DirectorLibrary), ("inspector", DirectorInspector), ("timeline", DirectorTimeline),
+                ("tools", DirectorTools), ("motion button", DirectorMotionButton), ("play button", DirectorPlayButton), ("done button", VisualizerDoneButton), ("time", DirectorTime),
             };
             var window = new Rect(0, 0, VisualizerLayer.ActualWidth, VisualizerLayer.ActualHeight);
             for (var i = 0; i < parts.Length; i++)
@@ -424,7 +342,6 @@ public partial class FullscreenWindow
             OpenSettingsPanel();
             if (_settingsPanelOpen) fail.Add($"the quick settings opened over the Director at {width}");
         }
-        SetView3D(false);
         SetLoop(looped.Id, null);
         DebugResize(1600, 900);
         await Task.Delay(300);

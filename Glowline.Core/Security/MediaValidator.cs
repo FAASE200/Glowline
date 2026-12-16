@@ -28,6 +28,16 @@ public static class MediaValidator
         _ => null,
     };
 
+    /// <summary>A 3D model is not used any more, so it only has to be what it says, with nothing after its end.</summary>
+    static MediaInfo OldModel(Stream s)
+    {
+        var head = new byte[12];
+        s.Position = 0;
+        if (s.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) < head.Length || BitConverter.ToUInt32(head, 0) != 0x46546C67 || BitConverter.ToUInt32(head, 8) != s.Length)
+            throw Bad("A 3D model is damaged.");
+        return new MediaInfo(GlowMediaKind.Model, 0, 0, 0);
+    }
+
     public static MediaInfo Validate(GlowMediaKind kind, Stream s)
     {
         if (s.Length == 0) throw Bad("An empty file cannot be media.");
@@ -41,7 +51,7 @@ public static class MediaValidator
             GlowMediaKind.Mp4 => Mp4(s),
             GlowMediaKind.WebM => WebM(s),
             GlowMediaKind.Font => FontValidator.Validate(s),
-            GlowMediaKind.Model => ModelValidator.Validate(s),
+            GlowMediaKind.Model => OldModel(s),
             _ => throw Bad("Unsupported media type."),
         };
     }

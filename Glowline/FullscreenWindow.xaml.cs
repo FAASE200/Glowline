@@ -237,7 +237,6 @@ public partial class FullscreenWindow : Window
             _idleTimer.Stop();
             StopAnimated();
             UnloadVisualizerBackground();
-            CloseStage();
         };
 
         PrevButton.Click += async (_, __) => await _media.SkipPreviousAsync();
@@ -912,8 +911,8 @@ public partial class FullscreenWindow : Window
         if (App.LowResources && (now - _lastFrame).TotalMilliseconds < 15.5) return;
 
         // Paused: nothing moves much, so there's no need to run at monitor speed.
-        // A live 3D stage and the loops have motion of their own, which would stutter at that pace.
-        if (!_lyrics.IsPlaying && _stage is not { Live: true } && !AnyLoop && (now - _lastFrame).TotalMilliseconds < 50) return;
+        // The loops have motion of their own, which would stutter at that pace.
+        if (!_lyrics.IsPlaying && !AnyLoop && (now - _lastFrame).TotalMilliseconds < 50) return;
 
         // The user's frame rate limit (automatic = half of a fast screen's refresh rate: every property the lyrics
         // change makes WPF compose the whole view again, so on 120-240 Hz screens the full rate doubles the work).
@@ -922,10 +921,7 @@ public partial class FullscreenWindow : Window
         {
             // Due times advance by a fixed step, so the average rate is exact even when it is not a divisor of the refresh rate.
             if ((now - _frameDue).TotalMilliseconds < -FrameRate.RefreshMs)
-            {
-                _stage?.KeepRhythm();
                 return;
-            }
             _frameDue = _frameDue.AddMilliseconds(frameMs);
             if ((now - _frameDue).TotalMilliseconds > frameMs) _frameDue = now.AddMilliseconds(frameMs);
         }

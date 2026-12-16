@@ -9,7 +9,7 @@ using Glowline.Models;
 
 namespace Glowline.Services;
 
-public sealed record VisualizerLibraryEntry(string Id, string Name, byte[]? PreviewPng, DateTime SavedAt, bool Has3D = false);
+public sealed record VisualizerLibraryEntry(string Id, string Name, byte[]? PreviewPng, DateTime SavedAt);
 
 /// <summary>
 /// The user's saved visualizers: each one is a .glow package holding the
@@ -46,7 +46,7 @@ public sealed class VisualizerLibraryService
         var id = NewId();
         var target = Path.Combine(LibraryDirectory, id + ".glow");
         var clean = await ExportAsync(name, visualizer, previewPng, target, ct).ConfigureAwait(false);
-        return new VisualizerLibraryEntry(id, clean, previewPng, File.GetLastWriteTimeUtc(target), visualizer.Stage.HasObjects);
+        return new VisualizerLibraryEntry(id, clean, previewPng, File.GetLastWriteTimeUtc(target));
     }
 
     /// <summary>Writes a visualizer as a .glow file anywhere (to share it); returns the name it got.</summary>
@@ -77,7 +77,7 @@ public sealed class VisualizerLibraryService
         var target = Path.Combine(LibraryDirectory, id + ".glow");
         await Task.Run(() => File.Copy(path, target), ct).ConfigureAwait(false);
         File.SetLastWriteTimeUtc(target, DateTime.UtcNow);
-        return new VisualizerLibraryEntry(id, CleanName(pkg.Profile.Name), pkg.PreviewPng, File.GetLastWriteTimeUtc(target), pkg.Profile.Visualizer.Stage.HasObjects);
+        return new VisualizerLibraryEntry(id, CleanName(pkg.Profile.Name), pkg.PreviewPng, File.GetLastWriteTimeUtc(target));
     }
 
     /// <summary>Gives a saved visualizer a new name (its settings and files stay the same).</summary>
@@ -128,7 +128,7 @@ public sealed class VisualizerLibraryService
             {
                 var pkg = await GlowPackageService.ImportAsync(file, ct, includeBackground: false).ConfigureAwait(false);
                 result.Add(new VisualizerLibraryEntry(Path.GetFileNameWithoutExtension(file), pkg.Profile.Name,
-                    pkg.PreviewPng, File.GetLastWriteTimeUtc(file), pkg.Profile.Visualizer.Stage.HasObjects));
+                    pkg.PreviewPng, File.GetLastWriteTimeUtc(file)));
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or UnauthorizedAccessException)

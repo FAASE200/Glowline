@@ -1,5 +1,3 @@
-using System.Numerics;
-
 namespace Glowline.Models;
 
 // Saved as numbers: new values go at the end.
@@ -10,12 +8,12 @@ public enum LoopEase { Smooth, Flow, Linear, Hold, In, Out }
 public enum LoopPreset { Spin, Tumble, Float, Swing, Pulse, Bounce, Orbit, Blink, Shake, Slide }
 
 /// <summary>Where an element is at one moment of its loop: an offset from the place it has in the design.</summary>
-/// <param name="X">Stage units in 3D, a share of the picture on a flat layer.</param>
+/// <param name="X">A share of the width of the picture; Y, of its height.</param>
 /// <param name="Scale">Multiplies its size.</param>
 /// <param name="Opacity">Multiplies how visible it is.</param>
-public readonly record struct LoopPose(double X, double Y, double Z, double RotationX, double RotationY, double RotationZ, double Scale, double Opacity, double Glow)
+public readonly record struct LoopPose(double X, double Y, double RotationX, double RotationY, double RotationZ, double Scale, double Opacity, double Glow)
 {
-    public static readonly LoopPose Rest = new(0, 0, 0, 0, 0, 0, 1, 1, 0);
+    public static readonly LoopPose Rest = new(0, 0, 0, 0, 0, 1, 1, 0);
 }
 
 /// <summary>One diamond of the timeline: the whole pose at a moment of the loop, and how it goes on from there.</summary>
@@ -26,7 +24,6 @@ public sealed class LoopKey
     public LoopEase Ease { get; set; } = LoopEase.Smooth;
     public double X { get; set; }
     public double Y { get; set; }
-    public double Z { get; set; }
     public double RotationX { get; set; }
     public double RotationY { get; set; }
     public double RotationZ { get; set; }
@@ -34,13 +31,13 @@ public sealed class LoopKey
     public double Opacity { get; set; } = 1;
     public double Glow { get; set; }
 
-    public LoopPose Pose => new(X, Y, Z, RotationX, RotationY, RotationZ, Scale, Opacity, Glow);
+    public LoopPose Pose => new(X, Y, RotationX, RotationY, RotationZ, Scale, Opacity, Glow);
 
     public LoopKey Clone() => (LoopKey)MemberwiseClone();
 
     public void Set(in LoopPose p)
     {
-        (X, Y, Z, RotationX, RotationY, RotationZ) = (Math.Round(p.X, 4), Math.Round(p.Y, 4), Math.Round(p.Z, 4), Math.Round(p.RotationX, 2), Math.Round(p.RotationY, 2), Math.Round(p.RotationZ, 2));
+        (X, Y, RotationX, RotationY, RotationZ) = (Math.Round(p.X, 4), Math.Round(p.Y, 4), Math.Round(p.RotationX, 2), Math.Round(p.RotationY, 2), Math.Round(p.RotationZ, 2));
         (Scale, Opacity, Glow) = (Math.Round(p.Scale, 4), Math.Round(p.Opacity, 4), Math.Round(p.Glow, 4));
     }
 
@@ -50,7 +47,6 @@ public sealed class LoopKey
         At = LoopLimits.At.Clamp(At);
         X = LoopLimits.Offset.Clamp(X);
         Y = LoopLimits.Offset.Clamp(Y);
-        Z = LoopLimits.Offset.Clamp(Z);
         RotationX = LoopLimits.Turn.Clamp(RotationX);
         RotationY = LoopLimits.Turn.Clamp(RotationY);
         RotationZ = LoopLimits.Turn.Clamp(RotationZ);
@@ -68,7 +64,7 @@ public static class LoopLimits
     public static readonly StudioRange Seconds = new(0.2, 60, 4);
     public static readonly StudioRange Shift = new(0, 1, 0);
     public static readonly StudioRange At = new(0, 1, 0);
-    public static readonly StudioRange Offset = new(-16, 16, 0);
+    public static readonly StudioRange Offset = new(-4, 4, 0);
     public static readonly StudioRange Turn = new(-3600, 3600, 0);
     public static readonly StudioRange Scale = new(0.01, 10, 1);
     public static readonly StudioRange Opacity = new(0, 1, 1);
@@ -77,7 +73,7 @@ public static class LoopLimits
 
 /// <summary>
 /// An animation that repeats forever on a clock of its own: it has a length and keys, and nothing to do with the
-/// song. The same one moves flat layers, 3D objects and the 3D camera.
+/// song.
 /// </summary>
 public sealed class LoopAnimation
 {
@@ -173,7 +169,7 @@ public sealed class LoopAnimation
     static LoopPose Mix(in LoopPose a, in LoopPose b, double t)
     {
         double M(double x, double y) => x + (y - x) * t;
-        return new(M(a.X, b.X), M(a.Y, b.Y), M(a.Z, b.Z), M(a.RotationX, b.RotationX), M(a.RotationY, b.RotationY), M(a.RotationZ, b.RotationZ),
+        return new(M(a.X, b.X), M(a.Y, b.Y), M(a.RotationX, b.RotationX), M(a.RotationY, b.RotationY), M(a.RotationZ, b.RotationZ),
             M(a.Scale, b.Scale), M(a.Opacity, b.Opacity), M(a.Glow, b.Glow));
     }
 
@@ -189,7 +185,7 @@ public sealed class LoopAnimation
             var to = after > 0 ? (vq - va) / (length + after) : straight;
             return h0 * va + h1 * length * from + h2 * vb + h3 * length * to;
         }
-        return new(C(p.X, a.X, b.X, q.X), C(p.Y, a.Y, b.Y, q.Y), C(p.Z, a.Z, b.Z, q.Z),
+        return new(C(p.X, a.X, b.X, q.X), C(p.Y, a.Y, b.Y, q.Y), 
             C(p.RotationX, a.RotationX, b.RotationX, q.RotationX), C(p.RotationY, a.RotationY, b.RotationY, q.RotationY), C(p.RotationZ, a.RotationZ, b.RotationZ, q.RotationZ),
             Math.Max(LoopLimits.Scale.Min, C(p.Scale, a.Scale, b.Scale, q.Scale)), Math.Clamp(C(p.Opacity, a.Opacity, b.Opacity, q.Opacity), 0, 1),
             Math.Max(0, C(p.Glow, a.Glow, b.Glow, q.Glow)));
@@ -221,8 +217,8 @@ public sealed class LoopAnimation
         if (from <= to) key.At = Math.Round(Math.Clamp(at, from, to), 4);
     }
 
-    /// <summary>A ready-made loop. On a flat layer distances are shares of the picture and the turns stay flat.</summary>
-    public static LoopAnimation Create(LoopPreset preset, bool flat)
+    /// <summary>A ready-made loop. Distances are shares of the picture.</summary>
+    public static LoopAnimation Create(LoopPreset preset)
     {
         static LoopKey K(double at, LoopEase ease, Action<LoopKey>? set = null)
         {
@@ -231,44 +227,30 @@ public sealed class LoopAnimation
             return key;
         }
         LoopAnimation Of(double seconds, params LoopKey[] keys) => new() { Seconds = seconds, Keys = keys.ToList() };
-        // A share of the picture is about 4.5 units of the stage, and it grows down instead of up.
-        var (x, y) = flat ? (0.16, -0.22) : (1.0, 1.0);
         const LoopEase smooth = LoopEase.Smooth, flow = LoopEase.Flow, linear = LoopEase.Linear;
         switch (preset)
         {
             case LoopPreset.Spin:
-                return flat ? Of(6, K(0, linear), K(1, linear, k => k.RotationZ = 360)) : Of(6, K(0, linear), K(1, linear, k => k.RotationY = 360));
+                return Of(6, K(0, linear), K(1, linear, k => k.RotationZ = 360));
             case LoopPreset.Tumble:
-                return flat ? Of(4, K(0, smooth), K(0.5, smooth, k => k.RotationZ = 180), K(1, smooth, k => k.RotationZ = 360))
-                    : Of(8, K(0, linear), K(1, linear, k => (k.RotationX, k.RotationY) = (360, 720)));
+                return Of(4, K(0, smooth), K(0.5, smooth, k => k.RotationY = 180), K(1, smooth, k => k.RotationY = 360));
             case LoopPreset.Float:
-                return Of(4, K(0, smooth, k => k.Y = -0.15 * y), K(0.5, smooth, k => (k.Y, k.RotationZ) = (0.15 * y, 3)));
+                return Of(4, K(0, smooth, k => k.Y = 0.033), K(0.5, smooth, k => (k.Y, k.RotationZ) = (-0.033, 3)));
             case LoopPreset.Swing:
                 return Of(3, K(0, smooth, k => k.RotationZ = -18), K(0.5, smooth, k => k.RotationZ = 18));
             case LoopPreset.Pulse:
                 return Of(1.2, K(0, smooth), K(0.5, smooth, k => k.Scale = 1.18));
             case LoopPreset.Bounce:
-                return Of(1, K(0, LoopEase.Out), K(0.5, LoopEase.In, k => k.Y = 0.8 * y));
+                return Of(1, K(0, LoopEase.Out), K(0.5, LoopEase.In, k => k.Y = -0.176));
             case LoopPreset.Orbit:
-                return flat
-                    ? Of(6, K(0, flow, k => k.X = x), K(0.25, flow, k => k.Y = 0.12), K(0.5, flow, k => k.X = -x), K(0.75, flow, k => k.Y = -0.12))
-                    : Of(6, K(0, flow, k => k.Z = 1.2), K(0.25, flow, k => k.X = 1.6), K(0.5, flow, k => k.Z = -1.2), K(0.75, flow, k => k.X = -1.6));
+                return Of(6, K(0, flow, k => k.X = 0.16), K(0.25, flow, k => k.Y = 0.12), K(0.5, flow, k => k.X = -0.16), K(0.75, flow, k => k.Y = -0.12));
             case LoopPreset.Blink:
                 return Of(2, K(0, smooth), K(0.5, smooth, k => k.Opacity = 0.1));
             case LoopPreset.Shake:
-                return Of(0.5, K(0, linear), K(0.2, linear, k => (k.X, k.RotationZ) = (0.08 * x, 2)), K(0.4, linear, k => (k.X, k.Y) = (-0.07 * x, 0.05 * y)),
-                    K(0.6, linear, k => (k.X, k.RotationZ) = (0.05 * x, -2)), K(0.8, linear, k => (k.X, k.Y) = (-0.05 * x, -0.04 * y)));
+                return Of(0.5, K(0, linear), K(0.2, linear, k => (k.X, k.RotationZ) = (0.0128, 2)), K(0.4, linear, k => (k.X, k.Y) = (-0.0112, -0.011)),
+                    K(0.6, linear, k => (k.X, k.RotationZ) = (0.008, -2)), K(0.8, linear, k => (k.X, k.Y) = (-0.008, 0.0088)));
             default:
-                return Of(5, K(0, smooth, k => k.X = -1.5 * x), K(0.5, smooth, k => k.X = 1.5 * x));
+                return Of(5, K(0, smooth, k => k.X = -0.24), K(0.5, smooth, k => k.X = 0.24));
         }
-    }
-
-    /// <summary>Puts the pose of this moment on an object of the stage.</summary>
-    public static Matrix4x4 Place(in Matrix4x4 world, in LoopPose p)
-    {
-        const double deg = Math.PI / 180;
-        static float Turn(double degrees) => (float)(degrees % 360 * deg);
-        return Matrix4x4.CreateScale((float)p.Scale) * Matrix4x4.CreateRotationX(Turn(p.RotationX)) * Matrix4x4.CreateRotationY(Turn(p.RotationY))
-            * Matrix4x4.CreateRotationZ(Turn(p.RotationZ)) * world * Matrix4x4.CreateTranslation((float)p.X, (float)p.Y, (float)p.Z);
     }
 }

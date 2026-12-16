@@ -70,7 +70,7 @@ public partial class FullscreenWindow
             DockColor(body, "SceneBorderColor", () => l.BorderColor, hex => { l.BorderColor = hex; Edited(); });
         });
         Section(host, SectionParts, false, body => BuildMoments(body, () => l.Moments, m => { l.Moments = m; SceneLayerEdited(l, restyle: false); RebuildTimeline(); }));
-        Section(host, SectionMotion, false, body => BuildLoopEditor(body, l.Id, LoopOwner.Layer));
+        Section(host, SectionMotion, false, body => BuildLoopEditor(body, l.Id));
         Section(host, "SceneSectionReactions", false, body => BuildReactions(body, l.Reactions, LayerReactionTargets, () => SceneLayerEdited(l, restyle: false)));
         BuildElementActions(host, () => DuplicateSceneLayer(l.Id), () => DeleteSceneLayer(l.Id));
     }
@@ -108,7 +108,9 @@ public partial class FullscreenWindow
         if (open) build(host);
     }
 
-    /// <summary>Two or three numbers that go together, in one row, with the colors of the axes.</summary>
+    static readonly Color[] AxisColors = { Color.FromRgb(0xF2, 0x4B, 0x5E), Color.FromRgb(0x7E, 0xC2, 0x2E) };
+
+    /// <summary>Two numbers that go together, in one row, with the colors of the axes.</summary>
     void VizVector(Panel parent, string key, double min, double max, Func<double, string> format, string[] names, Func<double>[] get, Action<double>[] set, double step = 1, double perPixel = 1, string? tipKey = null)
     {
         var row = new Grid { Margin = new Thickness(0, 2, 0, 0) };
@@ -121,7 +123,7 @@ public partial class FullscreenWindow
         for (var i = 0; i < names.Length; i++)
         {
             var (read, write) = (get[i], set[i]);
-            var field = new Controls.NumberField(names[i], min, max, format, bar: false, axis: Controls.StageGizmo.AxisColors[i]) { Step = step, PerPixel = perPixel, Margin = new Thickness(i == 0 ? 0 : 3, 4, 0, 0) };
+            var field = new Controls.NumberField(names[i], min, max, format, bar: false, axis: AxisColors[i]) { Step = step, PerPixel = perPixel, Margin = new Thickness(i == 0 ? 0 : 3, 4, 0, 0) };
             field.Changed += v => { if (!_loadingVisualizerMenu) write(v); };
             _visualizerLoaders.Add(() => field.Value = read());
             Grid.SetColumn(field, i + 1);

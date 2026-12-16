@@ -187,45 +187,6 @@ public static class VisualizerMediaStore
         return name;
     }
 
-    // ------------------------------------------------------------------
-    // 3D models: whatever the user brings is kept as one plain .glb
-
-    /// <summary>Returns the name unchanged when it is the plain name of a stored model; otherwise "".</summary>
-    public static string SanitizeModelName(string? fileName)
-    {
-        var name = fileName?.Trim() ?? "";
-        if (name.Length is < 5 or > 96 || name.Contains("..") || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.IndexOfAny(new[] { '/', '\\', ':', '#' }) >= 0) return "";
-        return name.EndsWith(".glb", StringComparison.OrdinalIgnoreCase) ? name : "";
-    }
-
-    /// <summary>Full path of a stored model, or null when it is missing.</summary>
-    public static string? ResolveModel(string? fileName)
-    {
-        var name = SanitizeModelName(fileName);
-        if (name.Length == 0) return null;
-        var path = Path.Combine(Directory, name);
-        return File.Exists(path) ? path : null;
-    }
-
-    /// <summary>Opens a model file of the user and keeps only what is drawn of it. Throws <see cref="ModelException"/> when it can't.</summary>
-    public static Task<string> ImportModelAsync(string path, IModelPictures pictures) =>
-        Task.Run(() => StoreModel(ModelReader.ReadFile(path, pictures)));
-
-    /// <summary>Writes a model into the media folder (hash-named) and returns its stored name.</summary>
-    public static string StoreModel(SolidModel model)
-    {
-        var bytes = GltfFile.Write(model);
-        System.IO.Directory.CreateDirectory(Directory);
-        var name = "model-" + Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant()[..24] + ".glb";
-        var final = Path.Combine(Directory, name);
-        if (File.Exists(final)) return name;
-        var temp = Path.Combine(Directory, $".incoming-{Guid.NewGuid():N}.tmp");
-        File.WriteAllBytes(temp, bytes);
-        try { File.Move(temp, final); }
-        catch (IOException) when (File.Exists(final)) { File.Delete(temp); }
-        return name;
-    }
-
     public static bool IsHexColor(string? value)
     {
         if (value is null || value.Length is not (7 or 9) || value[0] != '#') return false;

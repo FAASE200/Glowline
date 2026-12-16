@@ -210,7 +210,7 @@ public partial class FullscreenWindow
             return;
         }
 
-        VisualizerLayer.Visibility = _view3D && _directorOpen ? Visibility.Hidden : Visibility.Visible;
+        VisualizerLayer.Visibility = Visibility.Visible;
         // The regular layouts are fully covered: collapsing them keeps WPF
         // from drawing (and the animated cover from decoding) what nobody sees.
         DarkLayout.Visibility = Visibility.Collapsed;
@@ -911,7 +911,7 @@ public partial class FullscreenWindow
         _visualizerEditing = true;
         StartVisualizerUndo();
         LyricsHost.IsHitTestVisible = false;
-        VisualizerLyricsHandle.Visibility = _flatLyricsHidden ? Visibility.Collapsed : Visibility.Visible;
+        VisualizerLyricsHandle.Visibility = Visibility.Visible;
         VisualizerCreditsHandle.Visibility = Visibility.Visible;
         VisualizerBackgroundHit.IsHitTestVisible = true;
         HintText.Visibility = Visibility.Collapsed;
@@ -928,7 +928,6 @@ public partial class FullscreenWindow
     void EndVisualizerEditing(bool persist = true)
     {
         if (!_visualizerEditing) return;
-        EndHandling(keep: true);
         _visualizerEditing = false;
         _lyricsDragging = false;
         CloseVisualizerMenu();

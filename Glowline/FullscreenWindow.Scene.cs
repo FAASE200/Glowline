@@ -118,7 +118,6 @@ public partial class FullscreenWindow
         }
         foreach (var id in _scene.Keys.Where(k => !alive.Contains(k)).ToList())
             RemoveSceneItem(_scene[id]);
-        SyncStage();
         LayoutScene();
     }
 
@@ -126,7 +125,6 @@ public partial class FullscreenWindow
     {
         foreach (var item in _scene.Values.ToList()) RemoveSceneItem(item);
         _scene.Clear();
-        SyncStage();
     }
 
     void RemoveSceneItem(SceneItem item)
@@ -363,8 +361,6 @@ public partial class FullscreenWindow
     void SetSceneArt(BitmapSource art)
     {
         _sceneArt = art;
-        _stage?.SetCover(art);
-        _stageDirty = true;
         foreach (var item in _scene.Values)
         {
             if (item.Layer.Kind != SceneLayerKind.Cover) continue;
@@ -383,7 +379,7 @@ public partial class FullscreenWindow
         if (w < 1 || h < 1) return;
         var k = h / 1080.0;
         foreach (var item in _scene.Values) LayoutSceneItem(item, w, h, k);
-        LayoutStage(w, h);
+        LayoutPictureGuides();
         ApplySceneOrder();
         UpdateSceneSelection();
     }
@@ -446,8 +442,7 @@ public partial class FullscreenWindow
             (v.LyricsOrder, 0, VisualizerLyricsBox),
             (v.CreditsOrder, 1, VisualizerCreditsBox),
         };
-        if (_stage is not null) entries.Add((v.Stage.Order, 2, _stage));
-        var tie = 3;
+        var tie = 2;
         foreach (var item in _scene.Values.OrderBy(i => v.Layers.IndexOf(i.Layer)))
             entries.Add((item.Layer.Order, tie++, item.Root));
         var z = 1;
@@ -486,7 +481,7 @@ public partial class FullscreenWindow
         // The sample starts again when it ends.
         if (_lyrics.OnSample && _lyrics.IsPlaying && _lyrics.GetDisplayPosition() > _lyrics.Track!.DurationSeconds) _lyrics.PlaySample(true, 0);
         var backgroundReacts = BackgroundReactsOn;
-        if (_scene.Count == 0 && !backgroundReacts && _stage is null)
+        if (_scene.Count == 0 && !backgroundReacts)
         {
             UpdateBackgroundReaction(AudioFrame.Silence(), dt);
             return;
@@ -534,7 +529,6 @@ public partial class FullscreenWindow
             _sceneTextCheck = 0;
             RefreshSceneText();
         }
-        UpdateStage(frame, dt, calm);
 
         foreach (var item in _scene.Values)
         {
@@ -568,7 +562,6 @@ public partial class FullscreenWindow
         var key = $"{track?.Title}|{track?.Artist}|{track?.Album}";
         if (key == _sceneTrackKey) return;
         _sceneTrackKey = key;
-        _stageDirty = true;
         foreach (var item in _scene.Values)
             if (item.Layer.Kind == SceneLayerKind.Text && item.Label is not null)
                 item.Label.Text = SceneText(item.Layer);
@@ -590,11 +583,11 @@ public partial class FullscreenWindow
         if (moved) item.Picture!.Source = frames[item.GifIndex].Frame;
     }
 
-    void ApplyPose(SceneItem item, in LayerPose pose)
+    void ApplyPose(SceneItem item, in LayerPose pose) => ApplyPose(item, pose, VisualizerLayer.ActualWidth, VisualizerLayer.ActualHeight);
+
+    void ApplyPose(SceneItem item, in LayerPose pose, double w, double h)
     {
         var l = item.Layer;
-        var w = VisualizerLayer.ActualWidth;
-        var h = VisualizerLayer.ActualHeight;
         item.LastPose = pose;
         item.PoseDirty = false;
         var loop = item.Loop;
@@ -674,7 +667,6 @@ public partial class FullscreenWindow
             item.Root.Cursor = editing && !item.Layer.Locked ? Cursors.SizeAll : Cursors.Arrow;
         }
         if (!editing) _sceneDemoForced = false;
-        _stageDirty = true;
         UpdateSceneSelection();
     }
 

@@ -1,6 +1,12 @@
 # Glowline Director: plan
 
-Date: 2026-12-15. Base: Glowline 1.0.2 (`75c52c7`). Status: **steps 1, 2, 3 and 5 done (2026-12-15); next: step 4 (`.glb` models).**
+Date: 2026-12-15. Base: Glowline 1.0.2 (`75c52c7`). Status: **2D only since 2026-12-16 (see below).**
+
+> **Changed on 2026-12-16: the Director is 2D only.** The 3D engine, the 3D view, the models and the 3D lyrics were taken out to put the work where it matters. The last version with 3D is the local branch `glowline-director-3d` (`7dff3cd`), and the rest of this plan is kept as a record of it.
+>
+> What stayed: the separate app, the editor with its tabs, the timeline of loops, undo and redo, the library shared with Glowline, and the MCP server, which now makes flat designs. What is new: buttons to line things up, Snap and Guides as switches, gradients and lyrics for the AI tools, and ready-made elements (neon title, record, glass card, soft light).
+>
+> Designs made with a test version that had 3D still open, without that part. Their files are not touched until they are saved again. 3D was never in a public release.
 
 **Goal:** turn the design editor into Glowline Director, a real stage with 3D text, 3D models, 3D lyrics, lights and a camera that moves with the song.
 

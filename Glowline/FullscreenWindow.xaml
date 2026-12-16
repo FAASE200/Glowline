@@ -538,32 +538,6 @@
             <Setter Property="Padding" Value="2"/>
             <Setter Property="Margin" Value="0,0,6,0"/>
         </Style>
-        <!-- One tool of a group where only one is in use. -->
-        <Style x:Key="DirectorTool" TargetType="RadioButton">
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Foreground" Value="{DynamicResource SettingsMuted}"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Focusable" Value="False"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Bd" Background="Transparent" CornerRadius="4" Padding="10,0" MinWidth="34">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource FieldFillHover}"/>
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SettingsAccent}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource SettingsOnAccent}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
         <Style x:Key="DirectorSwitch" TargetType="ToggleButton">
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FontSize" Value="12"/>
@@ -1008,7 +982,6 @@
                 <TextBlock x:Name="DirectorSong" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12.5" MaxWidth="360"
                            TextTrimming="CharacterEllipsis" Foreground="{DynamicResource SettingsInk}"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <Button x:Name="DirectorQualityButton" Style="{StaticResource DirectorMenu}" Margin="0,0,6,0" ToolTip="{loc:T StageQualityTip}"/>
                     <Button x:Name="DirectorPreviewButton" Content="{loc:T DirectorPreviewPlay}" Style="{StaticResource SettingsAction}" Padding="14,6" FontSize="12" Margin="0,0,8,0"
                             ToolTip="{loc:T DirectorPreviewPlayTip}"/>
                     <Button x:Name="VisualizerDoneButton" Content="{loc:T DirectorSend}" Style="{StaticResource SettingsPrimaryAction}" Padding="16,6" FontSize="12"
@@ -1127,41 +1100,21 @@
                     <Grid Margin="0,0,0,6">
                         <StackPanel x:Name="DirectorTools" Orientation="Horizontal" HorizontalAlignment="Left">
                             <Border Style="{StaticResource DirectorGroup}">
-                                <StackPanel Orientation="Horizontal">
-                                    <RadioButton x:Name="DirectorViewDesign" Content="{loc:T DirectorViewDesign}" GroupName="DirectorView" IsChecked="True" Style="{StaticResource DirectorTool}" ToolTip="{loc:T DirectorViewTip}"/>
-                                    <RadioButton x:Name="DirectorView3D" Content="{loc:T DirectorView3D}" GroupName="DirectorView" Style="{StaticResource DirectorTool}" ToolTip="{loc:T DirectorViewTip}"/>
-                                </StackPanel>
+                                <StackPanel x:Name="DirectorAlignTools" Orientation="Horizontal"/>
                             </Border>
-                            <Border Style="{StaticResource DirectorGroup}">
+                            <Border x:Name="DirectorSwitchGroup" Style="{StaticResource DirectorGroup}">
                                 <StackPanel Orientation="Horizontal">
-                                    <RadioButton x:Name="DirectorToolMove" Content="&#xE7C2;" FontFamily="{StaticResource IconFont}" GroupName="DirectorTool" IsChecked="True" Style="{StaticResource DirectorTool}" ToolTip="{loc:T StageToolMoveTip}"/>
-                                    <RadioButton x:Name="DirectorToolRotate" Content="&#xE7AD;" FontFamily="{StaticResource IconFont}" GroupName="DirectorTool" Style="{StaticResource DirectorTool}" ToolTip="{loc:T StageToolRotateTip}"/>
-                                    <RadioButton x:Name="DirectorToolScale" Content="&#xE740;" FontFamily="{StaticResource IconFont}" GroupName="DirectorTool" Style="{StaticResource DirectorTool}" ToolTip="{loc:T StageToolScaleTip}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border x:Name="DirectorAxisGroup" Style="{StaticResource DirectorGroup}">
-                                <StackPanel Orientation="Horizontal">
-                                    <ToggleButton x:Name="DirectorLocalButton" Content="{loc:T DirectorLocal}" Style="{StaticResource DirectorSwitch}" ToolTip="{loc:T DirectorLocalTip}"/>
                                     <ToggleButton x:Name="DirectorSnapButton" Content="{loc:T DirectorSnap}" Style="{StaticResource DirectorSwitch}" ToolTip="{loc:T DirectorSnapTip}"/>
+                                    <ToggleButton x:Name="DirectorGuidesButton" Content="{loc:T DirectorGuides}" Style="{StaticResource DirectorSwitch}" ToolTip="{loc:T DirectorGuidesTip}"/>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
-                        <StackPanel x:Name="DirectorViewSide" Orientation="Horizontal" HorizontalAlignment="Right">
-                            <StackPanel x:Name="DirectorViewTools" Orientation="Horizontal" Visibility="Collapsed">
-                                <Button x:Name="DirectorFrontButton" Content="{loc:T DirectorFront}" Style="{StaticResource DirectorMenu}" ToolTip="{loc:T DirectorFrontTip}"/>
-                                <Button x:Name="DirectorSideButton" Content="{loc:T DirectorSide}" Style="{StaticResource DirectorMenu}" ToolTip="{loc:T DirectorSideTip}"/>
-                                <Button x:Name="DirectorTopButton" Content="{loc:T DirectorTopView}" Style="{StaticResource DirectorMenu}" ToolTip="{loc:T DirectorTopTip}"/>
-                                <Button x:Name="DirectorFlatButton" Content="{loc:T DirectorFlat}" Style="{StaticResource DirectorMenu}" ToolTip="{loc:T DirectorFlatTip}"/>
-                                <Button x:Name="DirectorFrameButton" Content="{loc:T DirectorFrame}" Style="{StaticResource DirectorMenu}" ToolTip="{loc:T DirectorFrameTip}"/>
-                                <Button x:Name="DirectorCameraHereButton" Content="{loc:T DirectorCameraHere}" Style="{StaticResource DirectorMenu}" ToolTip="{loc:T DirectorCameraHereTip}"/>
-                            </StackPanel>
-                            <Button x:Name="DirectorMotionButton" Style="{StaticResource SettingsAction}" Padding="10,0,12,0" Height="30" Margin="6,0,0,0" ToolTip="{loc:T MotionPlayTip}">
+                            <Button x:Name="DirectorMotionButton" Style="{StaticResource SettingsAction}" Padding="10,0,12,0" Height="30" HorizontalAlignment="Right" ToolTip="{loc:T MotionPlayTip}">
                                 <StackPanel Orientation="Horizontal">
                                     <controls:PlayPauseIcon x:Name="DirectorMotionIcon" Width="14" Height="14"/>
                                     <TextBlock x:Name="DirectorMotionText" Text="{loc:T MotionPlay}" FontSize="12" Margin="7,0,0,1" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
-                        </StackPanel>
                     </Grid>
                     <Border x:Name="DirectorPreview" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="3" BorderThickness="1"
                             BorderBrush="{DynamicResource SettingsLine}"/>
@@ -1380,20 +1333,6 @@
             <TextBlock x:Name="DirectorHints" Grid.Row="3" FontSize="11.5" Margin="14,0,14,2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                        Foreground="{DynamicResource SettingsMuted}"/>
         </Grid>
-        <!-- Over the picture: the free 3D view, and the handles of both views. -->
-        <Grid x:Name="DirectorViewport" Panel.ZIndex="6" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top" ClipToBounds="True">
-            <Border CornerRadius="4" Visibility="{Binding Visibility, ElementName=DirectorStageHost}">
-                <Border.Background>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#44474E" Offset="0"/>
-                        <GradientStop Color="#34363B" Offset="0.55"/>
-                        <GradientStop Color="#2C2E32" Offset="1"/>
-                    </LinearGradientBrush>
-                </Border.Background>
-            </Border>
-            <Grid x:Name="DirectorStageHost" Visibility="Collapsed"/>
-        </Grid>
-
         <Grid x:Name="ChromeLayer" Panel.ZIndex="10">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="22">
                 <Button x:Name="EditVisualizerButton" Content="&#xE70F;" Style="{StaticResource ChromeCircle}"

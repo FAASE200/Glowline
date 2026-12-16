@@ -154,55 +154,27 @@ internal static partial class SelfTest
             check(brokenRejected && library.ListAsync().GetAwaiter().GetResult().Count == 3,
                 "a broken .glow is rejected without touching the library");
 
-            // A design with 3D objects: everything comes back, older versions are warned and silly values are refused.
-            var solid = new DesignProfile { Name = "3D glow" };
-            solid.Visualizer.Enabled = true;
-            solid.Visualizer.Layers.Add(new SceneLayer { Kind = SceneLayerKind.Text, Moments = SongMoments.Intro | SongMoments.Outro });
-            var stage = solid.Visualizer.Stage;
-            (stage.Yaw, stage.Pitch, stage.Distance, stage.Fov, stage.Move, stage.Light, stage.LightColor, stage.Order) =
-                (20, -12, 7.5, 55, StageCameraMove.Orbit, StageLight.Neon, "#FF8800", 3.5);
-            stage.Objects.Add(new StageObject { Name = "Title", Text = "{title}", Finish = StageFinish.Chrome, Color = "#12AB34", X = 1.25, RotationY = -30, SpinZ = 12, Moments = SongMoments.Verses });
-            stage.Objects.Add(new StageObject { Kind = StageKind.Shape, Shape = StageShape.Heart, Cover = true, Scale = 2, Locked = true });
-            stage.CameraLoop = new LoopAnimation { Seconds = 12, Mode = LoopMode.PingPong, Keys = { new LoopKey { RotationY = -40 }, new LoopKey { At = 1, Scale = 1.5 } } };
-            solid.Visualizer.Layers[0].Loop = LoopAnimation.Create(LoopPreset.Orbit, flat: true);
-            stage.Objects[0].Enter = StageEnter.Fly;
-            stage.Objects[0].Loop = new LoopAnimation
-            {
-                Seconds = 2.5, Shift = 0.25,
-                Keys = { new LoopKey { Ease = LoopEase.Flow, X = 1.5, Glow = 2 }, new LoopKey { At = 0.4, Ease = LoopEase.Hold, RotationX = -720, Opacity = 0.5 } },
-            };
-            // Files of the user: a picture in 2D and 3D at once, a shape that wears it and a model with a picture of its own.
+            // A design with loops and parts of the song: everything comes back, older versions are warned and silly values are refused.
+            var moving = new DesignProfile { Name = "Moving glow" };
+            moving.Visualizer.Enabled = true;
             var stored = VisualizerMediaStore.ImportFileAsync(QaFiles.Picture(root)).GetAwaiter().GetResult();
-            var model = VisualizerMediaStore.ImportModelAsync(QaFiles.Model(root), new Rendering.Stage.ModelPictures()).GetAwaiter().GetResult();
-            solid.Visualizer.Layers.Add(new SceneLayer { Kind = SceneLayerKind.Image, Asset = stored });
-            stage.Objects.Add(new StageObject { Kind = StageKind.Picture, Asset = stored, PictureStyle = StagePictureStyle.Cutout, Corner = 0.3, StretchX = 1.5, StretchZ = 0.5 });
-            stage.Objects.Add(new StageObject { Kind = StageKind.Shape, Shape = StageShape.Cube, Asset = stored });
-            stage.Objects.Add(new StageObject { Kind = StageKind.Model, Asset = model, OwnLook = false });
-            stage.Objects[1].Reactions.Add(new SceneReaction { Source = ReactionSource.Bass, Target = ReactionTarget.Scale, Amount = 0.4 });
-            stage.Objects.Add(new StageObject
+            moving.Visualizer.Layers.Add(new SceneLayer
             {
-                Kind = StageKind.Lyrics, Lines = 5, LineWidth = 7.5, LineGap = 0.8, LineAlign = VisualizerTextAlign.Left, LineMotion = StageLineMotion.Drum,
-                OtherLines = 0.2, SungColor = "#AB34CD", SungGlow = 1.75, SungLift = 0.9, HideFlat = false,
+                Kind = SceneLayerKind.Text, Text = "{title}", Moments = SongMoments.Intro | SongMoments.Outro, Color = "#12AB34",
+                Loop = new LoopAnimation
+                {
+                    Seconds = 2.5, Shift = 0.25, Mode = LoopMode.PingPong,
+                    Keys = { new LoopKey { Ease = LoopEase.Flow, X = 1.5, Glow = 2 }, new LoopKey { At = 0.4, Ease = LoopEase.Hold, RotationX = -720, Opacity = 0.5 } },
+                },
             });
-            var solidFile = Path.Combine(root, "solid.glow");
-            GlowPackageService.ExportAsync(solid, null, solidFile).GetAwaiter().GetResult();
-            var solidBack = GlowPackageService.ImportAsync(solidFile).GetAwaiter().GetResult().Profile.Visualizer;
+            moving.Visualizer.Layers.Add(new SceneLayer { Kind = SceneLayerKind.Image, Asset = stored, Loop = LoopAnimation.Create(LoopPreset.Orbit) });
+            var movingFile = Path.Combine(root, "moving.glow");
+            GlowPackageService.ExportAsync(moving, null, movingFile).GetAwaiter().GetResult();
+            var back = GlowPackageService.ImportAsync(movingFile).GetAwaiter().GetResult().Profile.Visualizer;
             static string Json(object value) => System.Text.Json.JsonSerializer.Serialize(value);
-            static string Plain(Stage3D s)
-            {
-                // The ids are made new for the copy; the rest must be the same.
-                var copy = s.Clone();
-                foreach (var o in copy.Objects) o.Id = "x";
-                return Json(copy);
-            }
-            // Pictures are written again when they come in, so the copies have names of their own.
-            check(solidBack.Stage.Objects.Count == 6 && solidBack.Stage.Objects.Where(o => o.Asset.Length > 0)
-                    .Select(o => o.Kind == StageKind.Model ? VisualizerMediaStore.ResolveModel(o.Asset) : VisualizerMediaStore.Resolve(o.Asset)).Count(p => p is not null) == 3 &&
-                  solidBack.Layers[^1].Asset == solidBack.Stage.Objects.First(o => o.Kind == StageKind.Picture).Asset, "glow package brings the pictures and the 3D models");
-            foreach (var (was, now) in stage.Objects.Zip(solidBack.Stage.Objects)) now.Asset = was.Asset;
-            check(Plain(solidBack.Stage) == Plain(stage), "glow package round-trips the 3D stage");
-            check(Json(solidBack.Layers[0].Loop!) == Json(solid.Visualizer.Layers[0].Loop!), "glow package round-trips the loop of a flat layer");
-            check(solidBack.Layers is [{ Moments: SongMoments.Intro | SongMoments.Outro }, _], "glow package round-trips the parts of the song a layer is shown in");
+            check(back.Layers.Count == 2 && back.Layers.Zip(moving.Visualizer.Layers).All(p => Json(p.First.Loop!) == Json(p.Second.Loop!)), "glow package round-trips the loops");
+            check(back.Layers[0].Moments == (SongMoments.Intro | SongMoments.Outro) && back.Layers[1].Moments == SongMoments.All, "glow package round-trips the parts of the song a layer is shown in");
+            check(VisualizerMediaStore.Resolve(back.Layers[1].Asset) is not null, "glow package brings its pictures");
             static string Manifest(string file)
             {
                 using var zip = System.IO.Compression.ZipFile.OpenRead(file);
@@ -210,22 +182,45 @@ internal static partial class SelfTest
                 return reader.ReadToEnd();
             }
             static int Schema(string file) => System.Text.Json.JsonDocument.Parse(Manifest(file)).RootElement.GetProperty("schemaVersion").GetInt32();
-            check(Schema(solidFile) == 2 && Schema(package) == 1, "only designs that need the Director ask for a newer version");
-            foreach (var (was, now) in new[] { ("\"scale\": 2", "\"scale\": 9000"), ("\"#12AB34\"", "\"red\""), ("\"distance\": 7.5", "\"distance\": -1"),
-                ("\"lines\": 5", "\"lines\": 500"), ("\"seconds\": 2.5", "\"seconds\": 250"), ("\"ease\": \"Hold\"", "\"ease\": \"Fling\""), ("\"at\": 0.4", "\"at\": 4"), ("\"model-1.glb\"", "\"..\\\\x.glb\""), ("\"stretchX\": 1.5", "\"stretchX\": 99"), ("\"lineAlign\": \"Left\"", "\"lineAlign\": \"Justify\""), ("\"kind\": \"Shape\"", "\"kind\": \"Lyrics\"") })
+            check(Schema(movingFile) == 2 && Schema(package) == 1, "only designs that need the Director ask for a newer version");
+
+            // The same package with its manifest changed, and maybe one entry more.
+            string Rewrite(string name, string from, string to, byte[]? model = null)
             {
-                var text = Manifest(solidFile);
-                var spaced = text.Contains(was);
-                var (from, to) = spaced ? (was, now) : (was.Replace(": ", ":"), now.Replace(": ", ":"));
-                var bad = Path.Combine(root, "bad.glow");
-                File.Delete(bad);
-                using (var zip = System.IO.Compression.ZipFile.Open(bad, System.IO.Compression.ZipArchiveMode.Create))
+                var text = Manifest(movingFile);
+                if (!text.Contains(from)) (from, to) = (from.Replace(": ", ":"), to.Replace(": ", ":"));
+                check(text.Contains(from), $"the manifest has {from}");
+                var file = Path.Combine(root, name);
+                File.Delete(file);
+                using var zip = System.IO.Compression.ZipFile.Open(file, System.IO.Compression.ZipArchiveMode.Create);
                 using (var writer = new StreamWriter(zip.CreateEntry("manifest.json").Open())) writer.Write(text.Replace(from, to));
-                var refused = false;
-                try { GlowPackageService.ImportAsync(bad).GetAwaiter().GetResult(); }
-                catch (InvalidDataException) { refused = true; }
-                check(text.Contains(from) && refused, $"a 3D design with {to} is refused");
+                using (var source = System.IO.Compression.ZipFile.OpenRead(movingFile))
+                    foreach (var entry in source.Entries.Where(e => e.FullName != "manifest.json"))
+                    {
+                        using var input = entry.Open();
+                        using var output = zip.CreateEntry(entry.FullName).Open();
+                        input.CopyTo(output);
+                    }
+                if (model is not null)
+                    using (var output = zip.CreateEntry("model-1.glb").Open()) output.Write(model);
+                return file;
             }
+            check(GlowPackageService.ImportAsync(Rewrite("same.glow", "\"seconds\": 2.5", "\"seconds\": 3.5")).GetAwaiter().GetResult().Profile.Visualizer.Layers[0].Loop!.Seconds == 3.5, "a package with a sound change still opens");
+            foreach (var (was, now) in new[] { ("\"#12AB34\"", "\"red\""), ("\"seconds\": 2.5", "\"seconds\": 250"), ("\"ease\": \"Hold\"", "\"ease\": \"Fling\""), ("\"at\": 0.4", "\"at\": 4"),
+                ("\"x\": 1.5", "\"x\": 99"), ("\"mode\": \"PingPong\"", "\"mode\": \"Forever\""), ("\"img-1.png\"", "\"..\\\\x.png\"") })
+            {
+                var refused = false;
+                try { GlowPackageService.ImportAsync(Rewrite("bad.glow", was, now)).GetAwaiter().GetResult(); }
+                catch (InvalidDataException) { refused = true; }
+                check(refused, $"a design with {now} is refused");
+            }
+            // Test versions of the Director made designs with 3D: they open without that part.
+            var header = new byte[12];
+            BitConverter.GetBytes(0x46546C67u).CopyTo(header, 0);
+            BitConverter.GetBytes(2u).CopyTo(header, 4);
+            BitConverter.GetBytes(12u).CopyTo(header, 8);
+            var old = GlowPackageService.ImportAsync(Rewrite("old.glow", "\"layers\": [", "\"stage\": {\"distance\": 7, \"objects\": [{\"kind\": \"Model\", \"asset\": \"model-1.glb\"}]}, \"layers\": [", header)).GetAwaiter().GetResult().Profile.Visualizer;
+            check(old.Layers.Count == 2 && Json(old.Layers[0].Loop!) == Json(moving.Visualizer.Layers[0].Loop!), "a design of a test version with 3D opens with its flat part");
         }
         catch (Exception ex)
         {

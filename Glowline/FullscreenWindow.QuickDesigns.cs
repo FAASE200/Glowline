@@ -60,12 +60,12 @@ public partial class FullscreenWindow
                     VerticalAlignment = VerticalAlignment.Center,
                 };
             QuickDesignsList.Children.Add(CreateQuickDesignCard(entry.Name, preview,
-                selected: custom && entry.Id == activeId, () => ApplyQuickDesignAsync(entry), entry.Has3D));
+                selected: custom && entry.Id == activeId, () => ApplyQuickDesignAsync(entry)));
         }
         SettingsEditVisualizerText.Text = Loc.T(custom ? "VisualizerEdit" : "DesignCreate");
     }
 
-    FrameworkElement CreateQuickDesignCard(string name, UIElement preview, bool selected, Func<Task> apply, bool has3D = false)
+    FrameworkElement CreateQuickDesignCard(string name, UIElement preview, bool selected, Func<Task> apply)
     {
         var picture = new Border
         {
@@ -91,12 +91,6 @@ public partial class FullscreenWindow
 
         var frame = new Grid();
         frame.Children.Add(ring);
-        if (has3D)
-        {
-            var solid = Badge3D();
-            solid.Margin = new Thickness(10);
-            frame.Children.Add(solid);
-        }
         if (selected)
         {
             var badge = new Border
@@ -143,7 +137,7 @@ public partial class FullscreenWindow
             VerticalAlignment = VerticalAlignment.Top,
             ToolTip = name,
         };
-        System.Windows.Automation.AutomationProperties.SetName(card, has3D ? name + ", 3D" : name);
+        System.Windows.Automation.AutomationProperties.SetName(card, name);
         card.Click += async (_, __) =>
         {
             if (selected) return;

@@ -915,11 +915,8 @@ public partial class App : Application
             await Task.Delay(350);
             Log.Write("cover size reverted: " + fullscreen.DebugCoverSides());
 
-            // The 3D engine is only for designs with something in 3D.
-            Log.Write("engine after the player: " + FullscreenWindow.DebugEngine());
             var handOver = await fullscreen.DebugHandOverAsync();
             Log.Write(handOver.Count == 0 ? "HANDOVER-QA OK" : "HANDOVER-QA FAIL: " + string.Join(" | ", handOver));
-            Log.Write("engine after a design without 3D: " + FullscreenWindow.DebugEngine());
 
             // GLOWLINE_QA_STYLES=1 captures the quick menu, the advanced menu and the builder in each theme.
             if (Environment.GetEnvironmentVariable("GLOWLINE_QA_STYLES") == "1")

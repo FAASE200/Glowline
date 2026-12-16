@@ -239,17 +239,6 @@ public partial class FullscreenWindow
         ReapplyWholeVisualizer();
     }
 
-    /// <summary>The mark of a design with 3D, over its picture. It stays readable on any picture.</summary>
-    static Border Badge3D() => new()
-    {
-        Child = new TextBlock { Text = "3D", FontSize = 10, FontWeight = FontWeights.Bold, Foreground = Brushes.White },
-        Background = new SolidColorBrush(Color.FromArgb(0xC4, 0x0C, 0x0C, 0x12)),
-        BorderBrush = new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1),
-        CornerRadius = new CornerRadius(5), Padding = new Thickness(5, 1, 5, 2), Margin = new Thickness(6),
-        HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
-        ToolTip = Loc.T("Design3DTip"),
-    };
-
     FrameworkElement CreateLibraryCard(VisualizerLibraryEntry entry)
     {
         const double cardWidth = 126;
@@ -313,7 +302,6 @@ public partial class FullscreenWindow
 
         var stack = new StackPanel();
         var picture = new Grid { Children = { thumb, more, delete } };
-        if (entry.Has3D) picture.Children.Add(Badge3D());
         stack.Children.Add(picture);
         stack.Children.Add(name);
 
@@ -640,7 +628,6 @@ public partial class FullscreenWindow
     }
 
     /// <summary>A small PNG of the visualizer as it looks now, without the editing tools.</summary>
-    bool _capturing;
 
     byte[]? CaptureVisualizerPreview()
     {
@@ -657,25 +644,12 @@ public partial class FullscreenWindow
         Hide(VisualizerLyricsHandle);
         Hide(VisualizerCreditsHandle);
         if (_selBox is not null) Hide(_selBox);
-        // The picture is taken at its own size, not at the one it has inside the Director, and the 3D stage
-        // lends an ordinary bitmap: a picture that lives in the graphics card cannot be copied this way.
+        if (_pictureGuides is not null) Hide(_pictureGuides);
+        // The picture is taken at its own size, not at the one it has inside the Director.
         var transform = VisualizerLayer.RenderTransform;
         var clip = VisualizerLayer.Clip;
         VisualizerLayer.RenderTransform = Transform.Identity;
         VisualizerLayer.Clip = null;
-        // From the 3D view the stage goes back to the design for a moment, seen by its own camera.
-        var (free, layer) = (_view3D, VisualizerLayer.Visibility);
-        _capturing = true;
-        if (_stage is not null && _visualizerEditing)
-        {
-            _view3D = false;
-            VisualizerLayer.Visibility = Visibility.Visible;
-            PlaceStageSurface();
-            (_stageSize, _stageWait, _stageDirty, _stageQuiet) = (default, 1, true, 0);
-            UpdateStage(AudioFrame.Silence(_sceneTime), 0, calm: false);
-        }
-        var stageSource = _stage?.Source;
-        if (_stage is { Live: true }) _stage.Source = _stage.Still();
         try
         {
             VisualizerLayer.UpdateLayout();
@@ -704,10 +678,6 @@ public partial class FullscreenWindow
             foreach (var (element, was) in hidden) element.Visibility = was;
             VisualizerLayer.RenderTransform = transform;
             VisualizerLayer.Clip = clip;
-            if (_stage is not null) _stage.Source = stageSource;
-            (_capturing, _view3D, VisualizerLayer.Visibility) = (false, free, layer);
-            PlaceStageSurface();
-            (_stageSize, _stageDirty) = (free ? default : _stageSize, true);
         }
     }
 

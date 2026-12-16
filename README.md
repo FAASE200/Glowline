@@ -35,8 +35,8 @@ experimental Android APK.
 - Ten interface languages: Spanish, English, Portuguese, French, German,
   Italian, Japanese, Korean, Simplified Chinese and Russian.
 - Import and export `.glow` design files.
-- **Glowline Director**: a separate app to make designs, with a 3D view you can walk around in, handles and keys to move, turn and size things, your own pictures in 2D and 3D, imported 3D models (GLB, glTF, OBJ, STL), solid text, shapes and lyrics, and looping animations with keyframes.
-- **Visualizers made with AI**: connect Claude, Cursor or another app through the built-in [MCP server](docs/mcp.md) and ask for a 3D visualizer.
+- **Glowline Director**: a separate app to make designs, with texts, the cover, shapes, your own pictures and bars that follow the music, tools to line things up, snapping and guides, and looping animations with keyframes.
+- **Visualizers made with AI**: connect Claude, Cursor or another app through the built-in [MCP server](docs/mcp.md) and ask for a visualizer.
 - **Floating lyrics**: a small always-on-top window with only the letters (no panel) over your desktop, in five looks (List, Subtitles, Card, Compact, Edge), with the same waiting dots and beat glow as the app.
 - **Global shortcuts** that work while you play or work in other apps.
 - **Share a line as an image** (cover, colors and the line) for TikTok or
