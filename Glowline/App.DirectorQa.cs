@@ -31,6 +31,14 @@ public partial class App
 
         window.DebugSetStage(DemoStage(), 0);
         await Task.Delay(1200);
+        // The timeline: a clip of an object, then the camera.
+        window.DebugSelectClip(DemoTitle, SongMoments.Verses);
+        await Task.Delay(1400);
+        Shot("clip-object");
+        window.DebugSelectClip("#camera", SongMoments.Breaks);
+        await Task.Delay(1400);
+        Shot("clip-camera");
+        window.DebugSelectClip(DemoTitle, SongMoments.Intro);
         foreach (var tab in new[] { "Designs", "Background", "Elements", "Text", "Stage:Objects", "Stage:Scene", "Stage:Quality", "Sound" })
         {
             window.DebugDirectorTab(tab);
@@ -245,12 +253,18 @@ public partial class App
         Log.Write("lyrics3d flat back: " + !window.DebugFlatLyricsHidden);
     }
 
+    const string DemoTitle = "demotitle";
+
     static Stage3D DemoStage()
     {
         var stage = new Stage3D();
-        stage.Objects.Add(new StageObject { Name = "Title", Text = "{title}", Finish = StageFinish.Metal, Color = "#FFC46B", Roughness = 0.2, Y = 1.15, Sway = 0.4 });
+        stage.CameraClips.Add(new StageCameraClip { Part = SongMoments.Breaks, Move = StageCameraMove.Orbit, Distance = 8.5, Pitch = 18 });
+        stage.CameraClips.Add(new StageCameraClip { Part = SongMoments.Intro, Move = StageCameraMove.Push, Distance = 5, Yaw = -20 });
+        stage.Objects.Add(new StageObject { Id = DemoTitle, Name = "Title", Text = "{title}", Finish = StageFinish.Metal, Color = "#FFC46B", Roughness = 0.2, Y = 1.15, Sway = 0.4,
+            Clips = { new StageClip { Part = SongMoments.Verses, Motion = StageMotion.Swing, Amount = 0.2 }, new StageClip { Part = SongMoments.Breaks, Motion = StageMotion.Bounce } } });
         stage.Objects.Add(new StageObject { Name = "Cover", Kind = StageKind.Shape, Shape = StageShape.Card, Cover = true, X = -2.3, Y = -0.5, RotationY = 24, Depth = 0.3, Scale = 1.1, Bob = 0.4 });
-        stage.Objects.Add(new StageObject { Name = "Ring", Kind = StageKind.Shape, Shape = StageShape.Torus, Finish = StageFinish.Neon, Color = "#3DC8FF", Depth = 0.06, X = 2.4, Y = -0.6, RotationX = 60, SpinZ = 20, Moments = SongMoments.Verses });
+        stage.Objects.Add(new StageObject { Name = "Ring", Kind = StageKind.Shape, Shape = StageShape.Torus, Finish = StageFinish.Neon, Color = "#3DC8FF", Depth = 0.06, X = 2.4, Y = -0.6, RotationX = 60, SpinZ = 20, Moments = SongMoments.Verses,
+            Clips = { new StageClip { Part = SongMoments.Verses, Enter = StageEnter.Fly, Motion = StageMotion.Orbit, Amount = 0.2 } } });
         stage.Objects.Add(new StageObject { Name = "Gem", Kind = StageKind.Shape, Shape = StageShape.Gem, Finish = StageFinish.Glass, Color = "#9FE8FF", X = 2.4, Y = -0.6, Scale = 0.7, SpinY = 30, Moments = SongMoments.Intro | SongMoments.Breaks });
         return stage;
     }

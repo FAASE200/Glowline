@@ -163,6 +163,9 @@ internal static partial class SelfTest
                 (20, -12, 7.5, 55, StageCameraMove.Orbit, StageLight.Neon, "#FF8800", 3.5);
             stage.Objects.Add(new StageObject { Name = "Title", Text = "{title}", Finish = StageFinish.Chrome, Color = "#12AB34", X = 1.25, RotationY = -30, SpinZ = 12, Moments = SongMoments.Verses });
             stage.Objects.Add(new StageObject { Kind = StageKind.Shape, Shape = StageShape.Heart, Cover = true, Scale = 2, Locked = true });
+            stage.CameraClips.Add(new StageCameraClip { Part = SongMoments.Breaks, Move = StageCameraMove.Push, Distance = 9, Yaw = -40, Pitch = 15, MoveSpeed = 2, MoveAmount = 0.9 });
+            stage.Objects[0].Clips.Add(new StageClip { Part = SongMoments.Verses, Enter = StageEnter.Fly, Motion = StageMotion.Orbit, Amount = 0.8, Speed = 2.5 });
+            stage.Objects[0].Clips.Add(new StageClip { Part = SongMoments.Intro, Motion = StageMotion.Pulse });
             stage.Objects[1].Reactions.Add(new SceneReaction { Source = ReactionSource.Bass, Target = ReactionTarget.Scale, Amount = 0.4 });
             stage.Objects.Add(new StageObject
             {
@@ -191,7 +194,7 @@ internal static partial class SelfTest
             static int Schema(string file) => System.Text.Json.JsonDocument.Parse(Manifest(file)).RootElement.GetProperty("schemaVersion").GetInt32();
             check(Schema(solidFile) == 2 && Schema(package) == 1, "only designs that need the Director ask for a newer version");
             foreach (var (was, now) in new[] { ("\"scale\": 2", "\"scale\": 9000"), ("\"#12AB34\"", "\"red\""), ("\"distance\": 7.5", "\"distance\": -1"),
-                ("\"lines\": 5", "\"lines\": 500"), ("\"lineAlign\": \"Left\"", "\"lineAlign\": \"Justify\""), ("\"kind\": \"Shape\"", "\"kind\": \"Lyrics\"") })
+                ("\"lines\": 5", "\"lines\": 500"), ("\"part\": \"Intro\"", "\"part\": \"Verses\""), ("\"speed\": 2.5", "\"speed\": 250"), ("\"lineAlign\": \"Left\"", "\"lineAlign\": \"Justify\""), ("\"kind\": \"Shape\"", "\"kind\": \"Lyrics\"") })
             {
                 var text = Manifest(solidFile);
                 var spaced = text.Contains(was);

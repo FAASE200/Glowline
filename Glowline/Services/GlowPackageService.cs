@@ -939,6 +939,21 @@ public static class GlowPackageService
         Num(sb, "lightPower", s.LightPower); sb.Append(',');
         Num(sb, "lightAngle", s.LightAngle); sb.Append(',');
         Num(sb, "bloom", s.Bloom); sb.Append(',');
+        sb.Append("\"cameraClips\":[");
+        for (var i = 0; i < s.CameraClips.Count; i++)
+        {
+            var c = s.CameraClips[i];
+            sb.Append(i > 0 ? ",{" : "{");
+            Str(sb, "part", c.Part.ToString()); sb.Append(',');
+            Str(sb, "move", c.Move.ToString()); sb.Append(',');
+            Num(sb, "moveSpeed", c.MoveSpeed); sb.Append(',');
+            Num(sb, "moveAmount", c.MoveAmount); sb.Append(',');
+            Num(sb, "distance", c.Distance); sb.Append(',');
+            Num(sb, "yaw", c.Yaw); sb.Append(',');
+            Num(sb, "pitch", c.Pitch);
+            sb.Append('}');
+        }
+        sb.Append("],");
         sb.Append("\"objects\":[");
         var first = true;
         foreach (var o in s.Objects.Take(StageLimits.MaxObjects))
@@ -990,6 +1005,19 @@ public static class GlowPackageService
             Num(sb, "spinZ", o.SpinZ); sb.Append(',');
             Num(sb, "sway", o.Sway); sb.Append(',');
             Num(sb, "bob", o.Bob); sb.Append(',');
+            sb.Append("\"clips\":[");
+            for (var i = 0; i < o.Clips.Count; i++)
+            {
+                var c = o.Clips[i];
+                sb.Append(i > 0 ? ",{" : "{");
+                Str(sb, "part", c.Part.ToString()); sb.Append(',');
+                Str(sb, "enter", c.Enter.ToString()); sb.Append(',');
+                Str(sb, "motion", c.Motion.ToString()); sb.Append(',');
+                Num(sb, "amount", c.Amount); sb.Append(',');
+                Num(sb, "speed", c.Speed);
+                sb.Append('}');
+            }
+            sb.Append("],");
             AppendReactions(sb, o.Reactions);
             sb.Append('}');
         }
@@ -1017,6 +1045,13 @@ public static class GlowPackageService
         s.LightPower = InRange(el, "lightPower", StageLimits.LightPower);
         s.LightAngle = InRange(el, "lightAngle", StageLimits.LightAngle);
         s.Bloom = InRange(el, "bloom", StageLimits.Bloom);
+        foreach (var (part, clip) in ParseClips(el, "cameraClips"))
+            s.CameraClips.Add(new StageCameraClip
+            {
+                Part = part, Move = GetEnum(clip, "move", StageCameraMove.Sway), MoveSpeed = InRange(clip, "moveSpeed", StageLimits.MoveSpeed),
+                MoveAmount = InRange(clip, "moveAmount", StageLimits.MoveAmount), Distance = InRange(clip, "distance", StageLimits.Distance),
+                Yaw = InRange(clip, "yaw", StageLimits.Yaw), Pitch = InRange(clip, "pitch", StageLimits.Pitch),
+            });
 
         if (!el.TryGetProperty("objects", out var array) || array.ValueKind == JsonValueKind.Null) return;
         if (array.ValueKind != JsonValueKind.Array) throw new InvalidDataException("'objects' must be an array.");
@@ -1079,9 +1114,33 @@ public static class GlowPackageService
             o.SpinZ = InRange(item, "spinZ", StageLimits.Spin);
             o.Sway = InRange(item, "sway", StageLimits.Sway);
             o.Bob = InRange(item, "bob", StageLimits.Sway);
+            foreach (var (part, clip) in ParseClips(item, "clips"))
+                o.Clips.Add(new StageClip
+                {
+                    Part = part, Enter = GetEnum(clip, "enter", StageEnter.Fade), Motion = GetEnum(clip, "motion", StageMotion.None),
+                    Amount = InRange(clip, "amount", StageLimits.Unit), Speed = InRange(clip, "speed", StageLimits.ClipSpeed),
+                });
             ParseReactions(item, o.Reactions);
             s.Objects.Add(o);
         }
+    }
+
+    /// <summary>The clips of a list, each for a different part of the song.</summary>
+    static List<(SongMoments Part, JsonElement Clip)> ParseClips(JsonElement el, string key)
+    {
+        var result = new List<(SongMoments, JsonElement)>();
+        if (!el.TryGetProperty(key, out var array) || array.ValueKind == JsonValueKind.Null) return result;
+        if (array.ValueKind != JsonValueKind.Array) throw new InvalidDataException($"'{key}' must be an array.");
+        if (array.GetArrayLength() > 4) throw new InvalidDataException($"'{key}' may have one clip for each part of the song.");
+        foreach (var clip in array.EnumerateArray())
+        {
+            RequireObject(clip, key);
+            var part = GetEnum(clip, "part", SongMoments.None);
+            if (!StageAnimation.IsPart(part) || result.Any(r => r.Item1 == part))
+                throw new InvalidDataException($"Every clip of '{key}' needs its own part: Intro, Verses, Breaks or Outro.");
+            result.Add((part, clip));
+        }
+        return result;
     }
 
     static double InRange(JsonElement el, string key, StudioRange range) => GetDouble(el, key, range.Min, range.Max, range.Default);

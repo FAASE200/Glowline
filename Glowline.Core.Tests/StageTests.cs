@@ -378,4 +378,114 @@ static class StageTests
         Assert.True(double.IsFinite(o.SungLift) && o.SungLift <= 1);
         Assert.Near(0, o.OtherLines);
     }
+
+    // ---------------------------------------------------------------- animation
+
+    static readonly IReadOnlyList<SongSection> Song = new SongSection[]
+    {
+        new(SongMoments.Intro, 0, 8), new(SongMoments.Verses, 8, 40), new(SongMoments.Breaks, 40, 55), new(SongMoments.Verses, 55, 80), new(SongMoments.Outro, 80, 90),
+    };
+
+    static float Gap(Matrix4x4 a, Matrix4x4 b)
+    {
+        float most = 0;
+        foreach (var p in new[] { Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ })
+            most = MathF.Max(most, Vector3.Distance(Vector3.Transform(p, a), Vector3.Transform(p, b)));
+        return most;
+    }
+
+    [Test]
+    static void WithoutClipsNothingMoves()
+    {
+        var world = Matrix4x4.CreateTranslation(1, 2, 3);
+        Assert.Equal(world, StageAnimation.Apply(world, new StageObject(), Song, 33));
+        var still = new StageObject { Clips = { new StageClip { Part = SongMoments.Breaks } } };
+        Assert.True(Gap(world, StageAnimation.Apply(world, still, Song, 45)) < 1e-5f);
+    }
+
+    [Test]
+    static void EveryAnimationRunsThroughTheSongWithoutJumps()
+    {
+        const double step = 1 / 240.0;
+        foreach (var motion in Enum.GetValues<StageMotion>())
+            foreach (var enter in Enum.GetValues<StageEnter>())
+            {
+                var o = new StageObject { Moments = SongMoments.Verses | SongMoments.Breaks };
+                o.Clips.Add(new StageClip { Part = SongMoments.Verses, Motion = motion, Enter = enter, Amount = 1, Speed = 1 });
+                o.Clips.Add(new StageClip { Part = SongMoments.Breaks, Motion = StageMotion.Float, Amount = 1 });
+                var before = StageAnimation.Apply(Matrix4x4.Identity, o, Song, 8);
+                for (var t = 8 + step; t < 80; t += step)
+                {
+                    var now = StageAnimation.Apply(Matrix4x4.Identity, o, Song, t);
+                    if (Gap(before, now) >= 0.2f) throw new Exception($"{motion}/{enter} jumps at {t:F2}: {Gap(before, now)}");
+                    before = now;
+                }
+            }
+    }
+
+    [Test]
+    static void TheSameMotionInTwoPartsGoesOnWithoutStartingOver()
+    {
+        var o = new StageObject();
+        foreach (var part in new[] { SongMoments.Intro, SongMoments.Verses, SongMoments.Breaks, SongMoments.Outro })
+            o.Clips.Add(new StageClip { Part = part, Motion = StageMotion.Spin });
+        var whole = new StageObject { Clips = { new StageClip { Part = SongMoments.Verses, Motion = StageMotion.Spin } } };
+        foreach (var t in new[] { 7.9, 8.1, 40.2, 70, 89 })
+            Assert.True(Gap(StageAnimation.Apply(Matrix4x4.Identity, o, Song, t), StageAnimation.Apply(Matrix4x4.Identity, whole, Array.Empty<SongSection>(), t)) < 1e-3f);
+    }
+
+    [Test]
+    static void AnObjectFliesInWhenItsPartStartsAndIsInPlaceAfterwards()
+    {
+        var o = new StageObject { Moments = SongMoments.Breaks, Clips = { new StageClip { Part = SongMoments.Breaks, Enter = StageEnter.Fly } } };
+        Assert.True(StageAnimation.Apply(Matrix4x4.Identity, o, Song, 40).Translation.Z < -8);
+        Assert.Near(0, StageAnimation.Apply(Matrix4x4.Identity, o, Song, 45).Translation.Z);
+        Assert.True(StageAnimation.Apply(Matrix4x4.Identity, o, Song, 54.95).Translation.Z < -6);
+    }
+
+    [Test]
+    static void TheCameraGlidesFromOnePartToTheNext()
+    {
+        foreach (var move in Enum.GetValues<StageCameraMove>())
+        {
+            var s = new Stage3D { Move = StageCameraMove.Orbit, MoveAmount = 1 };
+            s.CameraClips.Add(new StageCameraClip { Part = SongMoments.Breaks, Move = move, Distance = 10, Yaw = 170, Pitch = 30 });
+            s.CameraClips.Add(new StageCameraClip { Part = SongMoments.Outro, Move = move, Distance = 4, Yaw = -170 });
+            Vector3? before = null;
+            for (var t = 0.0; t < 90; t += 1 / 120.0)
+            {
+                var eye = StageAnimation.Camera(s, 1.78, Song, t, t).Eye;
+                if (before is { } b && Vector3.Distance(b, eye) > 0.35f) throw new Exception($"{move} jumps at {t:F2}: {Vector3.Distance(b, eye)}");
+                before = eye;
+            }
+        }
+        var plain = new Stage3D { Yaw = 20 };
+        Assert.Equal(StageMath.Camera(plain, 1.5, 3), StageAnimation.Camera(plain, 1.5, Song, 50, 3));
+    }
+
+    [Test]
+    static void ClipsAreKeptInsideTheirLimits()
+    {
+        var s = new Stage3D();
+        s.CameraClips.Add(new StageCameraClip { Part = SongMoments.Intro, Distance = -5, Move = (StageCameraMove)50, Yaw = double.NaN });
+        s.CameraClips.Add(new StageCameraClip { Part = SongMoments.Intro });
+        s.CameraClips.Add(new StageCameraClip { Part = SongMoments.Intro | SongMoments.Verses });
+        var o = new StageObject();
+        o.Clips.Add(new StageClip { Part = SongMoments.Verses, Speed = 1e6, Amount = double.NegativeInfinity, Motion = (StageMotion)99, Enter = (StageEnter)(-1) });
+        o.Clips.Add(new StageClip { Part = SongMoments.Verses });
+        o.Clips.Add(new StageClip { Part = SongMoments.None });
+        s.Objects.Add(o);
+        s.Normalize(Hex, Font);
+        Assert.Equal(1, s.CameraClips.Count);
+        Assert.Near(2, s.CameraClips[0].Distance);
+        Assert.Near(0, s.CameraClips[0].Yaw);
+        Assert.Equal(1, o.Clips.Count);
+        Assert.Near(4, o.Clips[0].Speed);
+        Assert.True(o.Clips[0].IsPlain && o.Clips[0].Amount is >= 0 and <= 1);
+        var copy = s.Clone();
+        copy.Objects[0].Clips[0].Speed = 2;
+        copy.CameraClips[0].Distance = 9;
+        Assert.Near(4, o.Clips[0].Speed);
+        Assert.Near(2, s.CameraClips[0].Distance);
+    }
 }

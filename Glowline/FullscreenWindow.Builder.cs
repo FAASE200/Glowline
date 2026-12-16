@@ -245,6 +245,11 @@ public partial class FullscreenWindow
 
     void BuildElementsTab(Panel host)
     {
+        host.Children.Add(DockHeading("DirectorInDesign"));
+        _elementList = new StackPanel { Margin = new Thickness(-8, 4, -6, 0) };
+        host.Children.Add(_elementList);
+        FillElementList();
+        host.Children.Add(DockHeading("DirectorAdd"));
         host.Children.Add(VizHint("DirectorElementsHint"));
         var pictures = TileGrid();
         pictures.Children.Add(Tile("SceneKindCover", Glyph(""), () => AddSceneLayer(SceneLayerKind.Cover)));
@@ -500,6 +505,11 @@ public partial class FullscreenWindow
         {
             (glyph, title) = (LayerGlyph(layer.Kind), LayerKindName(layer.Kind));
             BuildControls(_dockLoaders, () => BuildInspector(DirectorInspectorBody, layer));
+        }
+        else if (_cameraSelected)
+        {
+            (glyph, title) = ("\uE714", Loc.T("StageCamera"));
+            BuildControls(_dockLoaders, () => BuildCameraInspector(DirectorInspectorBody));
         }
         else if (SelectedStageObject is { } o)
         {

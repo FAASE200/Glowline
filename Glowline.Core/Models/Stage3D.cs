@@ -29,6 +29,8 @@ public static class StageLimits
     public static readonly StudioRange Spin = new(-180, 180, 0);
     public static readonly StudioRange Sway = new(0, 1, 0);
 
+    public static readonly StudioRange ClipSpeed = new(0.1, 4, 1);
+
     // 3D lyrics.
     public const int MaxLines = 5;
     public const int DefaultLines = 3;
@@ -116,10 +118,14 @@ public sealed class StageObject
 
     public List<SceneReaction> Reactions { get; set; } = new();
 
+    /// <summary>What it does in each part of the song (one clip per part at most).</summary>
+    public List<StageClip> Clips { get; set; } = new();
+
     public StageObject Clone()
     {
         var copy = (StageObject)MemberwiseClone();
         copy.Reactions = Reactions.Select(r => r.Clone()).ToList();
+        copy.Clips = Clips.Select(c => c.Clone()).ToList();
         return copy;
     }
 
@@ -166,6 +172,8 @@ public sealed class StageObject
         Reactions = (Reactions ?? new List<SceneReaction>()).Where(r => r is not null)
             .Take(SceneLimits.MaxReactionsPerLayer).ToList();
         foreach (var r in Reactions) r.Normalize();
+        Clips = (Clips ?? new List<StageClip>()).Where(c => c is not null && StageAnimation.IsPart(c.Part)).DistinctBy(c => c.Part).ToList();
+        foreach (var c in Clips) c.Normalize();
         return true;
     }
 }
@@ -187,6 +195,8 @@ public sealed class Stage3D
     public StageCameraMove Move { get; set; } = StageCameraMove.Sway;
     public double MoveSpeed { get; set; } = 1;
     public double MoveAmount { get; set; } = 0.5;
+    /// <summary>Another camera for a part of the song (one per part at most); the rest use the one above.</summary>
+    public List<StageCameraClip> CameraClips { get; set; } = new();
     /// <summary>The beat pushes the camera in a little (0 off).</summary>
     public double BeatPush { get; set; }
 
@@ -208,6 +218,7 @@ public sealed class Stage3D
     {
         var copy = (Stage3D)MemberwiseClone();
         copy.Objects = Objects.Select(o => o.Clone()).ToList();
+        copy.CameraClips = CameraClips.Select(c => c.Clone()).ToList();
         return copy;
     }
 
@@ -232,6 +243,8 @@ public sealed class Stage3D
         MoveSpeed = StageLimits.MoveSpeed.Clamp(MoveSpeed);
         MoveAmount = StageLimits.MoveAmount.Clamp(MoveAmount);
         BeatPush = StageLimits.Sway.Clamp(BeatPush);
+        CameraClips = (CameraClips ?? new List<StageCameraClip>()).Where(c => c is not null && StageAnimation.IsPart(c.Part)).DistinctBy(c => c.Part).ToList();
+        foreach (var c in CameraClips) c.Normalize();
         if (!Enum.IsDefined(Light)) Light = StageLight.Studio;
         LightColor = isHexColor(LightColor) ? LightColor : "";
         LightPower = StageLimits.LightPower.Clamp(LightPower);

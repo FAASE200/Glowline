@@ -351,6 +351,11 @@ public partial class FullscreenWindow
     {
         void Edited() => StageEdited();
         BuildNameBox(host, () => o.Name, name => o.Name = name);
+        if (o.Kind != StageKind.Lyrics)
+        {
+            BuildClipEditor(host, o);
+            host.Children.Add(DockHeading("StageObjectTitle"));
+        }
 
         void Weights() => VizSegments(host, "VisualizerWeight", new (string, object)[]
         {

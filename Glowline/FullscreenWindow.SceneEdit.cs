@@ -453,8 +453,9 @@ public partial class FullscreenWindow
     internal void SelectLayer(string? id)
     {
         if (id is not null && Visualizer.Layers.All(l => l.Id != id)) id = null;
-        var changed = _selectedLayerId != id || _selectedStageId is not null || _visualizerMenu != VisualizerMenuKind.None;
+        var changed = _selectedLayerId != id || _selectedStageId is not null || _cameraSelected || _visualizerMenu != VisualizerMenuKind.None;
         _selectedLayerId = id;
+        _cameraSelected = false;
         _selectedStageId = null;
         _visualizerMenu = VisualizerMenuKind.None;
         UpdateSceneSelection();

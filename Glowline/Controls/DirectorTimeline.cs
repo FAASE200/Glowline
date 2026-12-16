@@ -9,15 +9,18 @@ using Glowline.Models;
 namespace Glowline.Controls;
 
 /// <summary>One row of the Director's timeline.</summary>
-/// <param name="Fixed">It is always on screen: the background, the lyrics.</param>
-public sealed record TimelineRow(string Key, SongMoments Moments, Color Hue, bool Selected, bool Visible, bool Lyrics, bool Fixed);
+/// <param name="Fixed">It is always on: the camera.</param>
+/// <param name="Part">The part of the song whose clip is being edited.</param>
+/// <param name="Clips">The name of the animation in each part that has one.</param>
+public sealed record TimelineRow(string Key, SongMoments Moments, Color Hue, bool Selected, bool Visible, bool Fixed, SongMoments Part, IReadOnlyDictionary<SongMoments, string> Clips);
 
 /// <summary>What the timeline shows and which stretch of the song is in view. The ruler and the rows share one.</summary>
 public sealed class TimelineModel
 {
     public double Duration { get; set; } = 180;
     public IReadOnlyList<SongSection> Sections { get; set; } = Array.Empty<SongSection>();
-    public IReadOnlyList<(double Start, double End, string Text)> Lines { get; set; } = Array.Empty<(double, double, string)>();
+    /// <summary>Said under the rows while there is nothing to animate.</summary>
+    public string EmptyText { get; set; } = "";
     public IReadOnlyList<TimelineRow> Rows { get; set; } = Array.Empty<TimelineRow>();
     public Func<SongMoments, string> PartName { get; set; } = _ => "";
 
@@ -159,16 +162,14 @@ public sealed class TimelineRuler : TimelinePart
     }
 }
 
-/// <summary>One bar per element: solid in the parts of the song where it is shown, an outline where it is not.</summary>
+/// <summary>One clip per part of the song: filled with the name of its animation where the object is shown, an outline where it is not.</summary>
 public sealed class TimelineLanes : TimelinePart
 {
     public const double RowHeight = 30;
 
-    public event Action<string>? RowPressed;
+    public event Action<string, SongMoments>? RowPressed;
     /// <summary>A double click on an element's part.</summary>
     public event Action<string, SongMoments>? PartToggled;
-    /// <summary>A double click on a line of the lyrics.</summary>
-    public event Action<double>? LinePicked;
 
     public TimelineLanes(TimelineModel model) : base(model)
     {
@@ -180,85 +181,59 @@ public sealed class TimelineLanes : TimelinePart
             if (index < 0 || index >= Model.Rows.Count) return;
             e.Handled = true;
             var row = Model.Rows[index];
-            if (e.ClickCount < 2)
-            {
-                RowPressed?.Invoke(row.Key);
-                return;
-            }
-            var time = Model.Time(at.X, ActualWidth);
-            if (row.Lyrics)
-            {
-                foreach (var line in Model.Lines)
-                    if (time >= line.Start && time < line.End) { LinePicked?.Invoke(line.Start); return; }
-                return;
-            }
-            if (row.Fixed) return;
-            var part = SongSections.IndexAt(Model.Sections, time);
-            if (part >= 0) PartToggled?.Invoke(row.Key, Model.Sections[part].Kind);
+            var part = SongSections.IndexAt(Model.Sections, Model.Time(at.X, ActualWidth));
+            var kind = part < 0 ? SongMoments.None : Model.Sections[part].Kind;
+            if (e.ClickCount < 2) RowPressed?.Invoke(row.Key, kind);
+            else if (!row.Fixed && kind != SongMoments.None) PartToggled?.Invoke(row.Key, kind);
         };
     }
 
     protected override Size MeasureOverride(Size available) =>
-        new(double.IsInfinity(available.Width) ? 0 : available.Width, Model.Rows.Count * RowHeight);
+        new(double.IsInfinity(available.Width) ? 0 : available.Width, (Model.Rows.Count + (Model.EmptyText.Length > 0 ? 2 : 0)) * RowHeight);
 
     protected override void OnRender(DrawingContext dc)
     {
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
         var ink = Tone("SettingsInk");
-        var track = Tone("SettingsGlassFill");
         for (var i = 0; i < Model.Rows.Count; i++)
         {
             var row = Model.Rows[i];
             var top = i * RowHeight + 3;
             const double height = RowHeight - 6;
             if (!row.Visible) dc.PushOpacity(0.35);
-            if (row.Lyrics && Model.Lines.Count > 0)
+            if (Model.Sections.Count == 0)
             {
-                dc.DrawRoundedRectangle(track, null, new Rect(0, top, ActualWidth, height), 5, 5);
-                foreach (var (start, end, text) in Model.Lines)
-                {
-                    if (Span(start, end, top, height) is not { } rect) continue;
-                    rect = new Rect(rect.X, rect.Y, Math.Max(1, rect.Width - 1.5), rect.Height);
-                    dc.DrawRoundedRectangle(Tint(row.Hue, row.Selected ? 0.55 : 0.34), null, rect, 4, 4);
-                    var left = Math.Max(rect.Left, 0);
-                    if (rect.Right - left > 26) dc.DrawText(Words(text, 10.5, ink, rect.Right - left - 10), new Point(left + 5, top + 5));
-                }
-            }
-            else if (row.Fixed || Model.Sections.Count == 0 || row.Moments == SongMoments.All)
-            {
-                if (Span(0, Model.Duration, top, height) is { } rect) Bar(dc, rect, row);
+                // Without synced lyrics the song is one long part.
+                if (Span(0, Model.Duration, top, height) is { } rect) Clip(dc, rect, row, SongMoments.Verses, ink);
             }
             else
-            {
-                // Neighbouring parts that match read as one bar.
-                var sections = Model.Sections;
-                for (var s = 0; s < sections.Count;)
+                foreach (var section in Model.Sections)
                 {
-                    var on = (sections[s].Kind & row.Moments) != 0;
-                    var last = s;
-                    while (last + 1 < sections.Count && ((sections[last + 1].Kind & row.Moments) != 0) == on) last++;
-                    if (Span(sections[s].Start, sections[last].End, top, height) is { } rect)
+                    if (Span(section.Start, section.End, top, height) is not { } rect) continue;
+                    if (row.Fixed || (section.Kind & row.Moments) != 0) Clip(dc, rect, row, section.Kind, ink);
+                    else if (rect.Width > 4)
                     {
-                        if (on) Bar(dc, rect, row);
-                        else
-                        {
-                            var pen = new Pen(Tint(row.Hue, 0.4), 1) { DashStyle = new DashStyle(new double[] { 3, 3 }, 0) };
-                            if (rect.Width > 4) dc.DrawRoundedRectangle(null, pen, new Rect(rect.X + 1.5, rect.Y + 0.5, rect.Width - 3, rect.Height - 1), 5, 5);
-                        }
+                        var pen = new Pen(Tint(row.Hue, row.Selected && row.Part == section.Kind ? 1 : 0.4), 1) { DashStyle = new DashStyle(new double[] { 3, 3 }, 0) };
+                        dc.DrawRoundedRectangle(null, pen, new Rect(rect.X + 1.5, rect.Y + 0.5, rect.Width - 3, rect.Height - 1), 5, 5);
                     }
-                    s = last + 1;
                 }
-            }
             if (!row.Visible) dc.Pop();
         }
+        if (Model.EmptyText.Length > 0 && ActualWidth > 80)
+            dc.DrawText(Words(Model.EmptyText, 11.5, Tone("SettingsMuted"), ActualWidth - 16), new Point(8, Model.Rows.Count * RowHeight + 12));
     }
 
-    void Bar(DrawingContext dc, Rect rect, TimelineRow row)
+    void Clip(DrawingContext dc, Rect rect, TimelineRow row, SongMoments part, Brush ink)
     {
         rect = new Rect(rect.X, rect.Y, Math.Max(2, rect.Width - 1.5), rect.Height);
-        var pen = row.Selected ? new Pen(Tint(row.Hue, 1), 1.5) : null;
-        dc.DrawRoundedRectangle(Tint(row.Hue, row.Selected ? 0.55 : 0.32), pen, pen is null ? rect : Rect.Inflate(rect, -0.75, -0.75), 5, 5);
+        var animated = row.Clips.TryGetValue(part, out var name);
+        var chosen = row.Selected && row.Part == part;
+        var pen = chosen ? new Pen(Tint(row.Hue, 1), 1.5) : null;
+        dc.DrawRoundedRectangle(Tint(row.Hue, (animated ? 0.5 : 0.2) + (chosen ? 0.18 : 0)), pen, pen is null ? rect : Rect.Inflate(rect, -0.75, -0.75), 5, 5);
+        if (!animated) return;
         if (rect.Left > -6 && rect.Width > 8)
             dc.DrawRoundedRectangle(Tint(row.Hue, 1), null, new Rect(rect.Left + 3, rect.Top + 6, 2.5, rect.Height - 12), 1.25, 1.25);
+        var left = Math.Max(rect.Left, 0);
+        if (rect.Right - left > 34) dc.DrawText(Words(name!, 10.5, ink, rect.Right - left - 14, FontWeights.SemiBold), new Point(left + 10, rect.Top + 5));
     }
 }

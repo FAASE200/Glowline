@@ -117,6 +117,14 @@ public partial class FullscreenWindow
 
     public bool DebugFlatLyricsHidden => _flatLyricsHidden;
 
+    public void DebugSelectClip(string row, SongMoments part)
+    {
+        _clipPart = part;
+        SelectRow(row);
+        BuilderRefresh(structure: true);
+        PlayClipPreview();
+    }
+
     public void DebugAddStage(string key)
     {
         if (StagePresets.FirstOrDefault(p => p.Key == key) is { } preset) AddStageObject(preset);
@@ -246,7 +254,21 @@ public partial class FullscreenWindow
         Check(ball.Moments == SongMoments.All, "and on again");
         DuplicateStageObject(ball.Id);
         Check(Stage.Objects.Count == 2 && _selectedStageId != ball.Id, "a 3D object is duplicated");
-        Check(_timeline.Rows.Count == StackEntries().Count + 2, $"the timeline has a row for everything ({_timeline.Rows.Count})");
+        Check(_timeline.Rows.Count == 3, $"the timeline has the camera and the two 3D objects ({_timeline.Rows.Count})");
+        _clipPart = SongMoments.Verses;
+        SelectRow(Stage.Objects[0].Id);
+        Stage.Objects[0].Clips.Add(new StageClip { Part = SongMoments.Verses, Motion = StageMotion.Spin, Amount = 1 });
+        RebuildTimeline();
+        Check(_timeline.Rows.Any(r => r.Clips.ContainsKey(SongMoments.Verses)), "a clip is written on its bar");
+        PlayClipPreview();
+        await Task.Delay(300);
+        var turned = _stageItems.FirstOrDefault(i => i.Object == Stage.Objects[0]).World;
+        await Task.Delay(300);
+        Check(turned != _stageItems.FirstOrDefault(i => i.Object == Stage.Objects[0]).World, "a clip that was picked plays while the song is paused");
+        SelectRow(RowCamera);
+        Check(_cameraSelected && SelectedStageObject is null, "the camera is selected in the timeline");
+        SelectStage(Stage.Objects[1].Id);
+        Check(!_cameraSelected, "and left when something else is");
         DeleteStageObject(Stage.Objects[1].Id);
         DeleteStageObject(Stage.Objects[0].Id);
         Check(!Stage.HasObjects && _stage is null, "without 3D objects the engine is gone");

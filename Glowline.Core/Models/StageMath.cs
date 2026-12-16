@@ -35,15 +35,22 @@ public static class StageMath
 {
     const float Deg = MathF.PI / 180;
 
-    public static StageView Camera(Stage3D s, double aspect, double time, double beat = 0, bool still = false)
+    /// <summary>Where a camera is around the stage (angles in radians).</summary>
+    public readonly record struct CameraPose(float Yaw, float Pitch, float Distance, Vector3 Target);
+
+    public static StageView Camera(Stage3D s, double aspect, double time, double beat = 0, bool still = false) =>
+        View(s, Pose(s.Move, s.MoveSpeed, s.MoveAmount, s.Yaw, s.Pitch, s.Distance, time, still), aspect, beat, still);
+
+    /// <summary>A camera place with its own movement at a moment.</summary>
+    public static CameraPose Pose(StageCameraMove move, double speed, double amount, double yawDegrees, double pitchDegrees, double away, double time, bool still)
     {
-        var t = (float)(time * s.MoveSpeed);
-        var a = still ? 0 : (float)s.MoveAmount;
-        var yaw = (float)s.Yaw * Deg;
-        var pitch = (float)s.Pitch * Deg;
-        var distance = (float)s.Distance;
+        var t = (float)(time * speed);
+        var a = still ? 0 : (float)amount;
+        var yaw = (float)yawDegrees * Deg;
+        var pitch = (float)pitchDegrees * Deg;
+        var distance = (float)away;
         var target = Vector3.Zero;
-        switch (s.Move)
+        switch (move)
         {
             case StageCameraMove.Sway:
                 yaw += 0.5f * a * MathF.Sin(t * 0.45f);
@@ -60,6 +67,12 @@ public static class StageMath
                 yaw += 0.16f * a * MathF.Sin(t * 0.29f);
                 break;
         }
+        return new CameraPose(yaw, pitch, distance, target);
+    }
+
+    public static StageView View(Stage3D s, in CameraPose pose, double aspect, double beat, bool still)
+    {
+        var (yaw, pitch, distance, target) = pose;
         if (!still) distance *= 1 - 0.14f * (float)(s.BeatPush * Math.Clamp(beat, 0, 1));
         distance = MathF.Max(1, distance);
         pitch = Math.Clamp(pitch, -85 * Deg, 85 * Deg);

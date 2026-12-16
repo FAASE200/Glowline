@@ -72,10 +72,10 @@ public partial class FullscreenWindow
     }
 
     /// <summary>How present something is now. While editing, what is selected never disappears completely.</summary>
-    double PresenceNow(SongMoments moments, bool selected)
+    double PresenceNow(SongMoments moments, bool selected, double? at = null)
     {
         if ((moments & SongMoments.All) == SongMoments.All) return 1;
-        var presence = SongSections.Presence(moments, Sections(), _lyrics.GetAdjustedPosition());
+        var presence = SongSections.Presence(moments, Sections(), at ?? _lyrics.GetAdjustedPosition());
         return _visualizerEditing && selected ? Math.Max(0.3, presence) : presence;
     }
 
@@ -199,7 +199,9 @@ public partial class FullscreenWindow
 
         var still = !live;
         var aspect = VisualizerLayer.ActualWidth / Math.Max(1, VisualizerLayer.ActualHeight);
-        _stageView = StageMath.Camera(Stage, aspect, _stageTime, frame.Beat, still);
+        var sections = Sections();
+        var place = StagePosition(elapsed);
+        _stageView = StageAnimation.Camera(Stage, aspect, sections, place, _stageTime, frame.Beat, still);
         _stageItems.Clear();
         var font = StageFont();
         var lyricsReady = false;
@@ -213,14 +215,14 @@ public partial class FullscreenWindow
                 if (live) lyricsReady = AddStageLyrics(o, font, frame, elapsed);
                 continue;
             }
-            var presence = PresenceNow(o.Moments, o.Id == _selectedStageId);
+            var presence = PresenceNow(o.Moments, o.Id == _selectedStageId, place);
             if (still) presence = presence > 0.5 ? 1 : presence > 0.2 ? 0.3 : 0;
             if (presence <= 0.002) continue;
             var pose = still || o.Reactions.Count == 0 ? LayerPose.Neutral : _stageReactions.Evaluate(o.Reactions, frame, elapsed);
             var text = o.Kind == StageKind.Text ? SongText(o.Text, o.Case).Replace('\n', ' ') : "";
             if (text.Length > 80) text = text[..80];
             _stageItems.Add(new StageItem(o, StageMeshKey(o, text, font), () => StageMesh.For(o, text, font),
-                StageMath.World(o, pose, _stageTime, presence, still),
+                still ? StageMath.World(o, pose, _stageTime, presence, still) : StageAnimation.Apply(StageMath.World(o, pose, _stageTime, presence), o, sections, place),
                 (float)(o.Glow + pose.Glow * 1.5),
                 (float)(Math.Clamp(o.Opacity + pose.OpacityAdd, 0, 1) * presence)));
         }
@@ -228,7 +230,8 @@ public partial class FullscreenWindow
         if (still)
         {
             // A still picture is drawn again only when something in it changed.
-            var key = string.Join(',', _stageItems.Select(i => i.Object.Id + (i.Opacity > 0.5 ? "" : "-")));
+            var key = string.Join(',', _stageItems.Select(i => i.Object.Id + (i.Opacity > 0.5 ? "" : "-")))
+                + (Stage.CameraClips.Count > 0 && sections.Count > 0 ? "|" + sections[SongSections.IndexAt(sections, place)].Kind : "");
             SyncFlatLyrics(false, 1);
             if (!_stageDirty && key == _stageStillKey) return;
             _stageStillKey = key;
@@ -615,6 +618,7 @@ public partial class FullscreenWindow
         }
         var changed = _selectedStageId != id;
         _selectedLayerId = null;
+        _cameraSelected = false;
         _visualizerMenu = VisualizerMenuKind.None;
         _selectedStageId = id;
         _stageDirty = true;
@@ -712,6 +716,7 @@ public partial class FullscreenWindow
     void StageStructureChanged(string? select)
     {
         _selectedStageId = select;
+        if (select is not null) _cameraSelected = false;
         _selectedLayerId = null;
         if (select is not null) _visualizerMenu = VisualizerMenuKind.None;
         SyncScene();
