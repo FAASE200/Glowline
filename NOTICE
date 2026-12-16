@@ -18,5 +18,10 @@ Third-party software used by this project includes:
 - .NET, Windows Presentation Foundation, .NET MAUI and
   Microsoft.Extensions.Logging.Debug, licensed under the MIT License.
 - NAudio, licensed under the MIT License.
+- Vortice.Windows and SharpGen.Runtime, Copyright (c) Amer Koleci and
+  contributors, licensed under the MIT License.
+- LibTessDotNet, Copyright (c) Remi Gillig, licensed under the MIT License;
+  it is based on the tessellator by Silicon Graphics, Inc., published under the
+  SGI Free Software License B (version 2.0).
 
 Refer to the respective packages for their full license texts.

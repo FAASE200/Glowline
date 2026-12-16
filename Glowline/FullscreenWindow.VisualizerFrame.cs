@@ -188,11 +188,7 @@ public partial class FullscreenWindow
         var dx = point.X - _backgroundDragStart.X;
         var dy = point.Y - _backgroundDragStart.Y;
         if (!_backgroundDragMoved && Math.Abs(dx) + Math.Abs(dy) < 5) return;
-        if (!_backgroundDragMoved)
-        {
-            _backgroundDragMoved = true;
-            CloseVisualizerMenu();
-        }
+        _backgroundDragMoved = true;
         if (!VisualizerHasFile()) return;
 
         FrameworkElement element = Visualizer.BackgroundKind == VisualizerBackgroundKind.Video ? VisualizerVideo : VisualizerImage;
@@ -215,8 +211,7 @@ public partial class FullscreenWindow
             BackgroundOptionChanged();
             return;
         }
-        if (_visualizerMenu != VisualizerMenuKind.None) CloseVisualizerMenu();
-        else OpenVisualizerMenu(VisualizerMenuKind.Background, null, e.GetPosition(VisualizerCanvas));
+        OpenVisualizerMenu(VisualizerMenuKind.Background);
     }
 
     void BackgroundHit_MouseWheel(object sender, MouseWheelEventArgs e)
@@ -227,7 +222,7 @@ public partial class FullscreenWindow
         if (Math.Abs(zoom - Visualizer.BackgroundZoom) < 0.0001) return;
         Visualizer.BackgroundZoom = Math.Round(zoom, 3);
         BackgroundOptionChanged();
-        if (_visualizerMenu == VisualizerMenuKind.Background) RefreshVisualizerLoaders();
+        RefreshVisualizerLoaders();
         e.Handled = true;
     }
 
@@ -239,6 +234,7 @@ public partial class FullscreenWindow
         if (!_visualizerEditing) return;
         _creditsDragging = true;
         _creditsDragMoved = false;
+        OpenVisualizerMenu(VisualizerMenuKind.Credits);
         _creditsDragStart = e.GetPosition(VisualizerLayer);
         _creditsBoxStart = new Point(Canvas.GetLeft(VisualizerCreditsBox), Canvas.GetTop(VisualizerCreditsBox));
         VisualizerCreditsHandle.CaptureMouse();
@@ -255,11 +251,7 @@ public partial class FullscreenWindow
         var dx = point.X - _creditsDragStart.X;
         var dy = point.Y - _creditsDragStart.Y;
         if (!_creditsDragMoved && Math.Abs(dx) + Math.Abs(dy) < 4) return;
-        if (!_creditsDragMoved)
-        {
-            _creditsDragMoved = true;
-            CloseVisualizerMenu();
-        }
+        _creditsDragMoved = true;
 
         var bw = VisualizerCreditsBox.ActualWidth;
         var bh = VisualizerCreditsBox.ActualHeight;
@@ -290,15 +282,10 @@ public partial class FullscreenWindow
         _creditsDragging = false;
         VisualizerCreditsHandle.ReleaseMouseCapture();
         e.Handled = true;
-        if (_creditsDragMoved)
-        {
-            InvalidateVisualizerContrast();
-            PersistVisualizer();
-        }
-        else
-        {
-            OpenVisualizerMenu(VisualizerMenuKind.Credits, VisualizerCreditsBox);
-        }
+        if (!_creditsDragMoved) return;
+        InvalidateVisualizerContrast();
+        PersistVisualizer();
+        RefreshVisualizerLoaders();
     }
 
     // ------------------------------------------------------------------
@@ -433,7 +420,7 @@ public partial class FullscreenWindow
                 // One visualizer dropped: show it right away. Several: they wait in the library.
                 if (imported.Count == 1) await ApplyVisualizerFromLibraryAsync(imported[0]);
                 if (!_visualizerEditing) BeginVisualizerEditing();
-                OpenVisualizerMenu(VisualizerMenuKind.Library, VisualizerEditBar);
+                OpenVisualizerMenu(VisualizerMenuKind.Library);
                 return;
             }
             var media = files.FirstOrDefault(f => VisualizerMediaStore.KindForFile(f) is not null);

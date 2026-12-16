@@ -31,6 +31,8 @@ public static class GlowPackageService
 {
     public const string FormatId = "glowline.glow";
     public const int SchemaVersion = 1;
+    /// <summary>Written only for designs with a 3D stage or timed layers, so older versions say they can't open them instead of showing half a design.</summary>
+    public const int DirectorSchemaVersion = 2;
 
     const long MaxPreviewBytes = 8L * 1024 * 1024;
     const string ManifestName = "manifest.json";
@@ -404,13 +406,16 @@ public static class GlowPackageService
         var sb = new StringBuilder(2048);
         sb.Append('{');
         Str(sb, "format", FormatId); sb.Append(',');
-        sb.Append("\"schemaVersion\":").Append(SchemaVersion).Append(',');
+        sb.Append("\"schemaVersion\":").Append(NeedsDirector(p) ? DirectorSchemaVersion : SchemaVersion).Append(',');
         sb.Append("\"exportedAt\":\"").Append(DateTimeOffset.UtcNow.ToString("O")).Append("\",");
         sb.Append("\"profile\":");
         AppendProfile(sb, p, backgroundEntry, fontEntry, layerEntries);
         sb.Append('}');
         return sb.ToString();
     }
+
+    static bool NeedsDirector(DesignProfile p) =>
+        p.Visualizer.Stage.HasObjects || p.Visualizer.Layers.Any(l => l.Moments != SongMoments.All);
 
     static void AppendProfile(StringBuilder sb, DesignProfile p, string? backgroundEntry, string? fontEntry,
         IReadOnlyDictionary<string, string>? layerEntries)
@@ -566,6 +571,7 @@ public static class GlowPackageService
         Num(sb, "backgroundReactShake", v.BackgroundReactShake); sb.Append(',');
         Num(sb, "backgroundReactSmooth", v.BackgroundReactSmooth);
         AppendLayers(sb, v, layerEntries);
+        if (v.Stage.HasObjects) AppendStage(sb, v.Stage);
         sb.Append("},");
         Bool(sb, "reduceMotion", p.ReduceMotion);
         sb.Append('}');
@@ -624,8 +630,8 @@ public static class GlowPackageService
                 throw new InvalidDataException($"Unrecognized format: '{format}'.");
 
             var schema = GetRequiredInt(root, "schemaVersion");
-            if (schema != SchemaVersion)
-                throw new InvalidDataException($"schemaVersion {schema} is not supported (expected {SchemaVersion}).");
+            if (schema is not (SchemaVersion or DirectorSchemaVersion))
+                throw new InvalidDataException($"schemaVersion {schema} is not supported (expected {SchemaVersion} or {DirectorSchemaVersion}).");
 
             _ = GetRequiredString(root, "exportedAt");
 
@@ -825,6 +831,7 @@ public static class GlowPackageService
                 v.BackgroundReactShake = GetDouble(vis, "backgroundReactShake", BackgroundReaction.Shake.Min, BackgroundReaction.Shake.Max, v.BackgroundReactShake);
                 v.BackgroundReactSmooth = GetDouble(vis, "backgroundReactSmooth", BackgroundReaction.Smooth.Min, BackgroundReaction.Smooth.Max, v.BackgroundReactSmooth);
                 ParseLayers(vis, v);
+                ParseStage(vis, v);
             }
 
             return profile;
@@ -852,6 +859,7 @@ public static class GlowPackageService
             Bool(sb, "visible", l.Visible); sb.Append(',');
             Bool(sb, "locked", l.Locked); sb.Append(',');
             Num(sb, "order", l.Order); sb.Append(',');
+            if (l.Moments != SongMoments.All) { Num(sb, "moments", (int)l.Moments); sb.Append(','); }
             Num(sb, "x", l.X); sb.Append(',');
             Num(sb, "y", l.Y); sb.Append(',');
             Num(sb, "width", l.Width); sb.Append(',');
@@ -885,24 +893,193 @@ public static class GlowPackageService
             Num(sb, "roundness", l.Roundness); sb.Append(',');
             Num(sb, "sensitivity", l.Sensitivity); sb.Append(',');
             Num(sb, "smoothing", l.Smoothing); sb.Append(',');
-            sb.Append("\"reactions\":[");
-            var firstReaction = true;
-            foreach (var r in l.Reactions.Take(SceneLimits.MaxReactionsPerLayer))
-            {
-                if (!firstReaction) sb.Append(',');
-                firstReaction = false;
-                sb.Append('{');
-                Str(sb, "source", r.Source.ToString()); sb.Append(',');
-                Str(sb, "target", r.Target.ToString()); sb.Append(',');
-                Num(sb, "amount", r.Amount); sb.Append(',');
-                Num(sb, "smooth", r.Smooth); sb.Append(',');
-                Num(sb, "threshold", r.Threshold); sb.Append(',');
-                Bool(sb, "invert", r.Invert);
-                sb.Append('}');
-            }
-            sb.Append("]}");
+            AppendReactions(sb, l.Reactions);
+            sb.Append('}');
         }
         sb.Append(']');
+    }
+
+    static void AppendReactions(StringBuilder sb, IEnumerable<SceneReaction> reactions)
+    {
+        sb.Append("\"reactions\":[");
+        var first = true;
+        foreach (var r in reactions.Take(SceneLimits.MaxReactionsPerLayer))
+        {
+            if (!first) sb.Append(',');
+            first = false;
+            sb.Append('{');
+            Str(sb, "source", r.Source.ToString()); sb.Append(',');
+            Str(sb, "target", r.Target.ToString()); sb.Append(',');
+            Num(sb, "amount", r.Amount); sb.Append(',');
+            Num(sb, "smooth", r.Smooth); sb.Append(',');
+            Num(sb, "threshold", r.Threshold); sb.Append(',');
+            Bool(sb, "invert", r.Invert);
+            sb.Append('}');
+        }
+        sb.Append(']');
+    }
+
+    // ------------------------------------------------------------------ 3D stage
+
+    static void AppendStage(StringBuilder sb, Stage3D s)
+    {
+        sb.Append(",\"stage\":{");
+        Bool(sb, "visible", s.Visible); sb.Append(',');
+        Num(sb, "order", s.Order); sb.Append(',');
+        Num(sb, "fov", s.Fov); sb.Append(',');
+        Num(sb, "distance", s.Distance); sb.Append(',');
+        Num(sb, "yaw", s.Yaw); sb.Append(',');
+        Num(sb, "pitch", s.Pitch); sb.Append(',');
+        Str(sb, "move", s.Move.ToString()); sb.Append(',');
+        Num(sb, "moveSpeed", s.MoveSpeed); sb.Append(',');
+        Num(sb, "moveAmount", s.MoveAmount); sb.Append(',');
+        Num(sb, "beatPush", s.BeatPush); sb.Append(',');
+        Str(sb, "light", s.Light.ToString()); sb.Append(',');
+        Str(sb, "lightColor", s.LightColor); sb.Append(',');
+        Num(sb, "lightPower", s.LightPower); sb.Append(',');
+        Num(sb, "lightAngle", s.LightAngle); sb.Append(',');
+        Num(sb, "bloom", s.Bloom); sb.Append(',');
+        sb.Append("\"objects\":[");
+        var first = true;
+        foreach (var o in s.Objects.Take(StageLimits.MaxObjects))
+        {
+            if (!first) sb.Append(',');
+            first = false;
+            sb.Append('{');
+            Str(sb, "id", o.Id); sb.Append(',');
+            Str(sb, "name", o.Name); sb.Append(',');
+            Str(sb, "kind", o.Kind.ToString()); sb.Append(',');
+            Bool(sb, "visible", o.Visible); sb.Append(',');
+            Bool(sb, "locked", o.Locked); sb.Append(',');
+            Num(sb, "moments", (int)o.Moments); sb.Append(',');
+            Str(sb, "text", o.Text); sb.Append(',');
+            Str(sb, "font", o.Font); sb.Append(',');
+            Str(sb, "weight", o.Weight); sb.Append(',');
+            Str(sb, "case", o.Case.ToString()); sb.Append(',');
+            Str(sb, "shape", o.Shape.ToString()); sb.Append(',');
+            Bool(sb, "cover", o.Cover); sb.Append(',');
+            Num(sb, "depth", o.Depth); sb.Append(',');
+            Num(sb, "bevel", o.Bevel); sb.Append(',');
+            Str(sb, "finish", o.Finish.ToString()); sb.Append(',');
+            Str(sb, "color", o.Color); sb.Append(',');
+            Num(sb, "roughness", o.Roughness); sb.Append(',');
+            Num(sb, "glow", o.Glow); sb.Append(',');
+            Num(sb, "opacity", o.Opacity); sb.Append(',');
+            Num(sb, "x", o.X); sb.Append(',');
+            Num(sb, "y", o.Y); sb.Append(',');
+            Num(sb, "z", o.Z); sb.Append(',');
+            Num(sb, "scale", o.Scale); sb.Append(',');
+            Num(sb, "rotationX", o.RotationX); sb.Append(',');
+            Num(sb, "rotationY", o.RotationY); sb.Append(',');
+            Num(sb, "rotationZ", o.RotationZ); sb.Append(',');
+            Num(sb, "spinX", o.SpinX); sb.Append(',');
+            Num(sb, "spinY", o.SpinY); sb.Append(',');
+            Num(sb, "spinZ", o.SpinZ); sb.Append(',');
+            Num(sb, "sway", o.Sway); sb.Append(',');
+            Num(sb, "bob", o.Bob); sb.Append(',');
+            AppendReactions(sb, o.Reactions);
+            sb.Append('}');
+        }
+        sb.Append("]}");
+    }
+
+    static void ParseStage(JsonElement vis, DesignVisualizer v)
+    {
+        v.Stage = new Stage3D();
+        if (!vis.TryGetProperty("stage", out var el) || el.ValueKind == JsonValueKind.Null) return;
+        RequireObject(el, "stage");
+        var s = v.Stage;
+        s.Visible = GetBool(el, "visible", true);
+        s.Order = InRange(el, "order", StageLimits.Order);
+        s.Fov = InRange(el, "fov", StageLimits.Fov);
+        s.Distance = InRange(el, "distance", StageLimits.Distance);
+        s.Yaw = InRange(el, "yaw", StageLimits.Yaw);
+        s.Pitch = InRange(el, "pitch", StageLimits.Pitch);
+        s.Move = GetEnum(el, "move", s.Move);
+        s.MoveSpeed = InRange(el, "moveSpeed", StageLimits.MoveSpeed);
+        s.MoveAmount = InRange(el, "moveAmount", StageLimits.MoveAmount);
+        s.BeatPush = InRange(el, "beatPush", StageLimits.Sway);
+        s.Light = GetEnum(el, "light", s.Light);
+        s.LightColor = GetOptionalColor(el, "lightColor", "");
+        s.LightPower = InRange(el, "lightPower", StageLimits.LightPower);
+        s.LightAngle = InRange(el, "lightAngle", StageLimits.LightAngle);
+        s.Bloom = InRange(el, "bloom", StageLimits.Bloom);
+
+        if (!el.TryGetProperty("objects", out var array) || array.ValueKind == JsonValueKind.Null) return;
+        if (array.ValueKind != JsonValueKind.Array) throw new InvalidDataException("'objects' must be an array.");
+        if (array.GetArrayLength() > StageLimits.MaxObjects)
+            throw new InvalidDataException($"A 3D stage may have at most {StageLimits.MaxObjects} objects.");
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in array.EnumerateArray())
+        {
+            RequireObject(item, "object");
+            var o = new StageObject();
+            var id = GetString(item, "id", "");
+            o.Id = id.Length is > 0 and <= 24 && id.All(char.IsAsciiLetterOrDigit) && ids.Add(id) ? id : SceneLayer.NewId();
+            ids.Add(o.Id);
+            o.Name = ClampLength(GetString(item, "name", ""), SceneLimits.MaxNameLength);
+            o.Kind = GetEnum(item, "kind", o.Kind);
+            o.Visible = GetBool(item, "visible", true);
+            o.Locked = GetBool(item, "locked", false);
+            o.Moments = GetMoments(item);
+            var text = GetString(item, "text", o.Text);
+            if (text.Length > StageLimits.MaxTextLength) throw new InvalidDataException("A 3D text is too long.");
+            o.Text = text;
+            o.Font = VisualizerMediaStore.SanitizeFontName(GetString(item, "font", ""));
+            var weight = GetString(item, "weight", o.Weight);
+            if (!ValidFontWeights.Contains(weight)) throw new InvalidDataException($"Unknown font weight: '{ClampLength(weight, 20)}'.");
+            o.Weight = weight;
+            o.Case = GetEnum(item, "case", o.Case);
+            o.Shape = GetEnum(item, "shape", o.Shape);
+            o.Cover = GetBool(item, "cover", false);
+            o.Depth = InRange(item, "depth", StageLimits.Depth);
+            o.Bevel = InRange(item, "bevel", StageLimits.Bevel);
+            o.Finish = GetEnum(item, "finish", o.Finish);
+            o.Color = GetColor(item, "color", o.Color);
+            o.Roughness = InRange(item, "roughness", StageLimits.Unit);
+            o.Glow = InRange(item, "glow", StageLimits.Glow);
+            o.Opacity = InRange(item, "opacity", StageLimits.Opacity);
+            o.X = InRange(item, "x", StageLimits.Position);
+            o.Y = InRange(item, "y", StageLimits.Position);
+            o.Z = InRange(item, "z", StageLimits.Position);
+            o.Scale = InRange(item, "scale", StageLimits.Scale);
+            o.RotationX = InRange(item, "rotationX", StageLimits.Angle);
+            o.RotationY = InRange(item, "rotationY", StageLimits.Angle);
+            o.RotationZ = InRange(item, "rotationZ", StageLimits.Angle);
+            o.SpinX = InRange(item, "spinX", StageLimits.Spin);
+            o.SpinY = InRange(item, "spinY", StageLimits.Spin);
+            o.SpinZ = InRange(item, "spinZ", StageLimits.Spin);
+            o.Sway = InRange(item, "sway", StageLimits.Sway);
+            o.Bob = InRange(item, "bob", StageLimits.Sway);
+            ParseReactions(item, o.Reactions);
+            s.Objects.Add(o);
+        }
+    }
+
+    static double InRange(JsonElement el, string key, StudioRange range) => GetDouble(el, key, range.Min, range.Max, range.Default);
+
+    static SongMoments GetMoments(JsonElement el) =>
+        (SongMoments)GetIntInRange(el, "moments", 0, (int)SongMoments.All, (int)SongMoments.All);
+
+    static void ParseReactions(JsonElement el, List<SceneReaction> into)
+    {
+        if (!el.TryGetProperty("reactions", out var reactions) || reactions.ValueKind == JsonValueKind.Null) return;
+        if (reactions.ValueKind != JsonValueKind.Array) throw new InvalidDataException("'reactions' must be an array.");
+        if (reactions.GetArrayLength() > SceneLimits.MaxReactionsPerLayer)
+            throw new InvalidDataException($"A layer may have at most {SceneLimits.MaxReactionsPerLayer} reactions.");
+        foreach (var rel in reactions.EnumerateArray())
+        {
+            RequireObject(rel, "reaction");
+            into.Add(new SceneReaction
+            {
+                Source = GetEnum(rel, "source", ReactionSource.Bass),
+                Target = GetEnum(rel, "target", ReactionTarget.Scale),
+                Amount = GetDouble(rel, "amount", -3, 3, 0.25),
+                Smooth = GetDouble(rel, "smooth", 0, 1, 0.4),
+                Threshold = GetDouble(rel, "threshold", 0, 0.9, 0),
+                Invert = GetBool(rel, "invert", false),
+            });
+        }
     }
 
     static void ParseLayers(JsonElement vis, DesignVisualizer v)
@@ -925,6 +1102,7 @@ public static class GlowPackageService
             l.Visible = GetBool(el, "visible", true);
             l.Locked = GetBool(el, "locked", false);
             l.Order = GetDouble(el, "order", -1000, 1000, 0);
+            l.Moments = GetMoments(el);
             l.X = GetDouble(el, "x", -0.5, 1.5, 0.5);
             l.Y = GetDouble(el, "y", -0.5, 1.5, 0.5);
             l.Width = GetDouble(el, "width", 0.005, 2, 0.2);
@@ -966,25 +1144,7 @@ public static class GlowPackageService
             l.Sensitivity = GetDouble(el, "sensitivity", 0.2, 4, 1);
             l.Smoothing = GetDouble(el, "smoothing", 0, 0.95, 0.5);
 
-            if (el.TryGetProperty("reactions", out var reactions) && reactions.ValueKind != JsonValueKind.Null)
-            {
-                if (reactions.ValueKind != JsonValueKind.Array) throw new InvalidDataException("'reactions' must be an array.");
-                if (reactions.GetArrayLength() > SceneLimits.MaxReactionsPerLayer)
-                    throw new InvalidDataException($"A layer may have at most {SceneLimits.MaxReactionsPerLayer} reactions.");
-                foreach (var rel in reactions.EnumerateArray())
-                {
-                    RequireObject(rel, "reaction");
-                    l.Reactions.Add(new SceneReaction
-                    {
-                        Source = GetEnum(rel, "source", ReactionSource.Bass),
-                        Target = GetEnum(rel, "target", ReactionTarget.Scale),
-                        Amount = GetDouble(rel, "amount", -3, 3, 0.25),
-                        Smooth = GetDouble(rel, "smooth", 0, 1, 0.4),
-                        Threshold = GetDouble(rel, "threshold", 0, 0.9, 0),
-                        Invert = GetBool(rel, "invert", false),
-                    });
-                }
-            }
+            ParseReactions(el, l.Reactions);
             v.Layers.Add(l);
         }
     }

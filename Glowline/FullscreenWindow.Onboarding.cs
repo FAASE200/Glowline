@@ -274,22 +274,26 @@ public partial class FullscreenWindow
         {
             new() { Title = Loc.T("DesignTourWelcomeTitle"), Body = Loc.T("DesignTourWelcomeBody") },
             new() { Title = Loc.T("DesignTourBackgroundTitle"), Body = Loc.T("DesignTourBackgroundBody"),
-                    Target = () => VisualizerBackgroundButton, AdvanceOnClick = true, Enter = CloseVisualizerMenu },
+                    Target = () => DirectorLibrary, Enter = () => ShowDirectorTab(DirectorTab.Background) },
+            new() { Title = Loc.T("DirectorTour3DTitle"), Body = Loc.T("DirectorTour3DBody"),
+                    Target = () => DirectorLibrary, Enter = () => ShowDirectorTab(DirectorTab.Stage) },
             new() { Title = Loc.T("DesignTourLyricsTitle"), Body = Loc.T("DesignTourLyricsBody"),
                     Target = () => VisualizerLyricsHandle, Enter = CloseVisualizerMenu },
             new() { Title = Loc.T("DesignTourCreditsTitle"), Body = Loc.T("DesignTourCreditsBody"),
                     Target = () => VisualizerCreditsHandle, Enter = CloseVisualizerMenu },
             new() { Title = Loc.T("DesignTourLayersTitle"), Body = Loc.T("DesignTourLayersBody"),
-                    Target = () => _dock is { IsVisible: true } ? _dock : VisualizerDockButton,
-                    Enter = CloseVisualizerMenu },
+                    Target = () => DirectorInspector, Enter = () => OpenVisualizerMenu(VisualizerMenuKind.Lyrics) },
+            new() { Title = Loc.T("DirectorTourTimelineTitle"), Body = Loc.T("DirectorTourTimelineBody"),
+                    Target = () => DirectorTimeline, Enter = CloseVisualizerMenu },
             new() { Title = Loc.T("DesignTourSaveTitle"), Body = Loc.T("DesignTourSaveBody"),
-                    Target = () => VisualizerLibraryButton, Enter = CloseVisualizerMenu },
+                    Target = () => DirectorLibrary, Enter = () => ShowDirectorTab(DirectorTab.Designs) },
             new() { Title = Loc.T("DesignTourDoneTitle"), Body = Loc.T("DesignTourDoneBody"),
                     Target = () => VisualizerDoneButton, Enter = CloseVisualizerMenu },
         };
         StartTour(steps, completed =>
         {
             _settings.Settings.DesignTutorialDone = true;
+            _settings.Settings.DirectorTourDone = true;
             _settings.ScheduleSave();
             Log.Write($"tour: design tour {(completed ? "completed" : "skipped")}");
         });

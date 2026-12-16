@@ -72,6 +72,9 @@ public sealed class SceneLayer
     public bool Visible { get; set; } = true;
     public bool Locked { get; set; }
 
+    /// <summary>The parts of the song it is shown in.</summary>
+    public SongMoments Moments { get; set; } = SongMoments.All;
+
     /// <summary>Stacking order against every other element, lyrics and credits included: higher is in front.</summary>
     public double Order { get; set; }
 
@@ -141,6 +144,7 @@ public sealed class SceneLayer
         if (!Enum.IsDefined(Kind)) return false;
         if (string.IsNullOrWhiteSpace(Id) || Id.Length > 24 || !Id.All(char.IsAsciiLetterOrDigit)) Id = NewId();
         Name = Security.TextSafety.Clean(Name, SceneLimits.MaxNameLength);
+        Moments &= SongMoments.All;
         X = SceneReaction.Clamp(X, -0.5, 1.5);
         Y = SceneReaction.Clamp(Y, -0.5, 1.5);
         Width = SceneReaction.Clamp(Width, 0.005, 2);

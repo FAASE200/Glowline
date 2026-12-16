@@ -51,11 +51,13 @@ public sealed class ReactionEngine
 
     static double Frac(double v) => v - Math.Floor(v);
 
-    public LayerPose Evaluate(SceneLayer layer, in AudioFrame audio, double dt)
+    public LayerPose Evaluate(SceneLayer layer, in AudioFrame audio, double dt) => Evaluate(layer.Reactions, audio, dt);
+
+    public LayerPose Evaluate(IReadOnlyList<SceneReaction> reactions, in AudioFrame audio, double dt)
     {
         var pose = LayerPose.Neutral;
         dt = double.IsFinite(dt) ? Math.Clamp(dt, 0, 0.25) : 0;
-        foreach (var r in layer.Reactions)
+        foreach (var r in reactions)
         {
             var signal = Signal(r.Source, audio);
             var raw = double.IsFinite(signal) ? Math.Clamp(signal, 0, 1) : 0;

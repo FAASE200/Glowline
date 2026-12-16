@@ -68,17 +68,6 @@ public partial class FullscreenWindow
         if (_visualizerWired) return;
         _visualizerWired = true;
 
-        // The menu grows when a file row appears: keep it on screen and clear of the edit bar.
-        VisualizerMenu.SizeChanged += (_, e) =>
-        {
-            if (!e.HeightChanged || VisualizerMenu.Visibility != Visibility.Visible) return;
-            var left = Canvas.GetLeft(VisualizerMenu);
-            var top = Canvas.GetTop(VisualizerMenu);
-            if (double.IsNaN(left) || double.IsNaN(top)) return;
-            PlaceVisualizerMenu(left, top, VisualizerMenu.ActualWidth, VisualizerMenu.ActualHeight,
-                VisualizerCanvas.ActualWidth, VisualizerCanvas.ActualHeight);
-        };
-
         EditVisualizerButton.Click += (_, __) => ToggleVisualizerEditing();
         SettingsEditVisualizerButton.Click += (_, __) =>
         {
@@ -87,9 +76,7 @@ public partial class FullscreenWindow
             BeginVisualizerEditing();
         };
         VisualizerDoneButton.Click += (_, __) => EndVisualizerEditing();
-        VisualizerBackgroundButton.Click += (_, __) =>
-            OpenVisualizerMenu(VisualizerMenuKind.Background, VisualizerEditBar);
-        VisualizerMenuClose.Click += (_, __) => CloseVisualizerMenu();
+        WireDirector();
         WireVisualizerStyleOptions();
         WireVisualizerLibrary();
         WireVisualizerContrastOptions();
@@ -123,7 +110,7 @@ public partial class FullscreenWindow
             Visualizer.LyricsY = 0.55;
             LayoutVisualizer();
             PersistVisualizer();
-            PositionVisualizerMenu(VisualizerLyricsBox);
+            RefreshVisualizerLoaders();
         };
         VisualizerShowCreditsCheck.Checked += (_, __) => SetCreditsVisible(true);
         VisualizerShowCreditsCheck.Unchecked += (_, __) => SetCreditsVisible(false);
@@ -296,16 +283,8 @@ public partial class FullscreenWindow
         PlaceVisualizerCredits();
         LayoutVisualizerBackground();
         LayoutScene();
-        // A narrow window has no room for the hint in the edit bar.
-        VisualizerEditHint.Visibility = w < 1180 + (BuilderDockOpen ? DockWidth + 44 : 0) ? Visibility.Collapsed : Visibility.Visible;
-        if (VisualizerMenu.Visibility == Visibility.Visible)
-            VisualizerMenu.MaxHeight = Math.Max(220, VisualizerMenuBottomLimit(h) - 76);
         UpdateVisualizerVeil(animate: false);
-        if (!_keepingMenuClear)
-        {
-            _keepingMenuClear = true;
-            try { KeepVisualizerMenuClearOfDock(); } finally { _keepingMenuClear = false; }
-        }
+        LayoutDirector();
     }
 
     // The transform last applied to the lyrics block, so a relayout with nothing changed touches nothing.
@@ -839,7 +818,6 @@ public partial class FullscreenWindow
         SyncVisualizerPlayback();
     }
 
-    bool _keepingMenuClear;
     void VisualizerVideo_MediaFailed(object sender, ExceptionRoutedEventArgs e)
     {
         Log.Write("visualizer video: " + e.ErrorException.Message);
@@ -935,20 +913,14 @@ public partial class FullscreenWindow
         VisualizerLyricsHandle.Visibility = Visibility.Visible;
         VisualizerCreditsHandle.Visibility = Visibility.Visible;
         VisualizerBackgroundHit.IsHitTestVisible = true;
-        VisualizerEditBar.Visibility = Visibility.Visible;
         HintText.Visibility = Visibility.Collapsed;
+        CloseSettingsPanel();
         SetSceneEditing(true);
-        // Started from the quick settings: the dock waits until they close.
-        _dockSuspendedBySettings = _settingsPanelOpen && !_dockHiddenByUser;
-        _dockSuspendedByMenu = false;
-        ShowBuilderDock(!_dockHiddenByUser && !_settingsPanelOpen);
         ApplyChromeTheme();
         ApplyVisualizerCreditsStyle();
-        VisualizerEditBar.Opacity = 0;
-        VisualizerEditBar.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)));
+        ShowDirector(true);
         WakeChrome();
-        if (!_settings.Settings.DesignTutorialDone && !App.SnapshotMode && !TourActive)
+        if (!_settings.Settings.DirectorTourDone && !App.SnapshotMode && !TourActive)
             Dispatcher.BeginInvoke(new Action(StartDesignTour), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
@@ -962,13 +934,10 @@ public partial class FullscreenWindow
         VisualizerLyricsHandle.Visibility = Visibility.Collapsed;
         VisualizerCreditsHandle.Visibility = Visibility.Collapsed;
         VisualizerBackgroundHit.IsHitTestVisible = false;
-        VisualizerEditBar.Visibility = Visibility.Collapsed;
         HintText.Visibility = Visibility.Visible;
-        SetSceneEditing(false);
         SelectLayer(null);
-        _dockSuspendedBySettings = false;
-        _dockSuspendedByMenu = false;
-        ShowBuilderDock(false);
+        ShowDirector(false);
+        SetSceneEditing(false);
         ApplyChromeTheme();
         ApplyVisualizerCreditsStyle();
         if (persist) PersistVisualizer();
@@ -977,58 +946,33 @@ public partial class FullscreenWindow
         WakeChrome();
     }
 
-    void OpenVisualizerMenu(VisualizerMenuKind kind, FrameworkElement? anchor, Point? at = null)
+    /// <summary>Background and library live in the left panel; lyrics and credits are selected like any other element.</summary>
+    void OpenVisualizerMenu(VisualizerMenuKind kind)
     {
         if (!_visualizerEditing) return;
-        // One main surface at a time: the quick settings give way to the menu.
-        if (_settingsPanelOpen) CloseSettingsPanel();
-        // Beside the dock when there is room, instead of it when there is not.
-        if (_dockOpen && VisualizerCanvas.ActualWidth - DockFootprint - 16 < VisualizerMenu.Width + 16)
+        switch (kind)
         {
-            _dockSuspendedByMenu = true;
-            ShowBuilderDock(false);
+            case VisualizerMenuKind.Background:
+                ShowDirectorTab(DirectorTab.Background);
+                return;
+            case VisualizerMenuKind.Library:
+                ShowDirectorTab(DirectorTab.Designs);
+                return;
+            case VisualizerMenuKind.None:
+                CloseVisualizerMenu();
+                return;
         }
+        if (_visualizerMenu == kind) return;
+        SelectLayer(null);
         _visualizerMenu = kind;
-        VisualizerMenuTitle.Text = kind switch
-        {
-            VisualizerMenuKind.Background => Loc.T("VisualizerBackground"),
-            VisualizerMenuKind.Lyrics => Loc.T("VisualizerLyrics"),
-            VisualizerMenuKind.Library => Loc.T("VisualizerLibrary"),
-            _ => Loc.T("VisualizerCredits"),
-        };
-        VisualizerMenuIcon.Text = kind switch
-        {
-            VisualizerMenuKind.Background => "\uE91B",
-            VisualizerMenuKind.Lyrics => "\uE8D2",
-            VisualizerMenuKind.Library => "\uE8F1",
-            _ => "\uE8EC",
-        };
-        VisualizerBackgroundPanel.Visibility = kind == VisualizerMenuKind.Background ? Visibility.Visible : Visibility.Collapsed;
-        VisualizerLyricsPanel.Visibility = kind == VisualizerMenuKind.Lyrics ? Visibility.Visible : Visibility.Collapsed;
-        VisualizerCreditsPanel.Visibility = kind == VisualizerMenuKind.Credits ? Visibility.Visible : Visibility.Collapsed;
-        VisualizerLibraryPanel.Visibility = kind == VisualizerMenuKind.Library ? Visibility.Visible : Visibility.Collapsed;
-        if (kind == VisualizerMenuKind.Library) _ = RefreshVisualizerLibraryAsync();
-        CloseColorPicker();
-        if (kind != VisualizerMenuKind.Lyrics) VisualizerFontBrowser.Visibility = Visibility.Collapsed;
-        LoadVisualizerMenu();
-        VisualizerMenu.Visibility = Visibility.Visible;
-        VisualizerMenu.MaxHeight = Math.Max(220, VisualizerMenuBottomLimit(VisualizerCanvas.ActualHeight) - 76);
-        VisualizerMenuScroll.ScrollToTop();
-        if (at is { } point) PositionVisualizerMenu(point);
-        else PositionVisualizerMenu(anchor);
-        VisualizerMenu.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
+        BuilderSelectionChanged();
     }
 
     void CloseVisualizerMenu()
     {
+        if (_visualizerMenu == VisualizerMenuKind.None) return;
         _visualizerMenu = VisualizerMenuKind.None;
-        VisualizerMenu.Visibility = Visibility.Collapsed;
-        if (_dockSuspendedByMenu)
-        {
-            _dockSuspendedByMenu = false;
-            if (_visualizerEditing && !_dockHiddenByUser) ShowBuilderDock(true);
-        }
+        BuilderSelectionChanged();
     }
 
     void LoadVisualizerMenu()
@@ -1053,7 +997,6 @@ public partial class FullscreenWindow
         VisualizerCoverButton.BorderBrush = coverChosen ? Brushes.White : Brushes.Transparent;
         VisualizerFileRow.Visibility = hasFile ? Visibility.Visible : Visibility.Collapsed;
         VisualizerBackgroundFitPanel.Visibility = hasFile ? Visibility.Visible : Visibility.Collapsed;
-        VisualizerMenuReset.Visibility = _visualizerMenu == VisualizerMenuKind.Library ? Visibility.Collapsed : Visibility.Visible;
         VisualizerFileText.Text = hasFile
             ? v.BackgroundKind switch
             {
@@ -1074,85 +1017,6 @@ public partial class FullscreenWindow
         _loadingVisualizerMenu = false;
     }
 
-    void PositionVisualizerMenu(FrameworkElement? anchor)
-    {
-        var w = VisualizerCanvas.ActualWidth;
-        var h = VisualizerCanvas.ActualHeight;
-        VisualizerMenu.Measure(new Size(VisualizerMenu.Width, double.PositiveInfinity));
-        var mw = VisualizerMenu.Width;
-        var mh = VisualizerMenu.DesiredSize.Height;
-        if (anchor is null || !anchor.IsVisible || w < 1)
-        {
-            PositionVisualizerMenu(new Point(w / 2, h / 2));
-            return;
-        }
-
-        var bounds = anchor.TransformToVisual(VisualizerCanvas)
-            .TransformBounds(new Rect(0, 0, anchor.ActualWidth, anchor.ActualHeight));
-        double left, top;
-        if (ReferenceEquals(anchor, VisualizerEditBar))
-        {
-            left = bounds.Left;
-            top = bounds.Top - mh - 12;
-        }
-        else if (bounds.Right + 18 + mw <= VisualizerMenuRightLimit(w))
-        {
-            left = bounds.Right + 18;
-            top = bounds.Top;
-        }
-        else if (bounds.Left - 18 - mw >= 16)
-        {
-            left = bounds.Left - 18 - mw;
-            top = bounds.Top;
-        }
-        else if (bounds.Top - 18 - mh >= 76)
-        {
-            left = bounds.Left + (bounds.Width - mw) / 2;
-            top = bounds.Top - 18 - mh;
-        }
-        else if (bounds.Bottom + 18 + mh <= VisualizerMenuBottomLimit(h))
-        {
-            left = bounds.Left + (bounds.Width - mw) / 2;
-            top = bounds.Bottom + 18;
-        }
-        else
-        {
-            // No room around a wide box: float it inside the box's top-right corner.
-            left = bounds.Right - mw - 16;
-            top = bounds.Top + 16;
-        }
-        PlaceVisualizerMenu(left, top, mw, mh, w, h);
-    }
-
-    /// <summary>Furthest right the menu may reach: the window edge, or the dock's left side.</summary>
-    double VisualizerMenuRightLimit(double w) => w - 16 - DockFootprint;
-
-    /// <summary>Lowest point the menu may reach, keeping clear of the edit bar.</summary>
-    double VisualizerMenuBottomLimit(double h)
-    {
-        if (!_visualizerEditing || !VisualizerEditBar.IsVisible) return h - 16;
-        var bar = VisualizerEditBar.TransformToVisual(VisualizerCanvas)
-            .TransformBounds(new Rect(0, 0, VisualizerEditBar.ActualWidth, VisualizerEditBar.ActualHeight));
-        return bar.Top - 12;
-    }
-
-    void PositionVisualizerMenu(Point at)
-    {
-        VisualizerMenu.Measure(new Size(VisualizerMenu.Width, double.PositiveInfinity));
-        var mw = VisualizerMenu.Width;
-        var mh = VisualizerMenu.DesiredSize.Height;
-        PlaceVisualizerMenu(at.X + 12, at.Y + 12, mw, mh, VisualizerCanvas.ActualWidth, VisualizerCanvas.ActualHeight);
-    }
-
-    void PlaceVisualizerMenu(double left, double top, double mw, double mh, double w, double h)
-    {
-        left = Math.Clamp(left, 16, Math.Max(16, VisualizerMenuRightLimit(w) - mw));
-        // Leaves room for the window buttons at the top right.
-        top = Math.Clamp(top, 76, Math.Max(76, VisualizerMenuBottomLimit(h) - mh));
-        Canvas.SetLeft(VisualizerMenu, Math.Round(left));
-        Canvas.SetTop(VisualizerMenu, Math.Round(top));
-    }
-
     void LyricsHandle_MouseDown(object sender, MouseButtonEventArgs e)
     {
         if (!_visualizerEditing) return;
@@ -1161,6 +1025,7 @@ public partial class FullscreenWindow
         _lyricsDragStart = e.GetPosition(VisualizerLayer);
         _lyricsDragX = Visualizer.LyricsX;
         _lyricsDragY = Visualizer.LyricsY;
+        OpenVisualizerMenu(VisualizerMenuKind.Lyrics);
         VisualizerLyricsHandle.CaptureMouse();
         e.Handled = true;
     }
@@ -1175,11 +1040,7 @@ public partial class FullscreenWindow
         var dx = point.X - _lyricsDragStart.X;
         var dy = point.Y - _lyricsDragStart.Y;
         if (!_lyricsDragMoved && Math.Abs(dx) + Math.Abs(dy) < 4) return;
-        if (!_lyricsDragMoved)
-        {
-            _lyricsDragMoved = true;
-            CloseVisualizerMenu();
-        }
+        _lyricsDragMoved = true;
 
         // Keeps the whole block on screen and snaps to the center lines.
         var boxW = VisualizerLyricsBox.ActualWidth;
@@ -1201,8 +1062,9 @@ public partial class FullscreenWindow
         _lyricsDragging = false;
         VisualizerLyricsHandle.ReleaseMouseCapture();
         e.Handled = true;
-        if (_lyricsDragMoved) PersistVisualizer();
-        else OpenVisualizerMenu(VisualizerMenuKind.Lyrics, VisualizerLyricsBox);
+        if (!_lyricsDragMoved) return;
+        PersistVisualizer();
+        RefreshVisualizerLoaders();
     }
 
     // ------------------------------------------------------------------
@@ -1226,10 +1088,10 @@ public partial class FullscreenWindow
             UpdateLayout();
             switch (menu)
             {
-                case "background": OpenVisualizerMenu(VisualizerMenuKind.Background, VisualizerEditBar); break;
-                case "lyrics": OpenVisualizerMenu(VisualizerMenuKind.Lyrics, VisualizerLyricsBox); break;
-                case "credits": OpenVisualizerMenu(VisualizerMenuKind.Credits, VisualizerCreditsBox); break;
-            case "library": OpenVisualizerMenu(VisualizerMenuKind.Library, VisualizerEditBar); break;
+                case "background": OpenVisualizerMenu(VisualizerMenuKind.Background); break;
+                case "lyrics": OpenVisualizerMenu(VisualizerMenuKind.Lyrics); break;
+                case "credits": OpenVisualizerMenu(VisualizerMenuKind.Credits); break;
+                case "library": OpenVisualizerMenu(VisualizerMenuKind.Library); break;
             }
         }
     }

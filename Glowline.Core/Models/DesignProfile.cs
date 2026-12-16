@@ -340,6 +340,9 @@ public sealed class DesignVisualizer : DesignModel
     /// </summary>
     public List<SceneLayer> Layers { get; set; } = new();
 
+    /// <summary>The 3D stage: solid letters and shapes with their own camera and light. Empty costs nothing.</summary>
+    public Stage3D Stage { get; set; } = new();
+
     /// <summary>Where the lyrics sit in the stacking order of the scene (higher is in front).</summary>
     public double LyricsOrder { get => _lyricsOrder; set => Set(ref _lyricsOrder, value); }
 
@@ -590,5 +593,6 @@ public sealed class DesignVisualizer : DesignModel
         BackgroundReactShake = other.BackgroundReactShake;
         BackgroundReactSmooth = other.BackgroundReactSmooth;
         Layers = other.Layers.Select(l => l.Clone()).ToList();
+        Stage = other.Stage.Clone();
     }
 }

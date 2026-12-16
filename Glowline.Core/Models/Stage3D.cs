@@ -1,0 +1,200 @@
+namespace Glowline.Models;
+
+// Saved as numbers: new values go at the end.
+public enum StageKind { Text, Shape }
+public enum StageShape { Cube, Sphere, Torus, Cylinder, Cone, Capsule, Gem, Star, Heart, Card, Disc, Knot }
+public enum StageFinish { Matte, Plastic, Metal, Chrome, Neon, Glass }
+public enum StageLight { Studio, Sunset, Neon, Ice, Soft }
+public enum StageCameraMove { Still, Sway, Orbit, Push, Drift }
+
+/// <summary>
+/// Limits of the 3D stage. The same table normalizes a design on this computer and checks an imported
+/// .glow strictly, so a shared design can never ask for more than the renderer affords.
+/// </summary>
+public static class StageLimits
+{
+    public const int MaxObjects = 24;
+    public const int MaxTextLength = 60;
+
+    public static readonly StudioRange Position = new(-8, 8, 0);
+    public static readonly StudioRange Scale = new(0.05, 6, 1);
+    public static readonly StudioRange Angle = new(-360, 360, 0);
+    public static readonly StudioRange Depth = new(0.02, 1.5, 0.22);
+    public static readonly StudioRange Bevel = new(0, 1, 0.35);
+    public static readonly StudioRange Glow = new(0, 6, 0);
+    public static readonly StudioRange Unit = new(0, 1, 0.5);
+    public static readonly StudioRange Opacity = new(0, 1, 1);
+    public static readonly StudioRange Spin = new(-180, 180, 0);
+    public static readonly StudioRange Sway = new(0, 1, 0);
+
+    public static readonly StudioRange Fov = new(15, 90, 40);
+    public static readonly StudioRange Distance = new(2, 20, 6.2);
+    public static readonly StudioRange Yaw = new(-180, 180, 0);
+    public static readonly StudioRange Pitch = new(-80, 80, 4);
+    public static readonly StudioRange MoveSpeed = new(0.1, 3, 1);
+    public static readonly StudioRange MoveAmount = new(0, 1, 0.5);
+    public static readonly StudioRange LightPower = new(0, 3, 1);
+    public static readonly StudioRange LightAngle = new(-180, 180, 35);
+    public static readonly StudioRange Bloom = new(0, 2, 1);
+    public static readonly StudioRange Order = new(-1000, 1000, -1);
+}
+
+/// <summary>One thing on the 3D stage: solid letters or a solid shape, which may wear the song's cover.</summary>
+public sealed class StageObject
+{
+    public string Id { get; set; } = SceneLayer.NewId();
+    public string Name { get; set; } = "";
+    public StageKind Kind { get; set; } = StageKind.Text;
+    public bool Visible { get; set; } = true;
+    public bool Locked { get; set; }
+    public SongMoments Moments { get; set; } = SongMoments.All;
+
+    // Letters. {title}, {artist} and {album} are replaced.
+    public string Text { get; set; } = "Glowline";
+    public string Font { get; set; } = "";
+    public string Weight { get; set; } = "Black";
+    public VisualizerTextCase Case { get; set; } = VisualizerTextCase.Normal;
+
+    public StageShape Shape { get; set; } = StageShape.Cube;
+    /// <summary>The shape wears the song's cover.</summary>
+    public bool Cover { get; set; }
+
+    /// <summary>How thick letters and flat shapes are.</summary>
+    public double Depth { get; set; } = StageLimits.Depth.Default;
+    /// <summary>How rounded the edges are (a share of what fits).</summary>
+    public double Bevel { get; set; } = StageLimits.Bevel.Default;
+
+    // Look.
+    public StageFinish Finish { get; set; } = StageFinish.Plastic;
+    public string Color { get; set; } = "#FFFFFF";
+    public double Roughness { get; set; } = 0.35;
+    public double Glow { get; set; }
+    public double Opacity { get; set; } = 1;
+
+    // Place. The stage is about 4.5 units tall at the default camera.
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Z { get; set; }
+    public double Scale { get; set; } = 1;
+    public double RotationX { get; set; }
+    public double RotationY { get; set; }
+    public double RotationZ { get; set; }
+
+    // Motion of its own. Spin is in degrees per second; sway and bob are soft swings.
+    public double SpinX { get; set; }
+    public double SpinY { get; set; }
+    public double SpinZ { get; set; }
+    public double Sway { get; set; }
+    public double Bob { get; set; }
+
+    public List<SceneReaction> Reactions { get; set; } = new();
+
+    public StageObject Clone()
+    {
+        var copy = (StageObject)MemberwiseClone();
+        copy.Reactions = Reactions.Select(r => r.Clone()).ToList();
+        return copy;
+    }
+
+    /// <summary>Puts every value inside what the renderer supports; false when the object is unusable and should be dropped.</summary>
+    public bool Normalize(Func<string, bool> isHexColor, Func<string, string> cleanFont)
+    {
+        if (!Enum.IsDefined(Kind)) return false;
+        if (string.IsNullOrWhiteSpace(Id) || Id.Length > 24 || !Id.All(char.IsAsciiLetterOrDigit)) Id = SceneLayer.NewId();
+        Name = Security.TextSafety.Clean(Name, SceneLimits.MaxNameLength);
+        Moments &= SongMoments.All;
+        Text = Security.TextSafety.Clean(Text, StageLimits.MaxTextLength);
+        Font = cleanFont(Font);
+        Weight = Weight is "Light" or "Normal" or "Medium" or "SemiBold" or "Bold" or "Black" ? Weight : "Black";
+        if (!Enum.IsDefined(Case)) Case = VisualizerTextCase.Normal;
+        if (!Enum.IsDefined(Shape)) Shape = StageShape.Cube;
+        if (!Enum.IsDefined(Finish)) Finish = StageFinish.Plastic;
+        Color = isHexColor(Color) ? Color : "#FFFFFF";
+        Depth = StageLimits.Depth.Clamp(Depth);
+        Bevel = StageLimits.Bevel.Clamp(Bevel);
+        Roughness = StageLimits.Unit.Clamp(Roughness);
+        Glow = StageLimits.Glow.Clamp(Glow);
+        Opacity = StageLimits.Opacity.Clamp(Opacity);
+        X = StageLimits.Position.Clamp(X);
+        Y = StageLimits.Position.Clamp(Y);
+        Z = StageLimits.Position.Clamp(Z);
+        Scale = StageLimits.Scale.Clamp(Scale);
+        RotationX = StageLimits.Angle.Clamp(RotationX);
+        RotationY = StageLimits.Angle.Clamp(RotationY);
+        RotationZ = StageLimits.Angle.Clamp(RotationZ);
+        SpinX = StageLimits.Spin.Clamp(SpinX);
+        SpinY = StageLimits.Spin.Clamp(SpinY);
+        SpinZ = StageLimits.Spin.Clamp(SpinZ);
+        Sway = StageLimits.Sway.Clamp(Sway);
+        Bob = StageLimits.Sway.Clamp(Bob);
+        Reactions = (Reactions ?? new List<SceneReaction>()).Where(r => r is not null)
+            .Take(SceneLimits.MaxReactionsPerLayer).ToList();
+        foreach (var r in Reactions) r.Normalize();
+        return true;
+    }
+}
+
+/// <summary>The 3D stage of a design: its objects, one camera and the light. With no objects it costs nothing.</summary>
+public sealed class Stage3D
+{
+    public List<StageObject> Objects { get; set; } = new();
+    public bool Visible { get; set; } = true;
+
+    /// <summary>Where the whole stage sits among lyrics, credits and flat layers: higher is in front.</summary>
+    public double Order { get; set; } = StageLimits.Order.Default;
+
+    // Camera, around the middle of the stage.
+    public double Fov { get; set; } = StageLimits.Fov.Default;
+    public double Distance { get; set; } = StageLimits.Distance.Default;
+    public double Yaw { get; set; }
+    public double Pitch { get; set; } = StageLimits.Pitch.Default;
+    public StageCameraMove Move { get; set; } = StageCameraMove.Sway;
+    public double MoveSpeed { get; set; } = 1;
+    public double MoveAmount { get; set; } = 0.5;
+    /// <summary>The beat pushes the camera in a little (0 off).</summary>
+    public double BeatPush { get; set; }
+
+    // Light.
+    public StageLight Light { get; set; } = StageLight.Studio;
+    /// <summary>"" keeps the color of the chosen light.</summary>
+    public string LightColor { get; set; } = "";
+    public double LightPower { get; set; } = 1;
+    public double LightAngle { get; set; } = StageLimits.LightAngle.Default;
+    public double Bloom { get; set; } = 1;
+
+    public bool HasObjects => Objects.Count > 0;
+
+    public Stage3D Clone()
+    {
+        var copy = (Stage3D)MemberwiseClone();
+        copy.Objects = Objects.Select(o => o.Clone()).ToList();
+        return copy;
+    }
+
+    public void Normalize(Func<string, bool> isHexColor, Func<string, string> cleanFont)
+    {
+        var kept = new List<StageObject>();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var o in (Objects ?? new List<StageObject>()).Where(o => o is not null).Take(StageLimits.MaxObjects))
+        {
+            if (!o.Normalize(isHexColor, cleanFont)) continue;
+            if (!ids.Add(o.Id)) { o.Id = SceneLayer.NewId(); ids.Add(o.Id); }
+            kept.Add(o);
+        }
+        Objects = kept;
+        Order = StageLimits.Order.Clamp(Order);
+        Fov = StageLimits.Fov.Clamp(Fov);
+        Distance = StageLimits.Distance.Clamp(Distance);
+        Yaw = StageLimits.Yaw.Clamp(Yaw);
+        Pitch = StageLimits.Pitch.Clamp(Pitch);
+        if (!Enum.IsDefined(Move)) Move = StageCameraMove.Sway;
+        MoveSpeed = StageLimits.MoveSpeed.Clamp(MoveSpeed);
+        MoveAmount = StageLimits.MoveAmount.Clamp(MoveAmount);
+        BeatPush = StageLimits.Sway.Clamp(BeatPush);
+        if (!Enum.IsDefined(Light)) Light = StageLight.Studio;
+        LightColor = isHexColor(LightColor) ? LightColor : "";
+        LightPower = StageLimits.LightPower.Clamp(LightPower);
+        LightAngle = StageLimits.LightAngle.Clamp(LightAngle);
+        Bloom = StageLimits.Bloom.Clamp(Bloom);
+    }
+}

@@ -25,6 +25,10 @@
   <ItemGroup>
     <Resource Include="app.ico" />
     <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.9.0" />
+    <PackageReference Include="Vortice.Direct3D9" Version="3.9.0" />
+    <PackageReference Include="Vortice.D3DCompiler" Version="3.9.0" />
+    <PackageReference Include="LibTessDotNet" Version="1.1.15" />
     <ProjectReference Include="..\Glowline.Core\Glowline.Core.csproj" />
   </ItemGroup>
 

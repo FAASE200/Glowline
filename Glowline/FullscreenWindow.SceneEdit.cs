@@ -24,6 +24,7 @@ public partial class FullscreenWindow
 
     const string StackLyrics = "#lyrics";
     const string StackCredits = "#credits";
+    const string StackStage = "#stage";
     const double SnapDistance = 7;
     const double HandleSize = 11;
 
@@ -48,6 +49,9 @@ public partial class FullscreenWindow
 
     internal SceneLayer? SelectedLayer =>
         _selectedLayerId is null ? null : Visualizer.Layers.FirstOrDefault(l => l.Id == _selectedLayerId);
+
+    // The Director shows the design smaller than it is: everything drawn to be grabbed keeps its size on screen.
+    double _editorScale = 1;
 
     // ------------------------------------------------------------------ selection overlay
 
@@ -158,20 +162,40 @@ public partial class FullscreenWindow
         box.Visibility = Visibility.Visible;
 
         var editable = !layer.Locked;
+        var size = HandleSize / _editorScale;
         _selOutline!.StrokeDashArray = editable ? null : new DoubleCollection { 4, 3 };
+        _selOutline.StrokeThickness = 1.5 / _editorScale;
         foreach (var (handle, sx, sy) in _selHandles)
         {
             handle.Visibility = editable ? Visibility.Visible : Visibility.Collapsed;
-            Canvas.SetLeft(handle, (sx + 1) / 2.0 * iw - HandleSize / 2);
-            Canvas.SetTop(handle, (sy + 1) / 2.0 * ih - HandleSize / 2);
+            SizeHandle(handle, round: false);
+            Canvas.SetLeft(handle, (sx + 1) / 2.0 * iw - size / 2);
+            Canvas.SetTop(handle, (sy + 1) / 2.0 * ih - size / 2);
         }
+        SizeHandle(_rotateHandle!, round: true);
+        var reach = 26 / _editorScale;
         _rotateHandle!.Visibility = editable ? Visibility.Visible : Visibility.Collapsed;
         _rotateStem!.Visibility = editable ? Visibility.Visible : Visibility.Collapsed;
-        Canvas.SetLeft(_rotateHandle, iw / 2 - HandleSize / 2);
-        Canvas.SetTop(_rotateHandle, -34 - HandleSize / 2);
+        // Above the layer, or below it when there is no room left at the top of the picture.
+        var below = Canvas.GetTop(item.Root) < reach + size;
+        Canvas.SetLeft(_rotateHandle, iw / 2 - size / 2);
+        Canvas.SetTop(_rotateHandle, (below ? ih + reach : -reach) - size / 2);
         _rotateStem.X1 = _rotateStem.X2 = iw / 2;
-        _rotateStem.Y1 = 0;
-        _rotateStem.Y2 = -34 + HandleSize / 2;
+        _rotateStem.StrokeThickness = 1.2 / _editorScale;
+        _rotateStem.Y1 = below ? ih : 0;
+        _rotateStem.Y2 = below ? ih + reach - size / 2 : -reach + size / 2;
+        _rotateBelow = below;
+    }
+
+    bool _rotateBelow;
+
+    void SizeHandle(Border handle, bool round)
+    {
+        var size = HandleSize / _editorScale;
+        if (Math.Abs(handle.Width - size) < 0.01) return;
+        handle.Width = handle.Height = size;
+        handle.BorderThickness = new Thickness(1.5 / _editorScale);
+        handle.CornerRadius = new CornerRadius(round ? size / 2 : 2.5 / _editorScale);
     }
 
     // ------------------------------------------------------------------ dragging
@@ -233,7 +257,7 @@ public partial class FullscreenWindow
             {
                 var cx = s.X * w;
                 var cy = s.Y * h;
-                var angle = Math.Atan2(m.Y - cy, m.X - cx) * 180 / Math.PI + 90;
+                var angle = Math.Atan2(m.Y - cy, m.X - cx) * 180 / Math.PI + (_rotateBelow ? -90 : 90);
                 if (shift) angle = Math.Round(angle / 15) * 15;
                 else
                 {
@@ -325,7 +349,7 @@ public partial class FullscreenWindow
             targets.Add(c);
             targets.Add(c + s / 2);
         }
-        var threshold = SnapDistance / extent;
+        var threshold = SnapDistance / _editorScale / extent;
         var best = double.MaxValue;
         double? guide = null;
         var result = center;
@@ -375,6 +399,7 @@ public partial class FullscreenWindow
     internal bool HandleSceneKey(KeyEventArgs e)
     {
         if (!_visualizerEditing || !_visualizerActive) return false;
+        if (HandleStageKey(e)) return true;
         var layer = SelectedLayer;
         if (layer is null) return false;
         var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
@@ -428,8 +453,10 @@ public partial class FullscreenWindow
     internal void SelectLayer(string? id)
     {
         if (id is not null && Visualizer.Layers.All(l => l.Id != id)) id = null;
-        var changed = _selectedLayerId != id;
+        var changed = _selectedLayerId != id || _selectedStageId is not null || _visualizerMenu != VisualizerMenuKind.None;
         _selectedLayerId = id;
+        _selectedStageId = null;
+        _visualizerMenu = VisualizerMenuKind.None;
         UpdateSceneSelection();
         if (changed) BuilderSelectionChanged();
     }
@@ -447,6 +474,7 @@ public partial class FullscreenWindow
     {
         var v = Visualizer;
         var top = Math.Max(v.LyricsOrder, v.CreditsOrder);
+        if (v.Stage.HasObjects) top = Math.Max(top, v.Stage.Order);
         foreach (var layer in v.Layers) top = Math.Max(top, layer.Order);
         return top + 1;
     }
@@ -569,6 +597,7 @@ public partial class FullscreenWindow
     {
         var v = Visualizer;
         var list = new List<(string, double)> { (StackLyrics, v.LyricsOrder), (StackCredits, v.CreditsOrder) };
+        if (v.Stage.HasObjects) list.Add((StackStage, v.Stage.Order));
         list.AddRange(v.Layers.Select(l => (l.Id, l.Order)));
         // Equal orders keep their natural order (lyrics, credits, then layers as they were added).
         return list.Select((e, i) => (e, i)).OrderBy(t => t.e.Item2).ThenBy(t => t.i).Select(t => t.e).ToList();
@@ -587,6 +616,7 @@ public partial class FullscreenWindow
         {
             if (stack[i] == StackLyrics) v.LyricsOrder = i;
             else if (stack[i] == StackCredits) v.CreditsOrder = i;
+            else if (stack[i] == StackStage) v.Stage.Order = i;
             else if (v.Layers.FirstOrDefault(l => l.Id == stack[i]) is { } layer) layer.Order = i;
         }
         ApplySceneOrder();
@@ -598,6 +628,11 @@ public partial class FullscreenWindow
     internal void SceneStructureChanged(string? select)
     {
         _selectedLayerId = select;
+        if (select is not null)
+        {
+            _selectedStageId = null;
+            _visualizerMenu = VisualizerMenuKind.None;
+        }
         SyncScene();
         UpdateSceneSelection();
         PersistVisualizer();

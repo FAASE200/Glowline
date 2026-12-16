@@ -32,18 +32,9 @@ public partial class FullscreenWindow
 
     void OpenSettingsPanel()
     {
-        if (!_isOpen || _settingsPanelOpen) return;
+        // The Director has everything it needs of its own; the quick settings wait until it closes.
+        if (!_isOpen || _settingsPanelOpen || _visualizerEditing) return;
         _settingsPanelOpen = true;
-        // While editing, the settings are the main surface: the menu and the dock step aside.
-        if (_visualizerEditing)
-        {
-            if (_visualizerMenu != VisualizerMenuKind.None) CloseVisualizerMenu();
-            if (_dockOpen)
-            {
-                _dockSuspendedBySettings = true;
-                ShowBuilderDock(false);
-            }
-        }
         _idleTimer.Stop();
         LoadSettingsPanel();
         UpdateSettingsPanelSize();
@@ -63,12 +54,6 @@ public partial class FullscreenWindow
     {
         if (!_settingsPanelOpen) return;
         _settingsPanelOpen = false;
-        if (_dockSuspendedBySettings)
-        {
-            _dockSuspendedBySettings = false;
-            if (_visualizerEditing && !_dockHiddenByUser) ShowBuilderDock(true);
-        }
-
         var fade = new DoubleAnimation(SettingsPanel.Opacity, 0, TimeSpan.FromMilliseconds(150))
         { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
         fade.Completed += (_, __) =>
@@ -275,6 +260,10 @@ public partial class FullscreenWindow
     {
         var glass = _settings?.Settings.InterfaceGlassEnabled == true;
         SetQuickPaletteBrush("SettingsPaper", palette.Paper);
+        // The table the Director's panels lie on: a step darker than the panels in either theme.
+        var paper = palette.Paper;
+        var deep = palette.Theme == InterfaceTheme.Dark ? 0.45 : 0.925;
+        SetQuickPaletteBrush("DirectorCanvas", Color.FromRgb((byte)(paper.R * deep), (byte)(paper.G * deep), (byte)(paper.B * deep)));
         SetQuickPaletteBrush("SettingsInk", palette.Ink);
         SetQuickPaletteBrush("SettingsMuted", palette.Muted);
         SetQuickPaletteBrush("SettingsLine", palette.Line);
@@ -306,6 +295,7 @@ public partial class FullscreenWindow
         var accent = palette.Accent;
         SetQuickPaletteBrush("SettingsIconTile", Color.FromArgb(0x24, accent.R, accent.G, accent.B));
         SetQuickPaletteBrush("SettingsIconInk", accent);
+        RedrawTimeline();
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => Controls.SettingRow.UpdateAll(SettingsPanel));
     }
 

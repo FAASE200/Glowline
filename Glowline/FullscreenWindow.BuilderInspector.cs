@@ -24,8 +24,7 @@ public partial class FullscreenWindow
         void Edited(bool restyle = true) => SceneLayerEdited(l, restyle);
 
         // ---- what it shows
-        host.Children.Add(DockHeading(KindHeading(l.Kind)));
-        BuildNameBox(host, l);
+        BuildNameBox(host, () => l.Name, name => l.Name = name);
         switch (l.Kind)
         {
             case SceneLayerKind.Cover:
@@ -54,8 +53,9 @@ public partial class FullscreenWindow
                 break;
         }
 
-        // ---- where it is
+        // ---- when and where it is
         host.Children.Add(DockHeading("SceneSectionLayout"));
+        BuildMoments(host, () => l.Moments, m => { l.Moments = m; SceneLayerEdited(l, restyle: false); RebuildTimeline(); });
         VizSlider(host, "VisualizerPositionX", -10, 110, () => l.X * 100, v => { l.X = v / 100; Edited(false); }, Percent);
         VizSlider(host, "VisualizerPositionY", -10, 110, () => l.Y * 100, v => { l.Y = v / 100; Edited(false); }, Percent);
         VizSlider(host, "VisualizerWidth", 1, 200, () => l.Width * 100, v => { l.Width = Math.Max(0.01, v / 100); Edited(false); UpdateSceneSelection(); }, Percent);
@@ -78,27 +78,52 @@ public partial class FullscreenWindow
         }
 
         // ---- how it moves with the music
-        BuildReactions(host, l);
+        BuildReactions(host, l.Reactions, LayerReactionTargets, () => SceneLayerEdited(l, restyle: false));
+        BuildElementActions(host, () => DuplicateSceneLayer(l.Id), () => DeleteSceneLayer(l.Id));
+    }
 
-        // ---- actions
+    void BuildElementActions(Panel host, Action copy, Action remove)
+    {
         var actions = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(0, 22, 0, 0) };
         var duplicate = new Button { Content = Loc.T("SceneDuplicate"), Margin = new Thickness(0, 0, 3, 0), Padding = new Thickness(8, 8, 8, 8), Style = (Style)FindResource("SettingsAction") };
         var delete = new Button { Content = Loc.T("SceneDelete"), Margin = new Thickness(3, 0, 0, 0), Padding = new Thickness(8, 8, 8, 8), Style = (Style)FindResource("SettingsAction") };
-        duplicate.Click += (_, __) => DuplicateSceneLayer(l.Id);
-        delete.Click += (_, __) => DeleteSceneLayer(l.Id);
+        duplicate.Click += (_, __) => copy();
+        delete.Click += (_, __) => remove();
         actions.Children.Add(duplicate);
         actions.Children.Add(delete);
         host.Children.Add(actions);
     }
 
-    static string KindHeading(SceneLayerKind kind) => kind switch
+    static readonly SongMoments[] SongMomentKinds = { SongMoments.Intro, SongMoments.Verses, SongMoments.Breaks, SongMoments.Outro };
+
+    static string MomentName(SongMoments moment) => Loc.T(moment switch
     {
-        SceneLayerKind.Cover => "SceneKindCover",
-        SceneLayerKind.Image => "SceneKindImage",
-        SceneLayerKind.Text => "SceneKindText",
-        SceneLayerKind.Shape => "SceneKindShape",
-        _ => "SceneKindSpectrum",
-    };
+        SongMoments.Intro => "MomentIntro",
+        SongMoments.Verses => "MomentVerses",
+        SongMoments.Breaks => "MomentBreaks",
+        _ => "MomentOutro",
+    });
+
+    /// <summary>The parts of the song an element is shown in: any mix of intro, verses, breaks and ending.</summary>
+    void BuildMoments(Panel host, Func<SongMoments> get, Action<SongMoments> set)
+    {
+        host.Children.Add(VizLabel("MomentTitle", "MomentTip"));
+        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(0, 6, 0, 0) };
+        foreach (var moment in SongMomentKinds)
+        {
+            var left = grid.Children.Count % 2 == 0;
+            var toggle = new System.Windows.Controls.Primitives.ToggleButton
+            {
+                Content = MomentName(moment),
+                Margin = new Thickness(left ? 0 : 2, 0, left ? 2 : 0, 4),
+                Style = (Style)FindResource("DirectorToggle"),
+            };
+            toggle.Click += (_, __) => set(toggle.IsChecked == true ? get() | moment : get() & ~moment);
+            _visualizerLoaders.Add(() => toggle.IsChecked = (get() & moment) != 0);
+            grid.Children.Add(toggle);
+        }
+        host.Children.Add(grid);
+    }
 
     // ------------------------------------------------------------------ small controls
 
@@ -122,19 +147,19 @@ public partial class FullscreenWindow
         return box;
     }
 
-    void BuildNameBox(Panel host, SceneLayer l)
+    void BuildNameBox(Panel host, Func<string> get, Action<string> set)
     {
         host.Children.Add(VizLabel("SceneName"));
         var box = MakeTextBox(false, SceneLimits.MaxNameLength);
         box.TextChanged += (_, __) =>
         {
             if (_loadingVisualizerMenu) return;
-            l.Name = box.Text;
+            set(box.Text);
             PersistVisualizer();
         };
         // The list shows the name, but rebuilding it while typing would steal the focus.
-        box.LostFocus += (_, __) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (!box.IsKeyboardFocusWithin) RebuildDock(); });
-        _dockLoaders.Add(() => { if (!box.IsKeyboardFocusWithin && box.Text != l.Name) box.Text = l.Name; });
+        box.LostFocus += (_, __) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (!box.IsKeyboardFocusWithin) RebuildTimeline(); });
+        _dockLoaders.Add(() => { if (!box.IsKeyboardFocusWithin && box.Text != get()) box.Text = get(); });
         host.Children.Add(box);
     }
 
@@ -194,7 +219,7 @@ public partial class FullscreenWindow
         host.Children.Add(box);
         host.Children.Add(VizHint("VisualizerCreditsFormatHint"));
 
-        BuildFontPicker(host, l);
+        BuildFontPicker(host, () => l.Font, font => { l.Font = font; SceneLayerEdited(l); });
         VizSlider(host, "SceneFontSize", SceneLimits.MinFontSize, 240, () => l.FontSize, v => { l.FontSize = Math.Round(v); SceneLayerEdited(l); }, Pixels);
         VizSegments(host, "VisualizerWeight", new (string, object)[]
         {
@@ -212,7 +237,7 @@ public partial class FullscreenWindow
 
     List<string>? _dockFonts;
 
-    void BuildFontPicker(Panel host, SceneLayer l)
+    void BuildFontPicker(Panel host, Func<string> get, Action<string> set)
     {
         host.Children.Add(VizLabel("VisualizerLyricsFont"));
         var toggle = new Button { Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(10, 7, 10, 7), Style = (Style)FindResource("SettingsAction") };
@@ -248,9 +273,8 @@ public partial class FullscreenWindow
             var button = new Button { Content = text, Height = 30, Padding = new Thickness(8, 0, 8, 0), HorizontalContentAlignment = HorizontalAlignment.Left, Style = (Style)FindResource("SettingsIconAction"), Width = double.NaN };
             button.Click += (_, __) =>
             {
-                l.Font = family ?? "";
                 browser.Visibility = Visibility.Collapsed;
-                SceneLayerEdited(l);
+                set(family ?? "");
                 RefreshDockValues();
             };
             return button;
@@ -265,7 +289,7 @@ public partial class FullscreenWindow
             search.Focus();
         };
         search.TextChanged += (_, __) => { if (browser.Visibility == Visibility.Visible) Fill(); };
-        _dockLoaders.Add(() => current.Text = l.Font.Length > 0 ? l.Font : Loc.T("SceneFontDefault"));
+        _dockLoaders.Add(() => current.Text = get().Length > 0 ? get() : Loc.T("SceneFontDefault"));
         host.Children.Add(toggle);
         host.Children.Add(browser);
     }
@@ -340,18 +364,20 @@ public partial class FullscreenWindow
         _ => "SceneTgtShake",
     });
 
-    void BuildReactions(Panel host, SceneLayer l)
+    static readonly ReactionTarget[] LayerReactionTargets = Enum.GetValues<ReactionTarget>();
+
+    void BuildReactions(Panel host, List<SceneReaction> reactions, ReactionTarget[] targets, Action edited)
     {
         host.Children.Add(DockHeading("SceneSectionReactions"));
-        if (l.Reactions.Count == 0) host.Children.Add(VizHint("SceneReactNone"));
-        foreach (var reaction in l.Reactions.ToList()) host.Children.Add(BuildReactionCard(l, reaction));
+        if (reactions.Count == 0) host.Children.Add(VizHint("SceneReactNone"));
+        foreach (var reaction in reactions.ToList()) host.Children.Add(BuildReactionCard(reactions, reaction, targets, edited));
 
         host.Children.Add(VizLabel("SceneReactQuick"));
         var presets = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(0, 6, 0, 0) };
-        presets.Children.Add(PresetButton("ScenePresetPulse", l, ReactionSource.Bass, ReactionTarget.Scale, 0.18, 0.35, 0.1, left: true));
-        presets.Children.Add(PresetButton("ScenePresetGlow", l, ReactionSource.Beat, ReactionTarget.Glow, 1.2, 0.5, 0, left: false));
-        presets.Children.Add(PresetButton("ScenePresetShake", l, ReactionSource.Treble, ReactionTarget.Shake, 1.0, 0.2, 0.15, left: true));
-        presets.Children.Add(PresetButton("ScenePresetSway", l, ReactionSource.Pulse, ReactionTarget.Rotation, 0.3, 0.6, 0, left: false));
+        presets.Children.Add(PresetButton("ScenePresetPulse", reactions, edited, ReactionSource.Bass, ReactionTarget.Scale, 0.18, 0.35, 0.1, left: true));
+        presets.Children.Add(PresetButton("ScenePresetGlow", reactions, edited, ReactionSource.Beat, ReactionTarget.Glow, 1.2, 0.5, 0, left: false));
+        presets.Children.Add(PresetButton("ScenePresetShake", reactions, edited, ReactionSource.Treble, ReactionTarget.Shake, 1.0, 0.2, 0.15, left: true));
+        presets.Children.Add(PresetButton("ScenePresetSway", reactions, edited, ReactionSource.Pulse, ReactionTarget.Rotation, 0.3, 0.6, 0, left: false));
         host.Children.Add(presets);
 
         var add = new Button
@@ -359,37 +385,37 @@ public partial class FullscreenWindow
             Content = "+  " + Loc.T("SceneReactAdd"),
             Margin = new Thickness(0, 6, 0, 0),
             Padding = new Thickness(10, 8, 10, 8),
-            IsEnabled = l.Reactions.Count < SceneLimits.MaxReactionsPerLayer,
+            IsEnabled = reactions.Count < SceneLimits.MaxReactionsPerLayer,
             Style = (Style)FindResource("SettingsAction"),
         };
-        add.Click += (_, __) => AddReaction(l, new SceneReaction());
+        add.Click += (_, __) => AddReaction(reactions, new SceneReaction(), edited);
         host.Children.Add(add);
     }
 
-    Button PresetButton(string key, SceneLayer l, ReactionSource source, ReactionTarget target, double amount, double smooth, double threshold, bool left)
+    Button PresetButton(string key, List<SceneReaction> reactions, Action edited, ReactionSource source, ReactionTarget target, double amount, double smooth, double threshold, bool left)
     {
         var button = new Button
         {
             Content = Loc.T(key),
             Padding = new Thickness(6, 7, 6, 7),
             Margin = new Thickness(left ? 0 : 3, 0, left ? 3 : 0, 6),
-            IsEnabled = l.Reactions.Count < SceneLimits.MaxReactionsPerLayer,
+            IsEnabled = reactions.Count < SceneLimits.MaxReactionsPerLayer,
             Style = (Style)FindResource("SettingsAction"),
         };
-        button.Click += (_, __) => AddReaction(l, new SceneReaction { Source = source, Target = target, Amount = amount, Smooth = smooth, Threshold = threshold });
+        button.Click += (_, __) => AddReaction(reactions, new SceneReaction { Source = source, Target = target, Amount = amount, Smooth = smooth, Threshold = threshold }, edited);
         return button;
     }
 
-    void AddReaction(SceneLayer l, SceneReaction reaction)
+    void AddReaction(List<SceneReaction> reactions, SceneReaction reaction, Action edited)
     {
-        if (l.Reactions.Count >= SceneLimits.MaxReactionsPerLayer) return;
-        l.Reactions.Add(reaction);
+        if (reactions.Count >= SceneLimits.MaxReactionsPerLayer) return;
+        reactions.Add(reaction);
         _openReaction = reaction;
-        SceneLayerEdited(l, restyle: false);
+        edited();
         RebuildDock();
     }
 
-    Border BuildReactionCard(SceneLayer l, SceneReaction r)
+    Border BuildReactionCard(List<SceneReaction> reactions, SceneReaction r, ReactionTarget[] targets, Action edited)
     {
         var card = new Border
         {
@@ -409,9 +435,9 @@ public partial class FullscreenWindow
         header.Children.Add(title);
         var remove = SmallIcon("", "SceneReactRemove", () =>
         {
-            l.Reactions.Remove(r);
+            reactions.Remove(r);
             if (_openReaction == r) _openReaction = null;
-            SceneLayerEdited(l, restyle: false);
+            edited();
             RebuildDock();
         });
         Grid.SetColumn(remove, 1);
@@ -425,7 +451,7 @@ public partial class FullscreenWindow
             e.Handled = true;
         };
 
-        void Changed() { SceneLayerEdited(l, restyle: false); RefreshDockValues(); }
+        void Changed() { edited(); RefreshDockValues(); }
 
         VizSegments(body, "SceneReactSource", new (ReactionSource, object)[]
         {
@@ -436,24 +462,11 @@ public partial class FullscreenWindow
             (ReactionSource.Beat, Loc.T("SceneSrcBeat")),
             (ReactionSource.Pulse, Loc.T("SceneSrcPulse")),
         }, 3, () => r.Source, v => { r.Source = v; Changed(); });
-        VizSegments(body, "SceneReactTarget", new (ReactionTarget, object)[]
-        {
-            (ReactionTarget.Scale, Loc.T("SceneTgtScale")),
-            (ReactionTarget.ScaleX, Loc.T("SceneTgtScaleX")),
-            (ReactionTarget.ScaleY, Loc.T("SceneTgtScaleY")),
-            (ReactionTarget.Opacity, Loc.T("SceneTgtOpacity")),
-            (ReactionTarget.OffsetX, Loc.T("SceneTgtOffsetX")),
-            (ReactionTarget.OffsetY, Loc.T("SceneTgtOffsetY")),
-            (ReactionTarget.Rotation, Loc.T("SceneTgtRotation")),
-            (ReactionTarget.Blur, Loc.T("SceneTgtBlur")),
-            (ReactionTarget.Glow, Loc.T("SceneTgtGlow")),
-            (ReactionTarget.CornerRadius, Loc.T("SceneTgtCorner")),
-            (ReactionTarget.Shake, Loc.T("SceneTgtShake")),
-        }, 3, () => r.Target, v => { r.Target = v; Changed(); });
-        VizSlider(body, "SceneReactAmount", -300, 300, () => r.Amount * 100, v => { r.Amount = Math.Round(v) / 100; SceneLayerEdited(l, restyle: false); }, Percent);
-        VizSlider(body, "SceneSmooth", 0, 100, () => r.Smooth * 100, v => { r.Smooth = Math.Round(v) / 100; SceneLayerEdited(l, restyle: false); }, Percent);
-        VizSlider(body, "SceneReactThreshold", 0, 90, () => r.Threshold * 100, v => { r.Threshold = Math.Round(v) / 100; SceneLayerEdited(l, restyle: false); }, Percent);
-        VizSwitch(body, "SceneReactInvert", () => r.Invert, v => { r.Invert = v; SceneLayerEdited(l, restyle: false); });
+        VizSegments(body, "SceneReactTarget", targets.Select(t => (t, (object)TargetName(t))).ToArray(), 3, () => r.Target, v => { r.Target = v; Changed(); });
+        VizSlider(body, "SceneReactAmount", -300, 300, () => r.Amount * 100, v => { r.Amount = Math.Round(v) / 100; edited(); }, Percent);
+        VizSlider(body, "SceneSmooth", 0, 100, () => r.Smooth * 100, v => { r.Smooth = Math.Round(v) / 100; edited(); }, Percent);
+        VizSlider(body, "SceneReactThreshold", 0, 90, () => r.Threshold * 100, v => { r.Threshold = Math.Round(v) / 100; edited(); }, Percent);
+        VizSwitch(body, "SceneReactInvert", () => r.Invert, v => { r.Invert = v; edited(); });
 
         _dockLoaders.Add(() => title.Text = $"{SourceName(r.Source)}  →  {TargetName(r.Target)}");
 

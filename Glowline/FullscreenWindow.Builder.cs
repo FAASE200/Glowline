@@ -1,181 +1,441 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using Glowline.Localization;
 using Glowline.Models;
 using Glowline.Services;
 
 namespace Glowline;
 
-// The builder dock: a panel on the right of the visualizer while it is being edited.
-// "Layers" lists everything on screen (lyrics and credits included) and edits the selected
-// layer; "Scene" holds the background, the library and the sound settings.
+// The Director: the design editor laid out like a video editor. Library on the left, the picture in the middle,
+// the settings of what is selected on the right and the song at the bottom. The picture is the visualizer itself, made smaller.
 public partial class FullscreenWindow
 {
-    const double DockWidth = 334;
+    enum DirectorTab { Designs, Background, Elements, Text, Stage, Sound }
 
-    Border? _dock;
-    ScrollViewer? _dockScroll;
-    StackPanel? _dockBody;
-    RadioButton? _dockTabLayers;
-    RadioButton? _dockTabScene;
-    int _dockTab;
-    bool _dockOpen;
-    bool _dockHiddenByUser;
-    // The dock steps aside (and comes back) when a menu or the quick settings need the space.
-    bool _dockSuspendedByMenu;
-    bool _dockSuspendedBySettings;
-    bool _dockBuilding;
+    const double DirectorTop = 50;
+    const double DirectorTransport = 48;
+
+    static readonly FontFamily IconFontFamily = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+
+    bool _directorOpen;
+    DirectorTab _directorTab = DirectorTab.Designs;
+    readonly Dictionary<DirectorTab, RadioButton> _directorTabs = new();
+    // What the controls of the left panel and of the inspector do to show the present values.
+    readonly List<Action> _libraryLoaders = new();
     readonly List<Action> _dockLoaders = new();
+    bool _dockBuilding;
     SceneReaction? _openReaction;
 
-    internal bool BuilderDockOpen => _dockOpen;
+    readonly ScaleTransform _directorScale = new(1, 1);
+    readonly TranslateTransform _directorShift = new();
 
-    /// <summary>The panel button in the edit bar: hides the dock to see the whole scene, or brings it back.</summary>
-    void ToggleBuilderDock()
-    {
-        if (!_visualizerEditing) return;
-        // The button was pressed while a menu or the settings had pushed the dock aside: bring the dock back.
-        if (_dockSuspendedBySettings) { CloseSettingsPanel(); return; }
-        if (_dockSuspendedByMenu) { CloseVisualizerMenu(); return; }
-        _dockHiddenByUser = _dockOpen;
-        ShowBuilderDock(!_dockHiddenByUser);
-        VisualizerDockButton.Opacity = _dockHiddenByUser ? 0.55 : 1;
-    }
+    internal bool DirectorOpen => _directorOpen;
 
     // ------------------------------------------------------------------ frame
 
-    void ShowBuilderDock(bool open)
+    void WireDirector()
     {
-        if (open == _dockOpen && (_dock is not null || !open)) return;
-        _dockOpen = open;
+        var group = new TransformGroup();
+        group.Children.Add(_directorScale);
+        group.Children.Add(_directorShift);
+        VisualizerLayer.RenderTransform = group;
+
+        foreach (var (tab, glyph, key) in new[]
+        {
+            (DirectorTab.Designs, "", "DirectorTabDesigns"),
+            (DirectorTab.Background, "", "VisualizerBackground"),
+            (DirectorTab.Elements, "", "DirectorTabElements"),
+            (DirectorTab.Text, "", "SceneKindText"),
+            (DirectorTab.Stage, "", "DirectorTab3D"),
+            (DirectorTab.Sound, "", "SceneSoundTitle"),
+        })
+        {
+            var button = new RadioButton
+            {
+                Content = Loc.T(key),
+                Tag = glyph,
+                GroupName = "DirectorTabs",
+                IsChecked = tab == _directorTab,
+                Style = (Style)FindResource("DirectorTab"),
+            };
+            button.Checked += (_, __) => ShowDirectorTab(tab);
+            _directorTabs[tab] = button;
+            DirectorRail.Children.Add(button);
+        }
+
+        DirectorPrevButton.Click += async (_, __) => await _media.SkipPreviousAsync();
+        DirectorPlayButton.Click += async (_, __) => await _media.TogglePlayPauseAsync();
+        DirectorNextButton.Click += async (_, __) => await _media.SkipNextAsync();
+        DirectorQualityButton.Click += (_, __) => ShowStageSection(StageSection.Quality);
+        StageQualityService.Changed += OnStageQualityChanged;
+        WireTimeline();
+    }
+
+    /// <summary>Opens or closes the table: the picture shrinks into it, or grows back to the whole window.</summary>
+    void ShowDirector(bool open)
+    {
+        if (_directorOpen == open) return;
+        _directorOpen = open;
         if (open)
         {
-            EnsureDock();
-            _dock!.Visibility = Visibility.Visible;
-            VisualizerEditBar.Margin = new Thickness(0, 0, DockWidth + 44, 46);
+            Director.Visibility = Visibility.Visible;
+            ChromeLayer.Visibility = Visibility.Collapsed;
+            UpdateDirectorSong();
+            UpdateUndoButtons();
+            DirectorQualityChanged();
+            MeasureStageQuality();
+            ShowDirectorTab(_directorTab);
             RebuildDock();
+            RebuildTimeline();
         }
         else
         {
-            if (_dock is not null) _dock.Visibility = Visibility.Collapsed;
-            VisualizerEditBar.Margin = new Thickness(0, 0, 0, 46);
-            _dockLoaders.Clear();
+            ChromeLayer.Visibility = Visibility.Visible;
             CloseColorPicker();
+            _dockLoaders.Clear();
+            _libraryLoaders.Clear();
+            DirectorInspectorBody.Children.Clear();
+            DirectorDynamic.Children.Clear();
+            _scrubbing = null;
         }
-        LayoutVisualizer();
-        KeepVisualizerMenuClearOfDock();
+        LayoutDirector(animate: true);
     }
 
-    /// <summary>Room the dock takes on the right, including its margin.</summary>
-    double DockFootprint => _dockOpen ? DockWidth + 22 : 0;
-
-    /// <summary>The dock and the edit menus never overlap: the menu slides left of the dock, or the dock waits when there is no room.</summary>
-    void KeepVisualizerMenuClearOfDock()
+    void UpdateDirectorSong()
     {
-        if (VisualizerMenu.Visibility != Visibility.Visible) return;
-        var w = VisualizerCanvas.ActualWidth;
-        if (_dockOpen && w - DockFootprint - 16 < VisualizerMenu.Width + 16)
+        var design = App.Designs.Active.Name;
+        var song = _lyrics.Track is { } t && !string.IsNullOrWhiteSpace(t.Title) ? $"{t.Title} – {t.Artist}" : "";
+        DirectorSong.Text = song.Length == 0 ? design : $"{design}   ·   {song}";
+    }
+
+    /// <summary>Sizes the panels and fits the picture in the middle, at the same shape as the window.</summary>
+    void LayoutDirector(bool animate = false)
+    {
+        var w = VisualizerLayer.ActualWidth;
+        var h = VisualizerLayer.ActualHeight;
+        if (w < 1 || h < 1) return;
+        double scale = 1, x = 0, y = 0;
+        if (_directorOpen)
         {
-            // Not both: the menu opened last, so it takes the space and the dock closes behind it.
-            CloseVisualizerMenu();
+            var left = Math.Round(Math.Clamp(w * 0.225, 316, 420));
+            var right = Math.Round(Math.Clamp(w * 0.185, 262, 350));
+            var bottom = Math.Round(Math.Clamp(h * 0.29, 184, 360));
+            DirectorLeftColumn.Width = new GridLength(left);
+            DirectorRightColumn.Width = new GridLength(right);
+            DirectorTimelineRow.Height = new GridLength(bottom);
+            var room = new Rect(left + 8, DirectorTop, Math.Max(40, w - left - right - 16), Math.Max(40, h - DirectorTop - DirectorTransport - bottom));
+            scale = Math.Min(room.Width / w, room.Height / h);
+            x = Math.Round(room.X + (room.Width - w * scale) / 2);
+            y = Math.Round(room.Y + (room.Height - h * scale) / 2);
+            DirectorPreview.Width = Math.Round(w * scale) + 2;
+            DirectorPreview.Height = Math.Round(h * scale) + 2;
+            DirectorTimelineHint.Visibility = w < 1180 ? Visibility.Collapsed : Visibility.Visible;
+            DirectorSong.Visibility = w < 1080 ? Visibility.Collapsed : Visibility.Visible;
+            DirectorPart.Visibility = room.Width < 420 ? Visibility.Collapsed : Visibility.Visible;
+        }
+        _editorScale = scale;
+        VisualizerLayer.Clip = _directorOpen ? new RectangleGeometry(new Rect(0, 0, w, h), 8 / scale, 8 / scale) : null;
+        _stageDirty = true;
+
+        if (animate && !App.SnapshotMode && !App.Designs.Active.ReduceMotion)
+        {
+            Glide(_directorScale, ScaleTransform.ScaleXProperty, scale);
+            Glide(_directorScale, ScaleTransform.ScaleYProperty, scale);
+            Glide(_directorShift, TranslateTransform.XProperty, x);
+            Glide(_directorShift, TranslateTransform.YProperty, y, () => { if (!_directorOpen) Director.Visibility = Visibility.Collapsed; });
+        }
+        else
+        {
+            // Nothing moved: an animation on its way keeps going.
+            if (_directorTarget == (scale, x, y) && !animate) return;
+            Put(_directorScale, ScaleTransform.ScaleXProperty, scale);
+            Put(_directorScale, ScaleTransform.ScaleYProperty, scale);
+            Put(_directorShift, TranslateTransform.XProperty, x);
+            Put(_directorShift, TranslateTransform.YProperty, y);
+            if (!_directorOpen) Director.Visibility = Visibility.Collapsed;
+        }
+        _directorTarget = (scale, x, y);
+        UpdateEditHandles();
+    }
+
+    (double Scale, double X, double Y) _directorTarget = (1, 0, 0);
+
+    static void Put(Animatable target, DependencyProperty property, double value)
+    {
+        target.BeginAnimation(property, null);
+        target.SetValue(property, value);
+    }
+
+    static void Glide(Animatable target, DependencyProperty property, double value, Action? done = null)
+    {
+        var animation = new DoubleAnimation(value, TimeSpan.FromMilliseconds(280)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut } };
+        if (done is not null) animation.Completed += (_, __) => done();
+        target.BeginAnimation(property, animation);
+    }
+
+    /// <summary>The frames drawn on the picture keep their thickness on screen at any size.</summary>
+    void UpdateEditHandles()
+    {
+        foreach (var (outline, kind) in new[] { (VisualizerLyricsOutline, VisualizerMenuKind.Lyrics), (VisualizerCreditsOutline, VisualizerMenuKind.Credits) })
+        {
+            var selected = _visualizerMenu == kind;
+            outline.Stroke = new SolidColorBrush(selected ? EditorAccent : Color.FromArgb(0xA0, 0xFF, 0xFF, 0xFF));
+            outline.StrokeThickness = (selected ? 2 : 1) / _editorScale;
+            outline.StrokeDashArray = selected ? null : new DoubleCollection { 5, 4 };
+        }
+        VisualizerLyricsTag.RenderTransform = new ScaleTransform(1 / _editorScale, 1 / _editorScale);
+        UpdateSceneSelection();
+        UpdateStageSelection();
+    }
+
+    // ------------------------------------------------------------------ left panel
+
+    void ShowDirectorTab(DirectorTab tab)
+    {
+        _directorTab = tab;
+        if (_directorTabs.TryGetValue(tab, out var button) && button.IsChecked != true)
+        {
+            // Checking it comes back here.
+            button.IsChecked = true;
             return;
         }
-        var left = Canvas.GetLeft(VisualizerMenu);
-        var top = Canvas.GetTop(VisualizerMenu);
-        if (double.IsNaN(left) || double.IsNaN(top)) return;
-        PlaceVisualizerMenu(left, top, VisualizerMenu.ActualWidth, VisualizerMenu.ActualHeight, w, VisualizerCanvas.ActualHeight);
+        if (!_directorOpen) return;
+        RebuildLibrary();
+        DirectorLibraryScroll.ScrollToTop();
     }
 
-    void EnsureDock()
+    void RebuildLibrary()
     {
-        if (_dock is not null) return;
-        _dockTabLayers = new RadioButton { Content = Loc.T("SceneTabLayers"), GroupName = "BuilderDockTab", IsChecked = true, Style = (Style)FindResource("SettingsSegment") };
-        _dockTabScene = new RadioButton { Content = Loc.T("SceneTabScene"), GroupName = "BuilderDockTab", Style = (Style)FindResource("SettingsSegment") };
-        _dockTabLayers.Checked += (_, __) => SwitchDockTab(0);
-        _dockTabScene.Checked += (_, __) => SwitchDockTab(1);
-        var tabs = new Border
+        if (!_directorOpen) return;
+        var tab = _directorTab;
+        DirectorTabTitle.Text = _directorTabs[tab].Content as string ?? "";
+        DirectorTabReset.Visibility = tab == DirectorTab.Background ? Visibility.Visible : Visibility.Collapsed;
+        VisualizerBackgroundPanel.Visibility = tab == DirectorTab.Background ? Visibility.Visible : Visibility.Collapsed;
+        VisualizerLibraryPanel.Visibility = tab == DirectorTab.Designs ? Visibility.Visible : Visibility.Collapsed;
+        CloseColorPicker();
+        _libraryLoaders.Clear();
+        DirectorDynamic.Children.Clear();
+        switch (tab)
         {
-            Style = (Style)FindResource("SettingsSegmentBar"),
-            Child = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Children = { _dockTabLayers, _dockTabScene } },
-        };
-
-        _dockBody = new StackPanel { Margin = new Thickness(0, 0, 10, 14) };
-        _dockScroll = new ScrollViewer
-        {
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Focusable = false,
-            Content = _dockBody,
-        };
-        _dockScroll.PreviewMouseWheel += (_, e) =>
-        {
-            // A slider under the wheel must not swallow the scroll.
-            if (e.Handled) return;
-            e.Handled = true;
-            _dockScroll.ScrollToVerticalOffset(_dockScroll.VerticalOffset - e.Delta);
-        };
-
-        var layout = new DockPanel();
-        DockPanel.SetDock(tabs, Dock.Top);
-        tabs.Margin = new Thickness(0, 0, 10, 10);
-        layout.Children.Add(tabs);
-        layout.Children.Add(_dockScroll);
-
-        _dock = new Border
-        {
-            Width = DockWidth,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            Margin = new Thickness(0, 76, 22, 22),
-            Padding = new Thickness(14, 14, 4, 0),
-            BorderThickness = new Thickness(1),
-            Visibility = Visibility.Collapsed,
-            Child = layout,
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 40, ShadowDepth = 10, Opacity = 0.35, Color = Colors.Black, RenderingBias = System.Windows.Media.Effects.RenderingBias.Performance },
-        };
-        _dock.SetResourceReference(Border.CornerRadiusProperty, "UiRadiusMenu");
-        // Opaque: whatever sits behind the dock must not show through it.
-        _dock.SetResourceReference(Border.BackgroundProperty, "SettingsPaper");
-        _dock.SetResourceReference(Border.BorderBrushProperty, "SettingsGlassBorder");
-        _dock.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "SettingsInk");
-        _dock.SetResourceReference(System.Windows.Documents.TextElement.FontFamilyProperty, "UiFontFamily");
-        Panel.SetZIndex(_dock, 40);
-        VisualizerLayer.Children.Add(_dock);
+            case DirectorTab.Designs:
+                _ = RefreshVisualizerLibraryAsync();
+                break;
+            case DirectorTab.Background:
+                LoadVisualizerMenu();
+                break;
+            case DirectorTab.Elements:
+                BuildControls(_libraryLoaders, () => BuildElementsTab(DirectorDynamic));
+                break;
+            case DirectorTab.Text:
+                BuildControls(_libraryLoaders, () => BuildTextTab(DirectorDynamic));
+                break;
+            case DirectorTab.Stage:
+                BuildControls(_libraryLoaders, () => BuildStageTab(DirectorDynamic));
+                break;
+            case DirectorTab.Sound:
+                BuildControls(_libraryLoaders, () => BuildSoundTab(DirectorDynamic));
+                break;
+        }
     }
 
-    void SwitchDockTab(int tab)
+    void BuildElementsTab(Panel host)
     {
-        if (_dockBuilding || _dockTab == tab) return;
-        _dockTab = tab;
+        host.Children.Add(VizHint("DirectorElementsHint"));
+        var pictures = TileGrid();
+        pictures.Children.Add(Tile("SceneKindCover", Glyph(""), () => AddSceneLayer(SceneLayerKind.Cover)));
+        pictures.Children.Add(Tile("SceneKindImage", Glyph(""), () => _ = PickSceneImageAsync()));
+        host.Children.Add(pictures);
+
+        host.Children.Add(DockHeading("SceneKindShape"));
+        var shapes = TileGrid();
+        void Shape(string key, SceneShape shape, FrameworkElement sample) =>
+            shapes.Children.Add(Tile(key, sample, () => AddWith(SceneLayerKind.Shape, l =>
+            {
+                l.Shape = shape;
+                if (shape == SceneShape.Line) (l.Width, l.Height) = (0.4, 0.012);
+            })));
+        Shape("SceneShapeRect", SceneShape.Rectangle, Sample(new System.Windows.Shapes.Rectangle { Width = 34, Height = 26, RadiusX = 4, RadiusY = 4 }));
+        Shape("SceneShapeEllipse", SceneShape.Ellipse, Sample(new System.Windows.Shapes.Ellipse { Width = 32, Height = 32 }));
+        Shape("SceneShapeLine", SceneShape.Line, Sample(new System.Windows.Shapes.Rectangle { Width = 44, Height = 3, RadiusX = 1.5, RadiusY = 1.5 }));
+        host.Children.Add(shapes);
+
+        host.Children.Add(DockHeading("SceneKindSpectrum"));
+        host.Children.Add(VizHint("SceneListenTip"));
+        var spectrum = TileGrid();
+        foreach (var (style, key) in new[]
+        {
+            (SpectrumStyle.Bars, "SceneSpecBars"), (SpectrumStyle.Mirror, "SceneSpecMirror"), (SpectrumStyle.Circle, "SceneSpecCircle"),
+            (SpectrumStyle.Wave, "SceneSpecWave"), (SpectrumStyle.Dots, "SceneSpecDots"),
+        })
+            spectrum.Children.Add(Tile(key, SpectrumSample(style), () => AddWith(SceneLayerKind.Spectrum, l =>
+            {
+                l.Spectrum = style;
+                if (style == SpectrumStyle.Circle) (l.Width, l.Height, l.Y) = (0.5 * VisualizerCanvas.ActualHeight / Math.Max(1, VisualizerCanvas.ActualWidth), 0.5, 0.5);
+            })));
+        host.Children.Add(spectrum);
+    }
+
+    void BuildTextTab(Panel host)
+    {
+        host.Children.Add(VizHint("DirectorTextHint"));
+        var grid = TileGrid();
+        void Words(string key, string text, double size, double height, string weight = "SemiBold") =>
+            grid.Children.Add(Tile(key, TextSample(weight), () => AddWith(SceneLayerKind.Text, l =>
+            {
+                l.Text = text;
+                l.FontSize = size;
+                l.Height = height;
+                l.Weight = weight;
+            })));
+        Words("DirectorTextFree", Loc.T("SceneTextDefault"), 64, 0.12);
+        Words("DirectorTextTitle", "{title}", 72, 0.14, "Bold");
+        Words("DirectorTextArtist", "{artist}", 40, 0.09, "Normal");
+        Words("DirectorTextBoth", "{title}\n{artist}", 48, 0.2);
+        host.Children.Add(grid);
+
+        host.Children.Add(DockHeading("DirectorText3D"));
+        BuildStageTiles(host, StageSampleText);
+
+        host.Children.Add(DockHeading("DirectorTextSong"));
+        var song = TileGrid();
+        song.Children.Add(Tile("VisualizerLyrics", Glyph(""), () => OpenVisualizerMenu(VisualizerMenuKind.Lyrics)));
+        song.Children.Add(Tile("VisualizerCredits", Glyph(""), () => OpenVisualizerMenu(VisualizerMenuKind.Credits)));
+        host.Children.Add(song);
+    }
+
+    void BuildSoundTab(Panel host)
+    {
+        VizSwitch(host, "SceneListen",
+            () => _settings.Settings.SoundSenseEnabled,
+            on =>
+            {
+                _settings.Settings.SoundSenseEnabled = on;
+                _settings.ScheduleSave();
+                App.SoundSense?.SetEnabled(on && !App.LowResources);
+                App.MainWindowRef?.RefreshSettingsUi();
+            }, "SceneListenTip");
+        host.Children.Add(VizHint("SceneListenTip"));
+        VizSwitch(host, "SceneDemo", () => _sceneDemoForced, on => _sceneDemoForced = on, "SceneDemoTip");
+        host.Children.Add(VizHint("SceneDemoTip"));
+        host.Children.Add(DockHeading("SceneSectionReactions"));
+        host.Children.Add(VizHint("DirectorSoundHint"));
+    }
+
+    void AddWith(SceneLayerKind kind, Action<SceneLayer> change)
+    {
+        if (AddSceneLayer(kind) is not { } layer) return;
+        change(layer);
+        SceneLayerEdited(layer);
+        UpdateSceneSelection();
         RebuildDock();
     }
 
-    // ------------------------------------------------------------------ hooks used by the editor
+    // ------------------------------------------------------------------ tiles
+
+    static System.Windows.Controls.Primitives.UniformGrid TileGrid() => new() { Columns = 2, Margin = new Thickness(0, 10, 0, 0) };
+
+    /// <summary>One thing the library offers: a picture of it over its name; a click adds it.</summary>
+    Button Tile(string key, FrameworkElement picture, Action click)
+    {
+        var stage = new Border { Height = 64, Child = picture };
+        stage.SetResourceReference(Border.CornerRadiusProperty, "UiRadiusSegment");
+        var name = new TextBlock { Text = Loc.T(key), FontSize = 11.5, Margin = new Thickness(4, 5, 4, 7), HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        var content = new DockPanel();
+        DockPanel.SetDock(name, Dock.Bottom);
+        content.Children.Add(name);
+        content.Children.Add(stage);
+        var button = new Button
+        {
+            Content = content,
+            Padding = new Thickness(0),
+            Margin = new Thickness(0, 0, 6, 6),
+            ToolTip = Loc.T(key),
+            Style = (Style)FindResource("SettingsAction"),
+        };
+        button.Click += (_, __) => click();
+        return button;
+    }
+
+    static TextBlock Glyph(string glyph) => new()
+    {
+        Text = glyph, FontFamily = IconFontFamily, FontSize = 24, Margin = new Thickness(0, 6, 0, 0),
+        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+    };
+
+    static TextBlock TextSample(string weight) => new()
+    {
+        Text = "Aa", FontSize = 26, FontWeight = weight switch { "Bold" => FontWeights.Bold, "Normal" => FontWeights.Normal, _ => FontWeights.SemiBold },
+        Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+    };
+
+    static T Sample<T>(T shape) where T : System.Windows.Shapes.Shape
+    {
+        shape.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "SettingsInk");
+        shape.HorizontalAlignment = HorizontalAlignment.Center;
+        shape.VerticalAlignment = VerticalAlignment.Center;
+        return shape;
+    }
+
+    static FrameworkElement SpectrumSample(SpectrumStyle style)
+    {
+        double[] levels = { 0.35, 0.7, 1, 0.55, 0.85, 0.45, 0.25 };
+        var group = new GeometryGroup();
+        for (var i = 0; i < levels.Length; i++)
+        {
+            var (x, tall) = (i * 7.0, levels[i] * 30);
+            switch (style)
+            {
+                case SpectrumStyle.Bars: group.Children.Add(new RectangleGeometry(new Rect(x, 30 - tall, 4, tall), 1.5, 1.5)); break;
+                case SpectrumStyle.Mirror: group.Children.Add(new RectangleGeometry(new Rect(x, 15 - tall / 2, 4, tall), 1.5, 1.5)); break;
+                case SpectrumStyle.Dots:
+                    for (var y = 0.0; y < tall; y += 7) group.Children.Add(new EllipseGeometry(new Point(x + 2, 28 - y), 2.2, 2.2));
+                    break;
+            }
+        }
+        if (style == SpectrumStyle.Circle)
+            for (var i = 0; i < 16; i++)
+            {
+                var bar = new RectangleGeometry(new Rect(-1.2, -11 - levels[i % levels.Length] * 8, 2.4, levels[i % levels.Length] * 8), 1, 1) { Transform = new RotateTransform(i * 22.5) };
+                group.Children.Add(bar);
+            }
+        if (style == SpectrumStyle.Wave)
+            group.Children.Add(Geometry.Parse("M0,18 C6,2 10,2 15,14 C20,28 25,30 30,14 C34,2 39,4 46,16 L46,19 C39,8 35,7 31,17 C26,33 19,31 14,17 C10,6 7,6 0,21 Z"));
+        return Sample(new System.Windows.Shapes.Path { Data = group, Stretch = Stretch.None });
+    }
+
+    // ------------------------------------------------------------------ inspector
 
     internal void BuilderRefresh(bool structure)
     {
-        if (!_dockOpen || _dock is null) return;
-        if (structure) RebuildDock();
-        else RefreshDockValues();
+        if (!_directorOpen) return;
+        if (structure)
+        {
+            RebuildDock();
+            RebuildTimeline();
+        }
+        RefreshDockValues();
+        UpdateEditHandles();
     }
 
     internal void BuilderSelectionChanged()
     {
-        if (!_dockOpen) return;
+        if (!_directorOpen) return;
         _openReaction = null;
         RebuildDock();
-        // Bring the selected row into view when it was picked on the canvas.
-        _dockBody?.UpdateLayout();
+        DirectorInspectorScroll.ScrollToTop();
+        RebuildTimeline();
+        ShowSelectedRow();
+        UpdateEditHandles();
     }
 
     internal void BuilderValuesChanged()
     {
-        if (!_dockOpen || _dockBuilding) return;
+        if (!_directorOpen || _dockBuilding) return;
         RefreshDockValues();
     }
 
@@ -186,6 +446,7 @@ public partial class FullscreenWindow
         try
         {
             foreach (var load in _dockLoaders) load();
+            foreach (var load in _libraryLoaders) load();
         }
         finally
         {
@@ -193,210 +454,71 @@ public partial class FullscreenWindow
         }
     }
 
-    /// <summary>Builds a part of the dock with the shared control helpers feeding the dock's own loaders.</summary>
-    void BuildDock(Action build)
+    /// <summary>Builds controls with the shared helpers, keeping what refreshes them in the given list.</summary>
+    void BuildControls(List<Action> loaders, Action build)
     {
         var saved = _visualizerLoaders;
-        _visualizerLoaders = _dockLoaders;
         var was = _loadingVisualizerMenu;
+        var building = _dockBuilding;
+        _visualizerLoaders = loaders;
         _loadingVisualizerMenu = true;
         _dockBuilding = true;
         try
         {
             build();
-            foreach (var load in _dockLoaders) load();
+            foreach (var load in loaders) load();
         }
         finally
         {
             _visualizerLoaders = saved;
             _loadingVisualizerMenu = was;
-            _dockBuilding = false;
+            _dockBuilding = building;
         }
     }
 
+    /// <summary>Fills the right panel with the settings of what is selected.</summary>
     void RebuildDock()
     {
-        if (_dockBody is null || _dockScroll is null) return;
-        var offset = _dockScroll.VerticalOffset;
+        if (!_directorOpen) return;
+        var offset = DirectorInspectorScroll.VerticalOffset;
         CloseColorPicker();
         _dockLoaders.Clear();
-        _dockBody.Children.Clear();
-        _dockBuilding = true;
-        if (_dockTabLayers is not null && _dockTabScene is not null)
+        DirectorInspectorBody.Children.Clear();
+        var menu = _visualizerMenu;
+        VisualizerLyricsPanel.Visibility = menu == VisualizerMenuKind.Lyrics ? Visibility.Visible : Visibility.Collapsed;
+        VisualizerCreditsPanel.Visibility = menu == VisualizerMenuKind.Credits ? Visibility.Visible : Visibility.Collapsed;
+        VisualizerMenuReset.Visibility = menu is VisualizerMenuKind.Lyrics or VisualizerMenuKind.Credits ? Visibility.Visible : Visibility.Collapsed;
+        if (menu != VisualizerMenuKind.Lyrics) VisualizerFontBrowser.Visibility = Visibility.Collapsed;
+
+        string glyph, title;
+        if (menu is VisualizerMenuKind.Lyrics or VisualizerMenuKind.Credits)
         {
-            _dockTabLayers.IsChecked = _dockTab == 0;
-            _dockTabScene.IsChecked = _dockTab == 1;
+            (glyph, title) = menu == VisualizerMenuKind.Lyrics ? ("", Loc.T("VisualizerLyrics")) : ("", Loc.T("VisualizerCredits"));
+            LoadVisualizerMenu();
         }
-        _dockBuilding = false;
-        BuildDock(() =>
+        else if (SelectedLayer is { } layer)
         {
-            if (_dockTab == 0) BuildLayersTab(_dockBody);
-            else BuildSceneTab(_dockBody);
-        });
-        _dockScroll.UpdateLayout();
-        _dockScroll.ScrollToVerticalOffset(offset);
+            (glyph, title) = (LayerGlyph(layer.Kind), LayerKindName(layer.Kind));
+            BuildControls(_dockLoaders, () => BuildInspector(DirectorInspectorBody, layer));
+        }
+        else if (SelectedStageObject is { } o)
+        {
+            (glyph, title) = (o.Kind == StageKind.Text ? "" : "", o.Kind == StageKind.Text ? Loc.T("StageText") : StageShapeName(o.Shape));
+            BuildControls(_dockLoaders, () => BuildStageInspector(DirectorInspectorBody, o));
+        }
+        else
+        {
+            (glyph, title) = ("", Loc.T("DirectorProperties"));
+            DirectorInspectorBody.Children.Add(VizHint("DirectorInspectorEmpty"));
+            DirectorInspectorBody.Children.Add(DockHeading("SceneShortcutsTitle"));
+            DirectorInspectorBody.Children.Add(VizHint("DirectorShortcuts"));
+            DirectorInspectorBody.Children.Add(VizHint("SceneShortcuts"));
+        }
+        DirectorInspectorIcon.Text = glyph;
+        DirectorInspectorTitle.Text = title;
+        DirectorInspectorScroll.UpdateLayout();
+        DirectorInspectorScroll.ScrollToVerticalOffset(offset);
     }
-
-    // ------------------------------------------------------------------ layers tab
-
-    void BuildLayersTab(StackPanel host)
-    {
-        host.Children.Add(DockHeading("SceneAddLayer", first: true));
-        var add = new System.Windows.Controls.Primitives.UniformGrid { Columns = 5, Margin = new Thickness(0, 6, 0, 0) };
-        add.Children.Add(AddButton("", "SceneKindCover", () => AddSceneLayer(SceneLayerKind.Cover)));
-        add.Children.Add(AddButton("", "SceneKindImage", () => _ = PickSceneImageAsync()));
-        add.Children.Add(AddButton("", "SceneKindText", () => AddSceneLayer(SceneLayerKind.Text)));
-        add.Children.Add(AddButton("", "SceneKindShape", () => AddSceneLayer(SceneLayerKind.Shape)));
-        add.Children.Add(AddButton("", "SceneKindSpectrum", () => AddSceneLayer(SceneLayerKind.Spectrum)));
-        host.Children.Add(add);
-
-        var stack = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
-        var entries = StackEntries();
-        entries.Reverse(); // front first, like any design tool
-        foreach (var (key, _) in entries) stack.Children.Add(BuildStackRow(key));
-        host.Children.Add(stack);
-
-        var layer = SelectedLayer;
-        if (layer is null)
-        {
-            host.Children.Add(DockHint("SceneInspectorEmpty"));
-            return;
-        }
-        BuildInspector(host, layer);
-    }
-
-    Button AddButton(string glyph, string labelKey, Action click)
-    {
-        var content = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
-        content.Children.Add(new TextBlock { Text = glyph, FontSize = 16, FontFamily = IconFontFamily, HorizontalAlignment = HorizontalAlignment.Center });
-        content.Children.Add(new TextBlock { Text = Loc.T(labelKey), FontSize = 10, Margin = new Thickness(0, 3, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
-        var button = new Button
-        {
-            Content = content,
-            Padding = new Thickness(2, 8, 2, 7),
-            Margin = new Thickness(0, 0, 4, 0),
-            ToolTip = Loc.T(labelKey),
-            Style = (Style)FindResource("SettingsAction"),
-        };
-        button.Click += (_, __) => click();
-        return button;
-    }
-
-    Grid BuildStackRow(string key)
-    {
-        var v = Visualizer;
-        var builtIn = key is StackLyrics or StackCredits;
-        var layer = builtIn ? null : v.Layers.FirstOrDefault(l => l.Id == key);
-        var selected = layer is not null && layer.Id == _selectedLayerId;
-
-        var row = new Grid { Margin = new Thickness(0, 1, 0, 1), Cursor = Cursors.Hand, MinHeight = 34, Background = Brushes.Transparent };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var back = new Border { CornerRadius = new CornerRadius(8), Opacity = selected ? 1 : 0 };
-        back.SetResourceReference(Border.BackgroundProperty, "SettingsGlassFillActive");
-        Grid.SetColumnSpan(back, 5);
-        row.Children.Add(back);
-        row.MouseEnter += (_, __) => { if (!selected) back.Opacity = 0.55; };
-        row.MouseLeave += (_, __) => { if (!selected) back.Opacity = 0; };
-
-        string title;
-        string subtitle;
-        string glyph;
-        if (builtIn)
-        {
-            title = Loc.T(key == StackLyrics ? "VisualizerLyrics" : "VisualizerCredits");
-            subtitle = "";
-            glyph = key == StackLyrics ? "" : "";
-        }
-        else if (layer is not null)
-        {
-            title = layer.Name.Length > 0 ? layer.Name : LayerKindName(layer.Kind);
-            subtitle = LayerKindName(layer.Kind);
-            glyph = layer.Visible ? "" : "";
-        }
-        else return row;
-
-        var eye = new Button
-        {
-            Content = glyph,
-            Width = 28,
-            Height = 28,
-            FontFamily = IconFontFamily,
-            Style = (Style)FindResource("SettingsIconAction"),
-            ToolTip = builtIn ? title : Loc.T("SceneToggleVisible"),
-            IsHitTestVisible = !builtIn,
-            Margin = new Thickness(2, 0, 0, 0),
-        };
-        if (layer is not null)
-        {
-            eye.Opacity = layer.Visible ? 1 : 0.55;
-            eye.Click += (_, e) =>
-            {
-                layer.Visible = !layer.Visible;
-                SceneLayerEdited(layer);
-                UpdateSceneSelection();
-                RebuildDock();
-                e.Handled = true;
-            };
-        }
-        else eye.Opacity = 0.7;
-        Grid.SetColumn(eye, 0);
-        row.Children.Add(eye);
-
-        var text = new StackPanel { Margin = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
-        var name = new TextBlock { Text = title, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal };
-        text.Children.Add(name);
-        if (subtitle.Length > 0 && !string.Equals(subtitle, title, StringComparison.CurrentCultureIgnoreCase))
-        {
-            var sub = new TextBlock { Text = subtitle, FontSize = 10.5 };
-            sub.SetResourceReference(TextBlock.ForegroundProperty, "SettingsMuted");
-            text.Children.Add(sub);
-        }
-        if (layer is { Visible: false }) text.Opacity = 0.55;
-        Grid.SetColumn(text, 1);
-        row.Children.Add(text);
-
-        if (layer is not null)
-        {
-            var lockButton = SmallIcon(layer.Locked ? "" : "", "SceneToggleLock", () =>
-            {
-                layer.Locked = !layer.Locked;
-                SceneLayerEdited(layer);
-                SetSceneEditing(true);
-                UpdateSceneSelection();
-                RebuildDock();
-            });
-            lockButton.Opacity = layer.Locked ? 1 : 0.4;
-            Grid.SetColumn(lockButton, 2);
-            row.Children.Add(lockButton);
-        }
-        var up = SmallIcon("", "SceneMoveFront", () => ReorderStack(key, +1));
-        var down = SmallIcon("", "SceneMoveBack", () => ReorderStack(key, -1));
-        Grid.SetColumn(up, 3);
-        Grid.SetColumn(down, 4);
-        row.Children.Add(up);
-        row.Children.Add(down);
-
-        row.MouseLeftButtonUp += (_, e) =>
-        {
-            if (e.Handled) return;
-            if (layer is not null) SelectLayer(layer.Id);
-            else
-            {
-                SelectLayer(null);
-                OpenVisualizerMenu(key == StackLyrics ? VisualizerMenuKind.Lyrics : VisualizerMenuKind.Credits,
-                    key == StackLyrics ? VisualizerLyricsBox : VisualizerCreditsBox);
-            }
-            e.Handled = true;
-        };
-        return row;
-    }
-
-    static readonly FontFamily IconFontFamily = new("Segoe Fluent Icons, Segoe MDL2 Assets");
 
     Button SmallIcon(string glyph, string tipKey, Action click)
     {
@@ -415,57 +537,47 @@ public partial class FullscreenWindow
             click();
             e.Handled = true;
         };
+        // The row under it must not take the click too.
+        button.MouseLeftButtonUp += (_, e) => e.Handled = true;
         return button;
     }
 
-    TextBlock DockHeading(string key, bool first = false)
+    TextBlock DockHeading(string key, bool first = false) =>
+        new() { Text = Loc.T(key), Margin = new Thickness(0, first ? 2 : 20, 0, 0), Style = (Style)FindResource("SettingsSection") };
+
+    // ------------------------------------------------------------------ keyboard
+
+    bool HandleDirectorKey(System.Windows.Input.KeyEventArgs e)
     {
-        var heading = new TextBlock { Text = Loc.T(key), Margin = new Thickness(0, first ? 2 : 20, 0, 0), Style = (Style)FindResource("SettingsSection") };
-        return heading;
-    }
-
-    TextBlock DockHint(string key) => VizHint(key);
-
-    // ------------------------------------------------------------------ scene tab
-
-    void BuildSceneTab(StackPanel host)
-    {
-        host.Children.Add(DockHeading("SceneElementsTitle", first: true));
-        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(0, 8, 0, 0) };
-        grid.Children.Add(SceneTabButton("VisualizerBackground", () => OpenVisualizerMenu(VisualizerMenuKind.Background, VisualizerEditBar), left: true));
-        grid.Children.Add(SceneTabButton("VisualizerLibrary", () => OpenVisualizerMenu(VisualizerMenuKind.Library, VisualizerEditBar), left: false));
-        grid.Children.Add(SceneTabButton("VisualizerLyrics", () => OpenVisualizerMenu(VisualizerMenuKind.Lyrics, VisualizerLyricsBox), left: true));
-        grid.Children.Add(SceneTabButton("VisualizerCredits", () => OpenVisualizerMenu(VisualizerMenuKind.Credits, VisualizerCreditsBox), left: false));
-        host.Children.Add(grid);
-
-        host.Children.Add(DockHeading("SceneSoundTitle"));
-        VizSwitch(host, "SceneListen",
-            () => _settings.Settings.SoundSenseEnabled,
-            on =>
-            {
-                _settings.Settings.SoundSenseEnabled = on;
-                _settings.ScheduleSave();
-                App.SoundSense?.SetEnabled(on && !App.LowResources);
-                App.MainWindowRef?.RefreshSettingsUi();
-            }, "SceneListenTip");
-        host.Children.Add(VizHint("SceneListenTip"));
-        VizSwitch(host, "SceneDemo", () => _sceneDemoForced, on => _sceneDemoForced = on, "SceneDemoTip");
-        host.Children.Add(VizHint("SceneDemoTip"));
-
-        host.Children.Add(DockHeading("SceneShortcutsTitle"));
-        host.Children.Add(VizHint("SceneShortcuts"));
-    }
-
-    Button SceneTabButton(string key, Action click, bool left)
-    {
-        var button = new Button
+        if (!_visualizerEditing || TourActive) return false;
+        var keys = System.Windows.Input.Keyboard.Modifiers;
+        var ctrl = keys.HasFlag(System.Windows.Input.ModifierKeys.Control);
+        var shift = keys.HasFlag(System.Windows.Input.ModifierKeys.Shift);
+        // A slider in use keeps its arrows.
+        var inSlider = System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Primitives.RangeBase or System.Windows.Controls.Primitives.Selector or ListBoxItem;
+        switch (e.Key)
         {
-            Content = Loc.T(key),
-            Padding = new Thickness(8, 9, 8, 9),
-            Margin = new Thickness(left ? 0 : 3, 0, left ? 3 : 0, 6),
-            Style = (Style)FindResource("SettingsAction"),
-        };
-        button.Click += (_, __) => click();
-        return button;
+            case System.Windows.Input.Key.Z when ctrl && !shift:
+                UndoVisualizer();
+                return true;
+            case System.Windows.Input.Key.Y when ctrl:
+            case System.Windows.Input.Key.Z when ctrl && shift:
+                RedoVisualizer();
+                return true;
+            case System.Windows.Input.Key.Space when System.Windows.Input.Keyboard.FocusedElement is not System.Windows.Controls.Primitives.ButtonBase:
+                _ = _media.TogglePlayPauseAsync();
+                return true;
+            case System.Windows.Input.Key.Left or System.Windows.Input.Key.Right when !ctrl && !inSlider:
+                var by = (shift ? 10 : 2) * (e.Key == System.Windows.Input.Key.Left ? -1 : 1);
+                _ = SeekToAsync(Math.Clamp(_lyrics.GetAdjustedPosition() + by, 0, _timeline.Duration));
+                return true;
+            case System.Windows.Input.Key.Home when !inSlider:
+                _ = SeekToAsync(0);
+                return true;
+            case System.Windows.Input.Key.Escape when _visualizerMenu != VisualizerMenuKind.None:
+                CloseVisualizerMenu();
+                return true;
+        }
+        return false;
     }
 }

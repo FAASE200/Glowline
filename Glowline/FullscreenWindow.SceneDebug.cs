@@ -41,23 +41,76 @@ public partial class FullscreenWindow
         else SelectLayer(null);
     }
 
-    public void DebugDockTab(int tab)
+    /// <summary>Opens a tab of the Director by name (and a section of the 3D tab: "Stage:Quality").</summary>
+    public void DebugDirectorTab(string name)
     {
-        _dockTab = tab;
-        RebuildDock();
+        var parts = name.Split(':');
+        if (parts.Length > 1) _stageSection = Enum.Parse<StageSection>(parts[1]);
+        ShowDirectorTab(Enum.Parse<DirectorTab>(parts[0]));
     }
 
-    public void DebugScrollDock(double offset)
+    public void DebugScrollInspector(double offset)
     {
-        _dockScroll?.UpdateLayout();
-        _dockScroll?.ScrollToVerticalOffset(offset);
-        _dockScroll?.UpdateLayout();
+        DirectorInspectorScroll.UpdateLayout();
+        DirectorInspectorScroll.ScrollToVerticalOffset(offset);
+        DirectorInspectorScroll.UpdateLayout();
     }
 
-    public double DebugDockExtent() => _dockScroll?.ExtentHeight ?? 0;
+    public double DebugInspectorExtent() => DirectorInspectorScroll.ExtentHeight;
+
+    public void DebugScrollLibrary(double offset)
+    {
+        DirectorLibraryScroll.UpdateLayout();
+        DirectorLibraryScroll.ScrollToVerticalOffset(offset);
+        DirectorLibraryScroll.UpdateLayout();
+    }
+
+    /// <summary>The snapshot cannot copy a picture that lives in the graphics card: it is lent an ordinary one.</summary>
+    public IDisposable DebugStillStage()
+    {
+        if (_stage is not { Live: true } stage) return new Restore(() => { });
+        var live = stage.Source;
+        stage.Source = stage.Still();
+        return new Restore(() => stage.Source = live);
+    }
+
+    sealed class Restore(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
+
+    /// <summary>Replaces the 3D stage with the given objects.</summary>
+    public void DebugSetStage(Stage3D stage, int select = -1)
+    {
+        Visualizer.Stage = stage;
+        StageStructureChanged(select >= 0 && select < stage.Objects.Count ? stage.Objects[select].Id : null);
+        RefreshDockValues();
+    }
+
+    /// <summary>Pictures per second of the 3D stage and the share of one processor core the app used meanwhile.</summary>
+    public async Task<string> DebugStagePaceAsync()
+    {
+        if (_stage is not { } stage) return "no stage";
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        var (pictures, cpu, clock) = (stage.Pictures, process.TotalProcessorTime, System.Diagnostics.Stopwatch.StartNew());
+        await Task.Delay(3000);
+        process.Refresh();
+        var seconds = clock.Elapsed.TotalSeconds;
+        return FormattableString.Invariant($"{(stage.Pictures - pictures) / seconds:F1} pictures/s, cpu {(process.TotalProcessorTime - cpu).TotalSeconds / seconds * 100:F0}% of one core, {process.WorkingSet64 >> 20} MB");
+    }
+
+    public void DebugAddStage(string key)
+    {
+        if (StagePresets.FirstOrDefault(p => p.Key == key) is { } preset) AddStageObject(preset);
+    }
+
+    public string DebugStage() =>
+        $"objects={Stage.Objects.Count} drawn={_stageItems.Count} size={_stageSize.Width}x{_stageSize.Height} live={_stage?.Live} " +
+        $"level={StageQualityService.Choice}/{StageQualityService.Level} best={StageQualityService.Best} gpu={_stage?.Renderer?.GpuMilliseconds:F2}ms " +
+        $"adapter={_stage?.Renderer?.Adapter} measured={StageQualityService.Hardware?.MeasuredMs:F2}ms gaveUp={_stage?.GaveUp} scale={_editorScale:F3}";
 
     public string DebugScene() =>
-        $"layers={Visualizer.Layers.Count} items={_scene.Count} selected={_selectedLayerId} dock={_dockOpen} demo={_sceneDemo} " +
+        $"layers={Visualizer.Layers.Count} items={_scene.Count} selected={_selectedLayerId} director={_directorOpen} demo={_sceneDemo} " +
         string.Join(" ", _scene.Values.Select(i => $"[{i.Layer.Kind} {i.Width:F0}x{i.Height:F0} z={System.Windows.Controls.Panel.GetZIndex(i.Root)} sx={i.Scale.ScaleX:F2} op={i.Root.Opacity:F2}]"));
 
     /// <summary>Moves a layer through the same code path as a mouse drag would use (QA only).</summary>
@@ -91,7 +144,7 @@ public partial class FullscreenWindow
 
         Check(v.Layers.Count == 4, $"four layers were built (got {v.Layers.Count})");
         Check(_scene.Count == 4, $"four layers are drawn (got {_scene.Count})");
-        Check(_dockOpen, "the dock is open while editing");
+        Check(_directorOpen, "the Director is open while editing");
 
         // Sound reactions: with the demo beat the cover (bass -> size) must pulse above 1 at some moment.
         var cover = v.Layers[0];
@@ -146,6 +199,40 @@ public partial class FullscreenWindow
         while (v.Layers.Count > count) v.Layers.RemoveAt(v.Layers.Count - 1);
         SceneStructureChanged(v.Layers[0].Id);
 
+        // Redo brings back what undo took away.
+        SelectLayer(v.Layers[0].Id);
+        await Task.Delay(800);
+        var opacity = v.Layers[0].Opacity;
+        v.Layers[0].Opacity = 0.4;
+        SceneLayerEdited(v.Layers[0]);
+        UndoVisualizer();
+        Check(Math.Abs(Visualizer.Layers[0].Opacity - opacity) < 1e-6, "undo takes the opacity back");
+        RedoVisualizer();
+        Check(Math.Abs(Visualizer.Layers[0].Opacity - 0.4) < 1e-6, "redo applies the opacity again");
+        UndoVisualizer();
+
+        // 3D: add, pick on the picture, move with the keys, hide in a part of the song, duplicate, delete.
+        DebugAddStage("StageSphere");
+        await Task.Delay(900);
+        Check(SelectedStageObject is not null && _stage is not null, "a 3D object is added and selected");
+        Check(_stage is { GaveUp: false } && _stageItems.Count == 1, "the 3D object is drawn: " + DebugStage());
+        var middle = new Point(VisualizerLayer.ActualWidth / 2, VisualizerLayer.ActualHeight / 2);
+        Check(PickStage(middle) == _selectedStageId, "a click in the middle finds the sphere");
+        Check(PickStage(new Point(4, 4)) is null, "a click in the corner finds nothing");
+        var ball = SelectedStageObject!;
+        var ballX = ball.X;
+        Check(DebugKey(Key.Right) && ball.X > ballX, "the arrow key moves the 3D object");
+        ToggleRowPart(ball.Id, SongMoments.Verses);
+        Check((ball.Moments & SongMoments.Verses) == 0, "a part of the timeline is switched off");
+        ToggleRowPart(ball.Id, SongMoments.Verses);
+        Check(ball.Moments == SongMoments.All, "and on again");
+        DuplicateStageObject(ball.Id);
+        Check(Stage.Objects.Count == 2 && _selectedStageId != ball.Id, "a 3D object is duplicated");
+        Check(_timeline.Rows.Count == StackEntries().Count + 2, $"the timeline has a row for everything ({_timeline.Rows.Count})");
+        DeleteStageObject(Stage.Objects[1].Id);
+        DeleteStageObject(Stage.Objects[0].Id);
+        Check(!Stage.HasObjects && _stage is null, "without 3D objects the engine is gone");
+
         // The interface tokens the menus are drawn with.
         var app = Application.Current.Resources;
         Check(((CornerRadius)app["UiRadiusControl"]).TopLeft == 10, "controls have soft corners");
@@ -153,7 +240,7 @@ public partial class FullscreenWindow
     }
 }
 
-// Hooks for the snapshot run: the dock, the edit menus and the quick settings must never overlap.
+// Hooks for the snapshot run: the panels of the Director and the picture must never overlap.
 public partial class FullscreenWindow
 {
     Rect DebugBoundsOf(FrameworkElement element) =>
@@ -168,34 +255,31 @@ public partial class FullscreenWindow
         return !a.IsEmpty && a.Width > 1 && a.Height > 1;
     }
 
-    /// <summary>Returns what overlapped (empty when the surfaces kept apart). Opens each menu at two window widths.</summary>
+    /// <summary>Returns what overlapped or left the window, at several window sizes.</summary>
     public async Task<List<string>> DebugOverlapChecksAsync()
     {
         var fail = new List<string>();
-        foreach (var width in new[] { 1600d, 1000d, 700d })
+        foreach (var (width, height) in new[] { (1920d, 1080d), (1600d, 900d), (1280d, 720d), (960d, 680d) })
         {
-            DebugResize(width, 900);
-            await Task.Delay(300);
-            foreach (var kind in new[] { VisualizerMenuKind.Lyrics, VisualizerMenuKind.Background, VisualizerMenuKind.Credits })
+            DebugResize(width, height);
+            await Task.Delay(400);
+            UpdateLayout();
+            var parts = new (string Name, FrameworkElement Element)[]
             {
-                OpenVisualizerMenu(kind, kind == VisualizerMenuKind.Lyrics ? VisualizerLyricsBox : VisualizerEditBar);
-                await Task.Delay(260);
-                UpdateLayout();
-                if (DebugOverlap(DebugBoundsOf(VisualizerMenu), DebugBoundsOf(_dock!)))
-                    fail.Add($"{kind} menu overlaps the dock at {width}");
-                if (VisualizerMenu.Visibility == Visibility.Visible && DebugOverlap(DebugBoundsOf(VisualizerMenu), DebugBoundsOf(SettingsPanel)))
-                    fail.Add($"{kind} menu overlaps the settings at {width}");
-                CloseVisualizerMenu();
-                await Task.Delay(200);
-                if (!_dockOpen) fail.Add($"the dock did not come back after the {kind} menu at {width}");
+                ("picture", VisualizerLayer), ("library", DirectorLibrary), ("inspector", DirectorInspector), ("timeline", DirectorTimeline),
+                ("play button", DirectorPlayButton), ("done button", VisualizerDoneButton), ("time", DirectorTime),
+            };
+            var window = new Rect(0, 0, VisualizerLayer.ActualWidth, VisualizerLayer.ActualHeight);
+            for (var i = 0; i < parts.Length; i++)
+            {
+                var a = DebugBoundsOf(parts[i].Element);
+                if (a.IsEmpty) fail.Add($"{parts[i].Name} is missing at {width}");
+                else if (!Rect.Inflate(window, 1, 1).Contains(a)) fail.Add($"{parts[i].Name} leaves the window at {width}");
+                for (var j = i + 1; j < parts.Length; j++)
+                    if (DebugOverlap(a, DebugBoundsOf(parts[j].Element))) fail.Add($"{parts[i].Name} overlaps {parts[j].Name} at {width}");
             }
             OpenSettingsPanel();
-            await Task.Delay(300);
-            if (_dockOpen || (_dock is not null && DebugOverlap(DebugBoundsOf(_dock), DebugBoundsOf(SettingsPanel))))
-                fail.Add($"the dock overlaps the settings at {width}");
-            CloseSettingsPanel();
-            await Task.Delay(350);
-            if (!_dockOpen) fail.Add($"the dock did not come back after the settings at {width}");
+            if (_settingsPanelOpen) fail.Add($"the quick settings opened over the Director at {width}");
         }
         DebugResize(1600, 900);
         await Task.Delay(300);

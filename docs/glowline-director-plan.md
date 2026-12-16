@@ -1,0 +1,120 @@
+# Glowline Director: plan
+
+Date: 2026-12-15. Base: Glowline 1.0.2 (`75c52c7`). Status: **step 1 passed (2026-12-15); step 2 not started, no app code changed.**
+
+**Goal:** turn the design editor into Glowline Director, a real stage with 3D text, 3D models, 3D lyrics, lights and a camera that moves with the song.
+
+## What you will be able to do
+
+| | Today (1.0.2) | With Director |
+|---|---|---|
+| Elements | Cover, image, text, shape, spectrum (flat) | The same, plus a 3D stage: 3D text, cover objects (vinyl, CD case, floating card), basic solids, your own `.glb` models |
+| Lyrics | Flat text with marker, page mode, mirror | Also as real 3D letters that light up word by word |
+| Look | Color, gradient, blur, shadow | Materials (matte, plastic, metal, glass-like, neon), lights, reflections, soft shadows, glow |
+| Camera | None | Position, zoom and focus, plus moves: orbit, push-in, sway, handheld |
+| Music | 8 reactions per layer | The same reactions on 3D objects, lights and camera |
+| Directing | One fixed look | **Shots**: the look changes with the song (see below) |
+| Editor | Side dock, undo | Full workspace: layers on the left, stage in the middle, options on the right, shots at the bottom; redo, multi-select, copy/paste style, 3D move/turn/scale handles |
+
+**Shots, not a timeline in seconds.** A design plays over any song, so fixed times would not fit. A shot starts on something every song has: intro, new verse, instrumental break, strong beat, high or low energy, or every N verses. Each shot stores the camera, the lights and which objects are visible, and how to change to it (cut, glide or fade).
+
+## Key findings
+
+- ✅ The scene already has layers, stacking with the lyrics, sound reactions, drag/resize, guides, undo, a library and templates (`Scene.cs`, `FullscreenWindow.Scene*.cs`, `VisualizerTemplates.cs`). Director extends them. There is no redo.
+- ✅ The editor window (`FullscreenWindow`) is opaque, and everything is driven by one frame loop with an FPS limit, pause and low-resource handling (`OnFrame`). 3D can follow the same clock.
+- ✅ `.glow` files go through a strict allow-list. Version 1.0.2 refuses any unknown entry, so it would refuse a package that carries a model. It also refuses a `schemaVersion` other than 1.
+- ✅ Local designs are plain JSON, and unknown properties are ignored by default. Going back to 1.0.2 would show the design without its 3D part, but saving there would drop that part.
+- ✅ Vortice 3.9.0 (DirectX 11, MIT) and Vortice.Wpf have .NET 10 builds. SharpGLTF.Core 1.0.7 (MIT, .NET 10, no dependencies) reads `.glb`. LibTessDotNet 1.1.15 (MIT) fills letter shapes.
+- ✅ Vortice depends on `SharpGen.Runtime 2.4.2-beta`. It works in the single-file build (step 1).
+- ✅ Transparent 3D over WPF (premultiplied alpha through `D3DImage`) blends exactly (step 1).
+- ❓ Performance on integrated graphics. This PC reports only an RTX 3050, so it needs a test on another computer.
+
+## Approach
+
+**One DirectX 11 stage inside the visualizer**, drawn with Vortice and shown through `D3DImage`. It is a single element in the stacking order, so flat layers, lyrics and credits can sit in front of it or behind it. All 3D objects share one camera, one set of lights and their shadows.
+
+| Alternative | Why not |
+|---|---|
+| WPF's own 3D (`Viewport3D`) | No extra packages, but no shadows, reflections, real materials or glow. It would look dated. |
+| WebView2 + three.js | Great 3D quickly, but its WPF-friendly control works by screen capture, with lower frame rates (Microsoft's own warning) and an open .NET 10 flicker report. It also adds browser processes. |
+| Helix Toolkit 3.1.2 | Complete, but built on SharpDX 4.2, which is no longer developed. |
+
+**Data:** `DesignVisualizer.Stage` (new `Stage3D.cs` in Core) holds objects, camera, lights and shots. Empty means no 3D: no graphics device is created and existing designs cost and look the same.
+
+**Package:** exports use `schemaVersion` 2 only when the design has 3D. Designs without it stay readable by 1.0.2.
+
+## Steps
+
+Each step is one or more local commits on a `glowline-director` branch, with Core tests, the self-test, all 10 language files and before/after captures. The uncommitted Discord lyrics change stays out of these commits.
+
+1. **Proof of engine (throwaway, outside the repo).** A WPF window with shiny 3D text turning over a moving background.
+   *Go if:* clean transparent edges, 60 fps at 1080p on this PC, it recovers from a lost device, and the self-contained single-file build runs and grows less than 10 MB. *If not:* stop and come back with the numbers before choosing another engine.
+2. **3D stage with 3D text and cover objects.** `Glowline/Stage/` (device, renderer, shaders, meshes), `Stage3D.cs`, add buttons and options in today's dock.
+   *Check:* limits tested with out-of-range and `NaN` values; a design with no 3D creates no device; captures at 16:9 and 21:9.
+3. **3D lyrics.** Letters built in the background and cached per font; the sung word changes color, glow or depth. Falls back to flat lyrics if a line is not ready.
+   *Check:* Latin, Japanese, Korean, Chinese and Cyrillic songs; no visible stall on a verse change; page mode and reveal still work in flat mode.
+4. **Your own models (`.glb`).** Import, fit to size, replace material, spin.
+   *Check:* new hostile-file tests in the style of `GlowSecurityTests.cs` (below).
+5. **Director workspace.** The new four-part layout, 3D handles, redo, multi-select, copy/paste style. It replaces today's dock once everything in the dock exists there.
+   *Check:* every current option is reachable; keyboard use; window at 1280×720.
+6. **Shots.** Triggers, transitions, preview without music.
+   *Check:* trigger logic lives in Core with tests for intro, break, no synced lyrics and seeking.
+7. **Better designs.** 6 to 8 new built-in designs made with Director, plus a tour and What's new text.
+   *Check:* each one captured on light and dark covers, with long and short lines.
+
+Steps 2, 3, 4, 6 and 7 each leave something you can try. We can release after any of them.
+
+## Step 1 result: go
+
+Throwaway app, RTX 3050 Laptop, 1920×1080 at 165 Hz, 4x antialiasing, shadows and glow.
+
+| Check | Result |
+|---|---|
+| Transparent edges | Largest error 1/255 over black, white and pink; flat WPF text works in front of and behind the stage |
+| Speed at 1080p | 60 fps cap: 59.8 fps, 95% of frames within 19.2 ms. App default on this screen (82.5): 82.3 fps, within 13.0 ms. No cap: 165 fps |
+| Graphics cost | 0.4 to 0.8 ms per frame; 0.74 ms with 302,764 triangles |
+| Processor cost | About 28 to 40% of one core with a cap, against 9 to 16% for the same window without 3D |
+| Memory | About 280 MB, against 84 MB without 3D |
+| Rebuild the graphics device | 140 ms, identical picture, flat memory over 120 rebuilds |
+| Resize | 3.5 ms; memory moves between 425 and 554 MB over 600 resizes with no steady climb |
+| Single file | Runs alone, 0.6 MB larger (without the model reader) |
+
+**What step 2 must do because of this**
+
+- **Keep WPF's refresh rhythm.** When nothing changes between two capped frames, WPF sends uneven refresh events and the motion stutters (72 frames over 25 ms in 6 s). A tiny change on every refresh brings that down to 2. The app's `OnFrame` skips frames the same way, so check whether 1.0.2 has this stutter too.
+- **Still picture without a graphics card.** Live 3D in software rendering reached 23 fps with a full core. A still drawn by Windows' software device takes about 0.4 s.
+- **Resize in steps** while the window is being dragged, to avoid the memory peaks.
+
+**Not tested:** a real driver crash, sleep or Remote Desktop (only a full rebuild was simulated), integrated graphics, two monitors, and display scaling.
+
+## Steps 2 and 5: done together (2026-12-15)
+
+- The Director replaces the old editor: library on the left (Designs, Background, Elements, Text, 3D, Sound), the picture in the middle, the settings of what is selected on the right, the song below.
+- 3D stage in the app: text, cover, record and 12 shapes, 6 materials, 5 lights, 5 camera movements, sound reactions. Data in `Stage3D.cs`, engine in `Glowline/Rendering/Stage/`.
+- The timeline uses the parts of each song (intro, lyrics, breaks, ending), not fixed seconds, so one design fits every song.
+- 3D quality belongs to the computer, not to the design. Automatic is the default: it reads the card, times a hidden test picture once and steps down by itself if the card falls behind while playing.
+- Designs with 3D or timed elements are exported as `.glow` schema 2, so 1.0.2 and older refuse them with a clear message. The rest stay in schema 1.
+- Measured here (RTX 3050 6GB Laptop, 1920x1080 at 165 Hz): Ultra, 0.6 to 1.4 ms of the card per picture, 82 pictures per second, about half of one processor core for the whole app.
+- Not done yet: 3D lyrics, `.glb` models, shots with transitions, multi-select, new built-in 3D designs. Not tested: integrated graphics, AMD, two monitors, sleep and wake, remote desktop.
+
+## Limits and safety
+
+- **Shared models are untrusted files.** Only `.glb`, with no links to outside files or addresses, and only an allow-list of extensions. Embedded textures must be PNG or JPG and pass the existing `MediaValidator`. Every size and index is checked before anything reaches the graphics card.
+- **Starting caps:** 24 objects, 6 models, 20 MB per model, 300,000 triangles per design, textures up to 2048 px. Tune after step 4.
+- **Performance:** the stage follows the FPS limit, stops when hidden, lowers its own resolution when frames run late, and draws a still picture in low-resource mode, software rendering or with reduced motion.
+
+## Risks and how to go back
+
+- *3D is slow on weak PCs* → automatic quality and still mode; test on a PC with integrated graphics before any release.
+- *Graphics device lost (sleep, driver update, Remote Desktop)* → rebuild the device; show the flat design meanwhile.
+- *The job is big* → it ships in steps; everything is on its own branch and `main` stays as it is until you say so.
+
+## Not included
+
+Skeletal animation inside models, video export, per-song timelines, the Android app, the OBS overlay and an online design store.
+
+## Defaults I will use unless you say otherwise
+
+1. **Director replaces the current editor** (one editor, same designs) instead of being a second mode.
+2. **3D lyrics come before model import**, because lyrics are what the app is about.
+3. **The OBS overlay stays flat** for now.

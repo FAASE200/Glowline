@@ -110,12 +110,6 @@ public partial class FullscreenWindow
 
     void WireVisualizerLibrary()
     {
-        VisualizerDockButton.Click += (_, __) => ToggleBuilderDock();
-        VisualizerLibraryButton.Click += (_, __) =>
-        {
-            if (_visualizerMenu == VisualizerMenuKind.Library) CloseVisualizerMenu();
-            else OpenVisualizerMenu(VisualizerMenuKind.Library, VisualizerEditBar);
-        };
         VisualizerLibrarySaveButton.Click += async (_, __) => await SaveVisualizerToLibraryAsync();
         VisualizerLibraryImportButton.Click += async (_, __) => await PickGlowFilesAsync();
         VisualizerLibraryExportButton.Click += async (_, __) => await ExportCurrentVisualizerAsync();
@@ -618,10 +612,18 @@ public partial class FullscreenWindow
             hidden.Add((element, element.Visibility));
             if (element.Visibility == Visibility.Visible) element.Visibility = Visibility.Hidden;
         }
-        Hide(VisualizerMenu);
-        Hide(VisualizerEditBar);
         Hide(VisualizerLyricsHandle);
         Hide(VisualizerCreditsHandle);
+        if (_selBox is not null) Hide(_selBox);
+        if (_stageFrame is not null) Hide(_stageFrame);
+        // The picture is taken at its own size, not at the one it has inside the Director, and the 3D stage
+        // lends an ordinary bitmap: a picture that lives in the graphics card cannot be copied this way.
+        var transform = VisualizerLayer.RenderTransform;
+        var clip = VisualizerLayer.Clip;
+        VisualizerLayer.RenderTransform = Transform.Identity;
+        VisualizerLayer.Clip = null;
+        var stageSource = _stage?.Source;
+        if (_stage is { Live: true }) _stage.Source = _stage.Still();
         try
         {
             VisualizerLayer.UpdateLayout();
@@ -648,6 +650,9 @@ public partial class FullscreenWindow
         finally
         {
             foreach (var (element, was) in hidden) element.Visibility = was;
+            VisualizerLayer.RenderTransform = transform;
+            VisualizerLayer.Clip = clip;
+            if (_stage is not null) _stage.Source = stageSource;
         }
     }
 

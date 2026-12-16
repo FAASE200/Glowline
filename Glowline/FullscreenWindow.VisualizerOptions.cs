@@ -194,8 +194,10 @@ public partial class FullscreenWindow
         BuildLyricsOptions();
         BuildCreditsOptions();
 
-        VisualizerMenuReset.Click += (_, __) => ResetVisualizerSection();
+        VisualizerMenuReset.Click += (_, __) => ResetVisualizerSection(_visualizerMenu);
+        DirectorTabReset.Click += (_, __) => ResetVisualizerSection(VisualizerMenuKind.Background);
         VisualizerUndoButton.Click += (_, __) => UndoVisualizer();
+        DirectorRedoButton.Click += (_, __) => RedoVisualizer();
         VisualizerMoreFontsButton.Click += (_, __) => ToggleFontBrowser();
         VisualizerFontFileButton.Click += async (_, __) => await PickVisualizerFontFileAsync();
         VisualizerFontSearch.TextChanged += (_, __) => FilterFontList();
@@ -629,7 +631,6 @@ public partial class FullscreenWindow
             LayoutVisualizer();
             PersistVisualizer();
             LoadVisualizerMenu();
-            PositionVisualizerMenu(VisualizerCreditsBox);
         };
         more.Children.Add(corner);
     }
@@ -840,6 +841,7 @@ public partial class FullscreenWindow
         _loadingVisualizerMenu = true;
         foreach (var load in _visualizerLoaders) load();
         foreach (var load in _dockLoaders) load();
+        foreach (var load in _libraryLoaders) load();
         _loadingVisualizerMenu = was;
     }
 
@@ -950,7 +952,7 @@ public partial class FullscreenWindow
     void VizSwitch(Panel parent, string key, Func<bool> get, Action<bool> set, string? tipKey = null)
     {
         var row = new Grid { Margin = new Thickness(0, 10, 0, 0) };
-        var label = new TextBlock { Text = Loc.T(key), FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+        var label = new TextBlock { Text = Loc.T(key), FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 58, 0) };
         if (tipKey is not null) label.ToolTip = Loc.T(tipKey);
         var check = new CheckBox { HorizontalAlignment = HorizontalAlignment.Right, Style = (Style)FindResource("SettingsSwitch") };
         check.Checked += (_, __) => { if (!_loadingVisualizerMenu) set(true); };
@@ -976,6 +978,8 @@ public partial class FullscreenWindow
             {
                 Content = content,
                 GroupName = group,
+                // Several in a row: the words need the room more than the sides do.
+                Padding = columns > 2 ? new Thickness(3, 5, 3, 6) : new Thickness(8, 5, 8, 6),
                 Style = (Style)FindResource("SettingsSegment"),
             };
             button.Checked += (_, __) =>
@@ -1291,11 +1295,11 @@ public partial class FullscreenWindow
     // ------------------------------------------------------------------
     // Reset and undo
 
-    void ResetVisualizerSection()
+    void ResetVisualizerSection(VisualizerMenuKind section)
     {
         var d = new DesignVisualizer();
         var v = Visualizer;
-        switch (_visualizerMenu)
+        switch (section)
         {
             case VisualizerMenuKind.Background:
                 v.BackgroundFit = d.BackgroundFit;
@@ -1395,7 +1399,6 @@ public partial class FullscreenWindow
         LayoutVisualizer();
         LoadVisualizerMenu();
         BuilderRefresh(structure: true);
-        if (_visualizerMenu == VisualizerMenuKind.Lyrics) PositionVisualizerMenu(VisualizerLyricsBox);
     }
 
     static DesignVisualizer CloneVisualizer(DesignVisualizer source)
@@ -1429,10 +1432,19 @@ public partial class FullscreenWindow
             _visualizerUndo.Add(_visualizerLastState);
             if (_visualizerUndo.Count > 60) _visualizerUndo.RemoveAt(0);
         }
+        _visualizerRedo.Clear();
         _visualizerLastChange = now;
         _visualizerLastState = CloneVisualizer(current);
         _visualizerLastJson = json;
+        UpdateUndoButtons();
+    }
+
+    readonly List<DesignVisualizer> _visualizerRedo = new();
+
+    void UpdateUndoButtons()
+    {
         VisualizerUndoButton.IsEnabled = _visualizerUndo.Count > 0;
+        DirectorRedoButton.IsEnabled = _visualizerRedo.Count > 0;
     }
 
     void StartVisualizerUndo()
@@ -1440,14 +1452,20 @@ public partial class FullscreenWindow
         if (_visualizerLastState is not null) return;
         _visualizerLastState = CloneVisualizer(Visualizer);
         _visualizerLastJson = VisualizerJson(Visualizer);
-        VisualizerUndoButton.IsEnabled = _visualizerUndo.Count > 0;
+        UpdateUndoButtons();
     }
 
-    internal void UndoVisualizer()
+    internal void UndoVisualizer() => StepVisualizer(_visualizerUndo, _visualizerRedo);
+
+    internal void RedoVisualizer() => StepVisualizer(_visualizerRedo, _visualizerUndo);
+
+    /// <summary>Goes to the last state of one list and leaves the present one at the end of the other.</summary>
+    void StepVisualizer(List<DesignVisualizer> from, List<DesignVisualizer> to)
     {
-        if (_visualizerUndo.Count == 0) return;
-        var previous = _visualizerUndo[^1];
-        _visualizerUndo.RemoveAt(_visualizerUndo.Count - 1);
+        if (from.Count == 0) return;
+        var previous = from[^1];
+        from.RemoveAt(from.Count - 1);
+        to.Add(CloneVisualizer(Visualizer));
         _visualizerUndoing = true;
         try
         {
@@ -1461,8 +1479,10 @@ public partial class FullscreenWindow
         {
             _visualizerUndoing = false;
         }
-        VisualizerUndoButton.IsEnabled = _visualizerUndo.Count > 0;
-        Log.Write($"visualizer undo: {_visualizerUndo.Count} left");
+        // The next change starts a step of its own, however soon it comes.
+        _visualizerLastChange = default;
+        if (!App.SnapshotMode) App.MainWindowRef?.PersistActiveDesign();
+        UpdateUndoButtons();
     }
 
     // ------------------------------------------------------------------
@@ -1483,12 +1503,15 @@ public partial class FullscreenWindow
 
     internal void DebugScrollVisualizerMenu(double offset)
     {
-        VisualizerMenuScroll.UpdateLayout();
-        VisualizerMenuScroll.ScrollToVerticalOffset(offset);
-        VisualizerMenuScroll.UpdateLayout();
+        foreach (var scroll in new[] { DirectorLibraryScroll, DirectorInspectorScroll })
+        {
+            scroll.UpdateLayout();
+            scroll.ScrollToVerticalOffset(offset);
+            scroll.UpdateLayout();
+        }
     }
 
-    internal double DebugVisualizerMenuExtent() => VisualizerMenuScroll.ExtentHeight;
+    internal double DebugVisualizerMenuExtent() => Math.Max(DirectorLibraryScroll.ExtentHeight, DirectorInspectorScroll.ExtentHeight);
 
     internal Task<bool> DebugImportFontAsync(string path) => ImportVisualizerFontAsync(path);
 }

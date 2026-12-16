@@ -203,4 +203,18 @@ public sealed class AppSettings
     public bool TutorialDone { get; set; }
     /// <summary>The tour of the design editor was shown.</summary>
     public bool DesignTutorialDone { get; set; }
+
+    // ---- Director ----
+    /// <summary>How well the 3D stage is drawn here; Auto picks the best this computer can hold.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public StageQualityLevel StageQuality { get; set; } = StageQualityLevel.Auto;
+    /// <summary>The details picked by hand (used by the Custom level).</summary>
+    public StageSettings StageCustom { get; set; } = new();
+    /// <summary>What Auto found: the graphics card and screen it was measured on, the level and the measured time.</summary>
+    public string StageAutoKey { get; set; } = "";
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public StageQualityLevel StageAutoLevel { get; set; } = StageQualityLevel.Auto;
+    public double StageAutoMs { get; set; }
+    /// <summary>The tour of the Director was shown (it replaced the older design editor).</summary>
+    public bool DirectorTourDone { get; set; }
 }

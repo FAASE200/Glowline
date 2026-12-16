@@ -911,16 +911,16 @@ public partial class App : Application
                 fullscreen.DebugSelectLayer(1);
                 await Task.Delay(400);
                 SnapshotWindow(fullscreen, Path.Combine(dir, "scene-edit-text.png"), Colors.Black);
-                fullscreen.DebugScrollDock(fullscreen.DebugDockExtent());
+                fullscreen.DebugScrollInspector(fullscreen.DebugInspectorExtent());
                 await Task.Delay(300);
                 SnapshotWindow(fullscreen, Path.Combine(dir, "scene-edit-text-bottom.png"), Colors.Black);
                 fullscreen.DebugSelectLayer(2);
                 await Task.Delay(300);
                 SnapshotWindow(fullscreen, Path.Combine(dir, "scene-edit-shape.png"), Colors.Black);
-                fullscreen.DebugDockTab(1);
+                fullscreen.DebugDirectorTab("Sound");
                 await Task.Delay(300);
                 SnapshotWindow(fullscreen, Path.Combine(dir, "scene-tab.png"), Colors.Black);
-                fullscreen.DebugDockTab(0);
+                fullscreen.DebugDirectorTab("Elements");
                 fullscreen.DebugNudgeSelected(-0.05, 0.02);
                 fullscreen.DebugUndo();
                 await Task.Delay(300);
@@ -932,6 +932,9 @@ public partial class App : Application
                 await Task.Delay(500);
                 Log.Write("scene (off): " + fullscreen.DebugScene());
             }
+
+            // GLOWLINE_QA_DIRECTOR=1 captures the Director with a 3D design: every tab, every shape and finish, both themes, playing.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_DIRECTOR") == "1") await SnapshotDirectorAsync(fullscreen, dir);
 
             // GLOWLINE_QA_STYLES=1 captures the quick menu, the advanced menu and the builder in each theme.
             if (Environment.GetEnvironmentVariable("GLOWLINE_QA_STYLES") == "1")

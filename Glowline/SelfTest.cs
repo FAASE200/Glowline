@@ -153,6 +153,52 @@ internal static partial class SelfTest
             catch (Exception) { brokenRejected = true; }
             check(brokenRejected && library.ListAsync().GetAwaiter().GetResult().Count == 3,
                 "a broken .glow is rejected without touching the library");
+
+            // A design with 3D objects: everything comes back, older versions are warned and silly values are refused.
+            var solid = new DesignProfile { Name = "3D glow" };
+            solid.Visualizer.Enabled = true;
+            solid.Visualizer.Layers.Add(new SceneLayer { Kind = SceneLayerKind.Text, Moments = SongMoments.Intro | SongMoments.Outro });
+            var stage = solid.Visualizer.Stage;
+            (stage.Yaw, stage.Pitch, stage.Distance, stage.Fov, stage.Move, stage.Light, stage.LightColor, stage.Order) =
+                (20, -12, 7.5, 55, StageCameraMove.Orbit, StageLight.Neon, "#FF8800", 3.5);
+            stage.Objects.Add(new StageObject { Name = "Title", Text = "{title}", Finish = StageFinish.Chrome, Color = "#12AB34", X = 1.25, RotationY = -30, SpinZ = 12, Moments = SongMoments.Verses });
+            stage.Objects.Add(new StageObject { Kind = StageKind.Shape, Shape = StageShape.Heart, Cover = true, Scale = 2, Locked = true });
+            stage.Objects[1].Reactions.Add(new SceneReaction { Source = ReactionSource.Bass, Target = ReactionTarget.Scale, Amount = 0.4 });
+            var solidFile = Path.Combine(root, "solid.glow");
+            GlowPackageService.ExportAsync(solid, null, solidFile).GetAwaiter().GetResult();
+            var solidBack = GlowPackageService.ImportAsync(solidFile).GetAwaiter().GetResult().Profile.Visualizer;
+            static string Json(object value) => System.Text.Json.JsonSerializer.Serialize(value);
+            static string Plain(Stage3D s)
+            {
+                // The ids are made new for the copy; the rest must be the same.
+                var copy = s.Clone();
+                foreach (var o in copy.Objects) o.Id = "x";
+                return Json(copy);
+            }
+            check(Plain(solidBack.Stage) == Plain(stage), "glow package round-trips the 3D stage");
+            check(solidBack.Layers is [{ Moments: SongMoments.Intro | SongMoments.Outro }], "glow package round-trips the parts of the song a layer is shown in");
+            static string Manifest(string file)
+            {
+                using var zip = System.IO.Compression.ZipFile.OpenRead(file);
+                using var reader = new StreamReader(zip.GetEntry("manifest.json")!.Open());
+                return reader.ReadToEnd();
+            }
+            static int Schema(string file) => System.Text.Json.JsonDocument.Parse(Manifest(file)).RootElement.GetProperty("schemaVersion").GetInt32();
+            check(Schema(solidFile) == 2 && Schema(package) == 1, "only designs that need the Director ask for a newer version");
+            foreach (var (was, now) in new[] { ("\"scale\": 2", "\"scale\": 9000"), ("\"#12AB34\"", "\"red\""), ("\"distance\": 7.5", "\"distance\": -1") })
+            {
+                var text = Manifest(solidFile);
+                var spaced = text.Contains(was);
+                var (from, to) = spaced ? (was, now) : (was.Replace(": ", ":"), now.Replace(": ", ":"));
+                var bad = Path.Combine(root, "bad.glow");
+                File.Delete(bad);
+                using (var zip = System.IO.Compression.ZipFile.Open(bad, System.IO.Compression.ZipArchiveMode.Create))
+                using (var writer = new StreamWriter(zip.CreateEntry("manifest.json").Open())) writer.Write(text.Replace(from, to));
+                var refused = false;
+                try { GlowPackageService.ImportAsync(bad).GetAwaiter().GetResult(); }
+                catch (InvalidDataException) { refused = true; }
+                check(text.Contains(from) && refused, $"a 3D design with {to} is refused");
+            }
         }
         catch (Exception ex)
         {
