@@ -473,14 +473,18 @@ public partial class FullscreenWindow
         if (changed) BuilderSelectionChanged();
     }
 
-    static string LayerKindName(SceneLayerKind kind) => Loc.T(kind switch
+    static string LayerKindName(SceneLayerKind kind) => Loc.T(LayerKindKey(kind));
+
+    static string LayerKindKey(SceneLayerKind kind) => kind switch
     {
         SceneLayerKind.Cover => "SceneKindCover",
         SceneLayerKind.Image => "SceneKindImage",
         SceneLayerKind.Text => "SceneKindText",
         SceneLayerKind.Shape => "SceneKindShape",
+        SceneLayerKind.Progress => "SceneKindProgress",
+        SceneLayerKind.Particles => "SceneKindParticles",
         _ => "SceneKindSpectrum",
-    });
+    };
 
     double NextStackOrder()
     {
@@ -547,6 +551,15 @@ public partial class FullscreenWindow
                 layer.Y = 0.78;
                 layer.Fill = accent;
                 layer.Fill2 = "#FFFFFF";
+                break;
+            case SceneLayerKind.Progress:
+                (layer.Width, layer.Height, layer.X, layer.Y) = (0.5, 0.014, 0.5, 0.92);
+                (layer.Fill, layer.Roundness) = ("#FFFFFF", 1);
+                break;
+            case SceneLayerKind.Particles:
+                (layer.Width, layer.Height, layer.X, layer.Y) = (1, 1, 0.5, 0.5);
+                // Behind everything: it covers the whole picture, and what is in front stays easy to click.
+                layer.Order = Math.Max(-1000, Math.Min(v.LyricsOrder, v.Layers.Count == 0 ? 0 : v.Layers.Min(l => l.Order)) - 1);
                 break;
         }
         var sameKind = v.Layers.Count(l => l.Kind == kind) + 1;

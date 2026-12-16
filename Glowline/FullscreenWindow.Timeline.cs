@@ -270,6 +270,8 @@ public partial class FullscreenWindow
         SceneLayerKind.Image => "\uE91B",
         SceneLayerKind.Text => "\uE8D2",
         SceneLayerKind.Shape => "\uEA3A",
+        SceneLayerKind.Progress => "\uE916",
+        SceneLayerKind.Particles => "\uE9CA",
         _ => "\uE9D9",
     };
 

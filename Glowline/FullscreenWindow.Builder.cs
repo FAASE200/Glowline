@@ -17,7 +17,7 @@ namespace Glowline;
 // The picture in the middle is the visualizer itself, made smaller.
 public partial class FullscreenWindow
 {
-    enum DirectorTab { Designs, Add, Media, Background, Settings }
+    enum DirectorTab { Designs, Add, Media, Background, Colors, Settings }
 
     const double DirectorTop = 88;
     const double DirectorTransport = 46;
@@ -54,6 +54,7 @@ public partial class FullscreenWindow
             (DirectorTab.Add, "\uE710", "DirectorTabAdd"),
             (DirectorTab.Media, "\uE8B7", "DirectorTabMedia"),
             (DirectorTab.Background, "", "VisualizerBackground"),
+            (DirectorTab.Colors, "\uE790", "DirectorTabColors"),
             (DirectorTab.Settings, "\uE713", "DirectorTabSettings"),
         })
         {
@@ -260,6 +261,9 @@ public partial class FullscreenWindow
             case DirectorTab.Add:
                 BuildControls(_libraryLoaders, () => BuildAddTab(DirectorDynamic));
                 break;
+            case DirectorTab.Colors:
+                BuildControls(_libraryLoaders, () => BuildColorsTab(DirectorDynamic));
+                break;
             case DirectorTab.Settings:
                 BuildControls(_libraryLoaders, () => BuildSettingsTab(DirectorDynamic));
                 break;
@@ -278,7 +282,7 @@ public partial class FullscreenWindow
         }
 
         var texts = Group("SceneKindText");
-        void Words(string key, string text, double size, double height, string weight = "SemiBold", Action<SceneLayer>? more = null, TextBlock? sample = null) =>
+        void Words(string key, string text, double size, double height, string weight = "SemiBold", Action<SceneLayer>? more = null, FrameworkElement? sample = null) =>
             texts.Children.Add(Tile(key, sample ?? TextSample(weight), () => AddWith(SceneLayerKind.Text, l =>
             {
                 (l.Text, l.FontSize, l.Height, l.Weight) = (text, size, height, weight);
@@ -292,6 +296,18 @@ public partial class FullscreenWindow
         neon.Foreground = Brushes.White;
         neon.Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Color.FromRgb(0xFF, 0x3D, 0x9A), ShadowDepth = 0, BlurRadius = 16, Opacity = 1 };
         Words("AddNeonText", "{title}", 72, 0.16, "Bold", l => (l.ShadowColor, l.ShadowBlur, l.ShadowOpacity) = ("#FF3D9A", 34, 1), neon);
+        // Real samples of what they make.
+        SceneLayer Text(string words, double size, Action<SceneLayer>? more = null)
+        {
+            var l = new SceneLayer { Kind = SceneLayerKind.Text, Text = words, FontSize = size, Width = 1, Height = 1 };
+            more?.Invoke(l);
+            return l;
+        }
+        FrameworkElement Drawn(SceneLayer l) => LayerSample(l, 84, 56, 0.36);
+        Words("AddCurvedText", "{title}", 64, 0.3, "Bold", l => (l.Curve, l.Width) = (110, 0.36), Drawn(Text("Curved", 44, l => l.Curve = 120)));
+        Words("AddOutlineText", "{title}", 96, 0.2, "Black", l => (l.FillOpacity, l.Outline, l.OutlineColor, l.Width) = (0, 3, "#FFFFFF", 0.6), Drawn(Text("Aa", 76, l => (l.Weight, l.FillOpacity, l.Outline, l.OutlineColor) = ("Black", 0, 3, "#FFFFFF"))));
+        Words("AddLiveLine", "{line}", 60, 0.2, "Bold", l => l.Width = 0.7);
+        Words("AddClock", "{clock}", 72, 0.14, "Light");
 
         var pictures = Group("DirectorPictures");
         pictures.Children.Add(Tile("SceneKindCover", Glyph("\uE93C"), () => AddSceneLayer(SceneLayerKind.Cover)));
@@ -329,16 +345,61 @@ public partial class FullscreenWindow
         glow.Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 14 };
         Shape("AddGlow", SceneShape.Ellipse, glow, l => (l.Blur, l.Opacity) = (SceneLimits.MaxBlur, 0.8));
 
+        foreach (var shape in Enum.GetValues<SceneShape>().Where(s => s > SceneShape.Line))
+        {
+            var icon = ShapeIcon(shape, 32);
+            icon.VerticalAlignment = VerticalAlignment.Center;
+            Shape(ShapeKey(shape), shape, icon, l => l.CornerRadius = 0.04);
+        }
+        Shape("AddPattern", SceneShape.Rectangle, Drawn(new SceneLayer { Kind = SceneLayerKind.Shape, Width = 0.8, Height = 0.8, CornerRadius = 0.1, Pattern = ScenePattern.Dots, PatternSize = 30 }), l =>
+        {
+            (l.Pattern, l.PatternSize, l.Fill, l.Opacity, l.CornerRadius) = (ScenePattern.Dots, 34, "#FFFFFF", 0.4, 0);
+            (l.X, l.Y, l.Width, l.Height) = (0.5, 0.5, 1, 1);
+            l.Order = Math.Max(-1000, Visualizer.Layers.Where(o => o != l).Select(o => o.Order).Append(Visualizer.LyricsOrder).Min() - 1);
+        });
+
+        var particles = Group("SceneKindParticles");
+        foreach (var style in Enum.GetValues<ParticleStyle>())
+        {
+            // What each one needs to look like itself.
+            void Settle(SceneLayer l) => (l.Particles, l.Count, l.Size, l.Speed, l.Fill, l.Fill2) = style switch
+            {
+                ParticleStyle.Snow => (style, 80, 10, 0.8, "#FFFFFF", ""), ParticleStyle.Stars => (style, 110, 6, 1, "#FFFFFF", "#BFD0FF"),
+                ParticleStyle.Bubbles => (style, 24, 26, 0.7, "#9BE8FF", "#FFFFFF"), ParticleStyle.Sparks => (style, 60, 8, 1, "#FFB347", "#FF5C3D"),
+                ParticleStyle.Confetti => (style, 70, 18, 1, "#FF5CA8", "#4DD8FF"), ParticleStyle.Notes => (style, 18, 24, 0.7, "#FFFFFF", "#FFD166"),
+                _ => (style, 22, 22, 0.7, "#FF4F6D", "#FFA3B8"),
+            };
+            var sample = new SceneLayer { Kind = SceneLayerKind.Particles, Width = 1, Height = 1 };
+            Settle(sample);
+            sample.Count = Math.Min(sample.Count / 3 + 4, 26);
+            particles.Children.Add(Tile("Particles" + style, Drawn(sample), () => AddWith(SceneLayerKind.Particles, Settle)));
+        }
+
+        var progress = Group("SceneKindProgress");
+        foreach (var style in Enum.GetValues<ProgressStyle>())
+        {
+            var ring = style == ProgressStyle.Ring;
+            var sample = new SceneLayer { Kind = SceneLayerKind.Progress, Progress = style, Roundness = 1, Bands = 10, Width = ring ? 0.44 : 0.8, Height = ring ? 0.66 : 0.16, BarRatio = ring ? 0.2 : 0.7 };
+            progress.Children.Add(Tile("Progress" + style, Drawn(sample), () => AddWith(SceneLayerKind.Progress, l =>
+            {
+                l.Progress = style;
+                if (style == ProgressStyle.Knob) l.Height = 0.026;
+                if (style == ProgressStyle.Blocks) (l.Bands, l.Height) = (32, 0.02);
+                if (ring) (l.Height, l.Width, l.BarRatio, l.Y) = (0.4, 0.4 * VisualizerCanvas.ActualHeight / Math.Max(1, VisualizerCanvas.ActualWidth), 0.12, 0.5);
+            })));
+        }
+
         var spectrum = Group("SceneKindSpectrum");
         foreach (var (style, key) in new[]
         {
             (SpectrumStyle.Bars, "SceneSpecBars"), (SpectrumStyle.Mirror, "SceneSpecMirror"), (SpectrumStyle.Circle, "SceneSpecCircle"),
             (SpectrumStyle.Wave, "SceneSpecWave"), (SpectrumStyle.Dots, "SceneSpecDots"),
+            (SpectrumStyle.Area, "SceneSpecArea"), (SpectrumStyle.Blocks, "SceneSpecBlocks"), (SpectrumStyle.Rays, "SceneSpecRays"),
         })
-            spectrum.Children.Add(Tile(key, SpectrumSample(style), () => AddWith(SceneLayerKind.Spectrum, l =>
+            spectrum.Children.Add(Tile(key, style > SpectrumStyle.Dots ? Drawn(new SceneLayer { Kind = SceneLayerKind.Spectrum, Spectrum = style, Bands = style == SpectrumStyle.Rays ? 28 : 12, Width = style == SpectrumStyle.Rays ? 0.66 : 0.7, Height = style == SpectrumStyle.Rays ? 1 : 0.7 }) : SpectrumSample(style), () => AddWith(SceneLayerKind.Spectrum, l =>
             {
                 l.Spectrum = style;
-                if (style == SpectrumStyle.Circle) (l.Width, l.Height, l.Y) = (0.5 * VisualizerCanvas.ActualHeight / Math.Max(1, VisualizerCanvas.ActualWidth), 0.5, 0.5);
+                if (style is SpectrumStyle.Circle or SpectrumStyle.Rays) (l.Width, l.Height, l.Y) = (0.5 * VisualizerCanvas.ActualHeight / Math.Max(1, VisualizerCanvas.ActualWidth), 0.5, 0.5);
             })));
 
         var song = Group("DirectorTextSong");

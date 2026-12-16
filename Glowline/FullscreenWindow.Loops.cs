@@ -25,6 +25,9 @@ public partial class FullscreenWindow
 
     bool LoopsRun => !_visualizerEditing || !_loopHeld && SelectedLoopKey is null;
 
+    /// <summary>Something moves on its own, whatever the song does.</summary>
+    bool AnyMotion => Visualizer.Layers.Any(l => l.Visible && (l.Loop is not null || l.Kind == SceneLayerKind.Particles));
+
     bool AnyLoop => Visualizer.Layers.Any(l => l is { Visible: true, Loop: not null });
 
     string? SelectedElement => _selectedLayerId;

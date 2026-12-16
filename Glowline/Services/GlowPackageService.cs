@@ -410,7 +410,7 @@ public static class GlowPackageService
     }
 
     static bool NeedsDirector(DesignProfile p) =>
-        p.Visualizer.Layers.Any(l => l.Moments != SongMoments.All || l.Loop is not null);
+        p.Visualizer.Layers.Any(l => l.NeedsDirector);
 
     static void AppendProfile(StringBuilder sb, DesignProfile p, string? backgroundEntry, string? fontEntry,
         IReadOnlyDictionary<string, string>? layerEntries)
@@ -888,11 +888,43 @@ public static class GlowPackageService
             Num(sb, "roundness", l.Roundness); sb.Append(',');
             Num(sb, "sensitivity", l.Sensitivity); sb.Append(',');
             Num(sb, "smoothing", l.Smoothing); sb.Append(',');
+            AppendNewer(sb, l);
             if (l.Loop is { } loop) AppendLoop(sb, "loop", loop);
             AppendReactions(sb, l.Reactions);
             sb.Append('}');
         }
         sb.Append(']');
+    }
+
+    static readonly SceneLayer PlainLayer = new();
+
+    /// <summary>What came with the Director is only written when it is used, so that a simple design still opens in older versions.</summary>
+    static void AppendNewer(StringBuilder sb, SceneLayer l)
+    {
+        var p = PlainLayer;
+        void N(string key, double value, double plain) { if (value != plain) { Num(sb, key, value); sb.Append(','); } }
+        void S(string key, string value, string plain) { if (value != plain) { Str(sb, key, value); sb.Append(','); } }
+        void B(string key, bool value) { if (value) { Bool(sb, key, value); sb.Append(','); } }
+        N("shadowX", l.ShadowX, p.ShadowX);
+        N("shadowY", l.ShadowY, p.ShadowY);
+        B("coverColors", l.CoverColors);
+        S("filter", l.Filter.ToString(), p.Filter.ToString());
+        B("flipX", l.FlipX);
+        S("color2", l.Color2, p.Color2);
+        N("outline", l.Outline, p.Outline);
+        S("outlineColor", l.OutlineColor, p.OutlineColor);
+        N("spacing", l.Spacing, p.Spacing);
+        N("lineHeight", l.LineHeight, p.LineHeight);
+        N("curve", l.Curve, p.Curve);
+        B("radial", l.Radial);
+        N("fillOpacity", l.FillOpacity, p.FillOpacity);
+        S("pattern", l.Pattern.ToString(), p.Pattern.ToString());
+        N("patternSize", l.PatternSize, p.PatternSize);
+        S("progress", l.Progress.ToString(), p.Progress.ToString());
+        S("particles", l.Particles.ToString(), p.Particles.ToString());
+        N("count", l.Count, p.Count);
+        N("size", l.Size, p.Size);
+        N("speed", l.Speed, p.Speed);
     }
 
     static void AppendReactions(StringBuilder sb, IEnumerable<SceneReaction> reactions)
@@ -1082,6 +1114,27 @@ public static class GlowPackageService
             l.Roundness = GetDouble(el, "roundness", 0, 1, 0.5);
             l.Sensitivity = GetDouble(el, "sensitivity", 0.2, 4, 1);
             l.Smoothing = GetDouble(el, "smoothing", 0, 0.95, 0.5);
+
+            l.ShadowX = GetDouble(el, "shadowX", -SceneLimits.MaxShadowOffset, SceneLimits.MaxShadowOffset, 0);
+            l.ShadowY = GetDouble(el, "shadowY", -SceneLimits.MaxShadowOffset, SceneLimits.MaxShadowOffset, 0);
+            l.CoverColors = GetBool(el, "coverColors", false);
+            l.Filter = GetEnum(el, "filter", SceneFilter.None);
+            l.FlipX = GetBool(el, "flipX", false);
+            l.Color2 = GetOptionalColor(el, "color2", "");
+            l.Outline = GetDouble(el, "outline", 0, SceneLimits.MaxOutline, 0);
+            l.OutlineColor = GetColor(el, "outlineColor", l.OutlineColor);
+            l.Spacing = GetDouble(el, "spacing", SceneLimits.MinSpacing, SceneLimits.MaxSpacing, 0);
+            l.LineHeight = GetDouble(el, "lineHeight", SceneLimits.MinLineHeight, SceneLimits.MaxLineHeight, 1);
+            l.Curve = GetDouble(el, "curve", -SceneLimits.MaxCurve, SceneLimits.MaxCurve, 0);
+            l.Radial = GetBool(el, "radial", false);
+            l.FillOpacity = GetDouble(el, "fillOpacity", 0, 1, 1);
+            l.Pattern = GetEnum(el, "pattern", ScenePattern.None);
+            l.PatternSize = GetDouble(el, "patternSize", SceneLimits.MinPatternSize, SceneLimits.MaxPatternSize, 40);
+            l.Progress = GetEnum(el, "progress", ProgressStyle.Bar);
+            l.Particles = GetEnum(el, "particles", ParticleStyle.Snow);
+            l.Count = (int)GetIntInRange(el, "count", SceneLimits.MinParticles, SceneLimits.MaxParticles, 60);
+            l.Size = GetDouble(el, "size", SceneLimits.MinParticleSize, SceneLimits.MaxParticleSize, 10);
+            l.Speed = GetDouble(el, "speed", SceneLimits.MinParticleSpeed, SceneLimits.MaxParticleSpeed, 1);
 
             l.Loop = ParseLoop(el, "loop");
             ParseReactions(el, l.Reactions);

@@ -35,15 +35,16 @@ public partial class FullscreenWindow
             VizSlider(body, "SceneRotation", -180, 180, () => l.Rotation, v => { l.Rotation = Math.Round(v, 1); Sized(); }, Degrees);
             VizSlider(body, "SceneOpacity", 0, 100, () => l.Opacity * 100, v => { l.Opacity = v / 100; Edited(false); }, Percent);
         });
-        Section(host, l.Kind switch { SceneLayerKind.Text => "SceneKindText", SceneLayerKind.Shape => "SceneKindShape", SceneLayerKind.Spectrum => "SceneKindSpectrum", _ => "DirectorPicture" }, true, body =>
+        Section(host, "LookTitle", true, body => BuildLooks(body, l));
+        Section(host, l.Kind is SceneLayerKind.Cover or SceneLayerKind.Image ? "DirectorPicture" : LayerKindKey(l.Kind), true, body =>
         {
             switch (l.Kind)
             {
                 case SceneLayerKind.Cover:
-                    BuildFitSegments(body, l);
+                    BuildPictureInspector(body, l);
                     break;
                 case SceneLayerKind.Image:
-                    BuildFitSegments(body, l);
+                    BuildPictureInspector(body, l);
                     body.Children.Add(WideButton("SceneReplacePicture", () => _ = ReplaceSceneImageAsync(l)));
                     break;
                 case SceneLayerKind.Text:
@@ -55,6 +56,12 @@ public partial class FullscreenWindow
                 case SceneLayerKind.Spectrum:
                     BuildSpectrumInspector(body, l);
                     break;
+                case SceneLayerKind.Progress:
+                    BuildProgressInspector(body, l);
+                    break;
+                case SceneLayerKind.Particles:
+                    BuildParticlesInspector(body, l);
+                    break;
             }
         });
         Section(host, "SceneSectionLook", false, body =>
@@ -64,8 +71,10 @@ public partial class FullscreenWindow
             VizSlider(body, "VisualizerBackgroundBlur", 0, SceneLimits.MaxBlur, () => l.Blur, v => { l.Blur = Math.Round(v, 1); Edited(false); }, Pixels);
             VizSlider(body, "VisualizerShadow", 0, 100, () => l.ShadowOpacity * 100, v => { l.ShadowOpacity = v / 100; Edited(false); }, Percent);
             VizSlider(body, "SceneShadowSoftness", 0, 80, () => l.ShadowBlur, v => { l.ShadowBlur = Math.Round(v, 1); Edited(false); }, Pixels);
+            VizVector(body, "ShadowOffset", -SceneLimits.MaxShadowOffset, SceneLimits.MaxShadowOffset, Pixels, new[] { "X", "Y" }, new Func<double>[] { () => l.ShadowX, () => l.ShadowY },
+                new Action<double>[] { v => { l.ShadowX = Math.Round(v, 1); Edited(false); }, v => { l.ShadowY = Math.Round(v, 1); Edited(false); } }, perPixel: 0.3);
             DockColor(body, "SceneShadowColor", () => l.ShadowColor, hex => { l.ShadowColor = hex; Edited(false); });
-            if (l.Kind is SceneLayerKind.Spectrum) return;
+            if (l.Kind is SceneLayerKind.Spectrum or SceneLayerKind.Progress or SceneLayerKind.Particles or SceneLayerKind.Text) return;
             VizSlider(body, "SceneBorder", 0, 24, () => l.BorderThickness, v => { l.BorderThickness = Math.Round(v * 2) / 2; Edited(); }, Pixels);
             DockColor(body, "SceneBorderColor", () => l.BorderColor, hex => { l.BorderColor = hex; Edited(); });
         });
@@ -289,7 +298,7 @@ public partial class FullscreenWindow
         };
         _dockLoaders.Add(() => { if (!box.IsKeyboardFocusWithin && box.Text != l.Text) box.Text = l.Text; });
         host.Children.Add(box);
-        host.Children.Add(VizHint("VisualizerCreditsFormatHint"));
+        BuildWordChips(host, box);
 
         BuildFontPicker(host, () => l.Font, font => { l.Font = font; SceneLayerEdited(l); });
         VizSlider(host, "SceneFontSize", SceneLimits.MinFontSize, 240, () => l.FontSize, v => { l.FontSize = Math.Round(v, 1); SceneLayerEdited(l); }, Pixels);
@@ -300,11 +309,29 @@ public partial class FullscreenWindow
             ("Medium", WeightSample(FontWeights.Medium)),
             ("SemiBold", WeightSample(FontWeights.SemiBold)),
             ("Bold", WeightSample(FontWeights.Bold)),
-        }, 5, () => l.Weight, v => { l.Weight = v; SceneLayerEdited(l); });
+            ("Black", WeightSample(FontWeights.Black)),
+        }, 6, () => l.Weight, v => { l.Weight = v; SceneLayerEdited(l); });
         VizSegments(host, "VisualizerAlign", AlignOptions(), 3, () => l.Align, v => { l.Align = v; SceneLayerEdited(l); });
         VizSegments(host, "VisualizerCase", CaseOptions(), 3, () => l.Case, v => { l.Case = v; SceneLayerEdited(l); });
         VizSwitch(host, "SceneItalic", () => l.Italic, v => { l.Italic = v; SceneLayerEdited(l); });
-        DockColor(host, "VisualizerColor", () => l.Color, hex => { l.Color = hex; SceneLayerEdited(l); });
+        CoverColorsSwitch(host, l);
+        if (!l.CoverColors) DockColor(host, "VisualizerColor", () => l.Color, hex => { l.Color = hex; SceneLayerEdited(l); });
+        VizSwitch(host, "SceneGradient", () => l.Color2.Length > 0, on =>
+        {
+            l.Color2 = on ? "#FF5CA8" : "";
+            LookChanged(l);
+        });
+        if (l.Color2.Length > 0)
+        {
+            if (!l.CoverColors) DockColor(host, "SceneColor2", () => l.Color2, hex => { l.Color2 = hex; SceneLayerEdited(l); });
+            VizSlider(host, "SceneAngle", 0, 360, () => l.GradientAngle, v => { l.GradientAngle = Math.Round(v, 1); SceneLayerEdited(l); }, Degrees);
+        }
+        VizSlider(host, "SceneFillOpacity", 0, 100, () => l.FillOpacity * 100, v => { l.FillOpacity = v / 100; SceneLayerEdited(l); }, Percent);
+        VizSlider(host, "TextOutline", 0, SceneLimits.MaxOutline, () => l.Outline, v => { l.Outline = Math.Round(v, 1); SceneLayerEdited(l); }, Pixels);
+        DockColor(host, "TextOutlineColor", () => l.OutlineColor, hex => { l.OutlineColor = hex; SceneLayerEdited(l); });
+        VizSlider(host, "TextSpacing", SceneLimits.MinSpacing, SceneLimits.MaxSpacing, () => l.Spacing, v => { l.Spacing = Math.Round(v, 1); SceneLayerEdited(l); }, Pixels);
+        VizSlider(host, "TextLineHeight", SceneLimits.MinLineHeight * 100, SceneLimits.MaxLineHeight * 100, () => l.LineHeight * 100, v => { l.LineHeight = Math.Round(v) / 100; SceneLayerEdited(l); }, Percent);
+        VizSlider(host, "TextCurve", -SceneLimits.MaxCurve, SceneLimits.MaxCurve, () => l.Curve, v => { l.Curve = Math.Round(v); SceneLayerEdited(l); }, Degrees, "TextCurveTip");
     }
 
     List<string>? _dockFonts;
@@ -370,13 +397,9 @@ public partial class FullscreenWindow
 
     void BuildShapeInspector(Panel host, SceneLayer l)
     {
-        VizSegments(host, "SceneKindShape", new (SceneShape, object)[]
-        {
-            (SceneShape.Rectangle, Loc.T("SceneShapeRect")),
-            (SceneShape.Ellipse, Loc.T("SceneShapeEllipse")),
-            (SceneShape.Line, Loc.T("SceneShapeLine")),
-        }, 3, () => l.Shape, v => { l.Shape = v; SceneLayerEdited(l); });
-        DockColor(host, "VisualizerColor", () => l.Fill, hex => { l.Fill = hex; SceneLayerEdited(l); });
+        BuildShapePicker(host, l, null);
+        CoverColorsSwitch(host, l);
+        if (!l.CoverColors) DockColor(host, "VisualizerColor", () => l.Fill, hex => { l.Fill = hex; SceneLayerEdited(l); });
         VizSwitch(host, "SceneGradient", () => l.Fill2.Length > 0, on =>
         {
             l.Fill2 = on ? "#FFFFFF" : "";
@@ -385,9 +408,79 @@ public partial class FullscreenWindow
         });
         if (l.Fill2.Length > 0)
         {
-            DockColor(host, "SceneColor2", () => l.Fill2, hex => { l.Fill2 = hex; SceneLayerEdited(l); });
-            VizSlider(host, "SceneAngle", 0, 360, () => l.GradientAngle, v => { l.GradientAngle = Math.Round(v, 1); SceneLayerEdited(l); }, Degrees);
+            if (!l.CoverColors) DockColor(host, "SceneColor2", () => l.Fill2, hex => { l.Fill2 = hex; SceneLayerEdited(l); });
+            if (l.Pattern == ScenePattern.None)
+                VizSwitch(host, "SceneRadial", () => l.Radial, on => { l.Radial = on; LookChanged(l); });
         }
+        if (l.Pattern != ScenePattern.None || l.Fill2.Length > 0 && !l.Radial)
+            VizSlider(host, "SceneAngle", 0, 360, () => l.GradientAngle, v => { l.GradientAngle = Math.Round(v, 1); SceneLayerEdited(l); }, Degrees);
+        VizSlider(host, "SceneFillOpacity", 0, 100, () => l.FillOpacity * 100, v => { l.FillOpacity = v / 100; SceneLayerEdited(l); }, Percent);
+        VizSegments(host, "ScenePattern", Names<ScenePattern>("Pattern"), 3, () => l.Pattern, v => { l.Pattern = v; LookChanged(l); });
+        if (l.Pattern != ScenePattern.None)
+            VizSlider(host, "ScenePatternSize", SceneLimits.MinPatternSize, SceneLimits.MaxPatternSize, () => l.PatternSize, v => { l.PatternSize = Math.Round(v); SceneLayerEdited(l); }, Pixels);
+    }
+
+    void BuildPictureInspector(Panel host, SceneLayer l)
+    {
+        BuildFitSegments(host, l);
+        BuildShapePicker(host, l, "PictureShape");
+        VizSegments(host, "PictureFilter", Names<SceneFilter>("Filter"), 4, () => l.Filter, v =>
+        {
+            l.Filter = v;
+            // Two colors that show what it does, until the user picks others.
+            if (TakesCoverColors(l) && l.Fill == "#FFFFFF" && l.Fill2.Length == 0) (l.Fill, l.Fill2) = v == SceneFilter.Duotone ? ("#2A1470", "#FF8FB1") : ("#16161D", "#FFE66B");
+            LookChanged(l);
+        });
+        if (TakesCoverColors(l))
+        {
+            CoverColorsSwitch(host, l);
+            if (!l.CoverColors)
+            {
+                DockColor(host, "FilterDark", () => l.Fill, hex => { l.Fill = hex; SceneLayerEdited(l); });
+                DockColor(host, "FilterLight", () => l.Fill2, hex => { l.Fill2 = hex; SceneLayerEdited(l); });
+            }
+        }
+        VizSwitch(host, "PictureFlip", () => l.FlipX, on => { l.FlipX = on; SceneLayerEdited(l); });
+    }
+
+    void BuildProgressInspector(Panel host, SceneLayer l)
+    {
+        VizSegments(host, "SceneSpecStyle", Names<ProgressStyle>("Progress"), 4, () => l.Progress, v =>
+        {
+            l.Progress = v;
+            // A ring needs the room of a square, and a bar does not.
+            var ratio = VisualizerCanvas.ActualHeight / Math.Max(1, VisualizerCanvas.ActualWidth);
+            if (v == ProgressStyle.Ring && l.Height < 0.1) (l.Height, l.Width, l.BarRatio, l.Y) = (0.4, 0.4 * ratio, 0.12, 0.5);
+            else if (v != ProgressStyle.Ring && l.Height > 0.2) (l.Height, l.Width, l.BarRatio) = (0.02, 0.5, 0.7);
+            UpdateSceneSelection();
+            LookChanged(l);
+        });
+        CoverColorsSwitch(host, l);
+        if (!l.CoverColors)
+        {
+            DockColor(host, "ProgressPlayed", () => l.Fill, hex => { l.Fill = hex; SceneLayerEdited(l); });
+            DockColor(host, "ProgressLeft", () => l.Fill2, hex => { l.Fill2 = hex; SceneLayerEdited(l); }, autoKey: "SceneSameColor");
+        }
+        if (l.Progress == ProgressStyle.Blocks)
+            VizSlider(host, "SceneSpecBands", SceneLimits.MinBands, SceneLimits.MaxBands, () => l.Bands, v => { l.Bands = (int)Math.Round(v); SceneLayerEdited(l); }, v => Math.Round(v).ToString("0", CultureInfo.CurrentCulture));
+        if (l.Progress is ProgressStyle.Blocks or ProgressStyle.Ring)
+            VizSlider(host, "ProgressThickness", 10, 100, () => l.BarRatio * 100, v => { l.BarRatio = v / 100; SceneLayerEdited(l); }, Percent);
+        VizSlider(host, "SceneSpecRound", 0, 100, () => l.Roundness * 100, v => { l.Roundness = v / 100; SceneLayerEdited(l); }, Percent);
+    }
+
+    void BuildParticlesInspector(Panel host, SceneLayer l)
+    {
+        VizSegments(host, "SceneSpecStyle", Names<ParticleStyle>("Particles"), 3, () => l.Particles, v => { l.Particles = v; SceneLayerEdited(l); });
+        CoverColorsSwitch(host, l);
+        if (!l.CoverColors)
+        {
+            DockColor(host, "SceneColor1", () => l.Fill, hex => { l.Fill = hex; SceneLayerEdited(l); });
+            DockColor(host, "SceneColor2", () => l.Fill2, hex => { l.Fill2 = hex; SceneLayerEdited(l); }, autoKey: "SceneSameColor");
+        }
+        VizSlider(host, "ParticlesCount", SceneLimits.MinParticles, SceneLimits.MaxParticles, () => l.Count, v => { l.Count = (int)Math.Round(v); SceneLayerEdited(l); }, v => Math.Round(v).ToString("0", CultureInfo.CurrentCulture));
+        VizSlider(host, "DirectorSize", SceneLimits.MinParticleSize, SceneLimits.MaxParticleSize, () => l.Size, v => { l.Size = Math.Round(v, 1); SceneLayerEdited(l); }, Pixels);
+        VizSlider(host, "ParticlesSpeed", SceneLimits.MinParticleSpeed * 100, SceneLimits.MaxParticleSpeed * 100, () => l.Speed * 100, v => { l.Speed = v / 100; SceneLayerEdited(l); }, Percent);
+        host.Children.Add(VizHint("ParticlesHint"));
     }
 
     void BuildSpectrumInspector(Panel host, SceneLayer l)
@@ -399,9 +492,16 @@ public partial class FullscreenWindow
             (SpectrumStyle.Circle, Loc.T("SceneSpecCircle")),
             (SpectrumStyle.Wave, Loc.T("SceneSpecWave")),
             (SpectrumStyle.Dots, Loc.T("SceneSpecDots")),
-        }, 3, () => l.Spectrum, v => { l.Spectrum = v; SceneLayerEdited(l); });
-        DockColor(host, "SceneColor1", () => l.Fill, hex => { l.Fill = hex; SceneLayerEdited(l); });
-        DockColor(host, "SceneColor2", () => l.Fill2, hex => { l.Fill2 = hex; SceneLayerEdited(l); }, autoKey: "SceneSameColor");
+            (SpectrumStyle.Area, Loc.T("SceneSpecArea")),
+            (SpectrumStyle.Blocks, Loc.T("SceneSpecBlocks")),
+            (SpectrumStyle.Rays, Loc.T("SceneSpecRays")),
+        }, 4, () => l.Spectrum, v => { l.Spectrum = v; SceneLayerEdited(l); });
+        CoverColorsSwitch(host, l);
+        if (!l.CoverColors)
+        {
+            DockColor(host, "SceneColor1", () => l.Fill, hex => { l.Fill = hex; SceneLayerEdited(l); });
+            DockColor(host, "SceneColor2", () => l.Fill2, hex => { l.Fill2 = hex; SceneLayerEdited(l); }, autoKey: "SceneSameColor");
+        }
         VizSlider(host, "SceneSpecBands", SceneLimits.MinBands, SceneLimits.MaxBands, () => l.Bands, v => { l.Bands = (int)Math.Round(v); SceneLayerEdited(l); }, v => Math.Round(v).ToString("0", CultureInfo.CurrentCulture));
         VizSlider(host, "SceneSpecBarWidth", 10, 100, () => l.BarRatio * 100, v => { l.BarRatio = v / 100; SceneLayerEdited(l); }, Percent);
         VizSlider(host, "SceneSpecRound", 0, 100, () => l.Roundness * 100, v => { l.Roundness = v / 100; SceneLayerEdited(l); }, Percent);

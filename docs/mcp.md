@@ -39,7 +39,7 @@ If you move GlowlineDirector.exe to another folder, connect it again.
 | `new_design` | Starts an empty one |
 | `set_background` | A color, a gradient, or the cover of the song |
 | `set_lyrics` | Place, size, font and color of the lyrics |
-| `add_elements`, `update_elements`, `remove_elements` | Texts, the cover, shapes, your pictures and spectrums, with looping animations with keyframes and reactions to the sound |
+| `add_elements`, `update_elements`, `remove_elements` | Texts, the cover, shapes, your pictures, spectrums, the progress of the song and particles, with gradients, patterns, outlines, curved text, filters, colors taken from the cover, looping animations with keyframes and reactions to the sound |
 | `preview` | Draws up to 4 moments of a part of the song and returns the pictures |
 | `undo` | Goes back one change |
 | `save_design`, `list_designs`, `use_design` | Your library |

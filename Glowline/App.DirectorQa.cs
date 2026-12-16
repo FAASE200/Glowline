@@ -165,16 +165,21 @@ public partial class App
         await Task.Delay(900);
         Shot("files");
         window.DebugEditVisualizer(DemoDesign);
-        foreach (var tab in new[] { "Designs", "Background", "Add", "Settings:Sound", "Settings:Ai" })
+        foreach (var tab in new[] { "Designs", "Background", "Add", "Colors", "Settings:Sound", "Settings:Ai" })
         {
             window.DebugDirectorTab(tab);
             await Task.Delay(900);
             Shot("tab-" + tab.Replace(":", "-").ToLowerInvariant());
         }
         window.DebugDirectorTab("Add");
-        window.DebugScrollLibrary(5000);
-        await Task.Delay(200);
-        Shot("tab-add-bottom");
+        foreach (var (name, at) in new[] { ("middle", 560), ("lower", 1120), ("bottom", 5000) })
+        {
+            window.DebugScrollLibrary(at);
+            await Task.Delay(200);
+            Shot("tab-add-" + name);
+        }
+        await window.DebugGalleryAsync(Shot);
+        window.DebugEditVisualizer(DemoDesign);
 
         foreach (var (w, h) in new[] { (1366, 768), (960, 680) })
         {

@@ -101,7 +101,7 @@ public static class McpTools
         var p = new JsonObject
         {
             ["id"] = Text(update ? "The id of the element to change." : "Optional id of your own (letters and digits), to change it later.", 24),
-            ["kind"] = Choice<SceneLayerKind>("Cover: the cover of the song that is playing. Text: words. Shape: a rectangle, an ellipse or a line. Spectrum: bars that move with the music. Image: a picture the user already has in Glowline."),
+            ["kind"] = Choice<SceneLayerKind>("Cover: the cover of the song that is playing. Text: words. Shape: a rectangle, an ellipse or a line. Spectrum: bars that move with the music. Progress: how much of the song has played. Particles: snow, stars, sparks and others. Image: a picture the user already has in Glowline."),
             ["name"] = Text("The name the user sees in the editor.", SceneLimits.MaxNameLength),
             ["visible"] = Flag("Shown at all."),
             ["parts"] = List(Part(), 4, "The parts of the song where it is shown; it fades in and out. Default: all."),
@@ -117,11 +117,31 @@ public static class McpTools
             ["shadowOpacity"] = Number(0, 1, 0, "The shadow around it. With a bright color it is a neon glow."),
             ["shadowBlur"] = Number(0, 80, 24, "How soft that shadow is."),
             ["shadowColor"] = Color("Color of the shadow."),
+            ["shadowX"] = Number(-SceneLimits.MaxShadowOffset, SceneLimits.MaxShadowOffset, 0, "Pixels to the right. With shadowBlur 0 it is a hard, retro shadow."),
+            ["shadowY"] = Number(-SceneLimits.MaxShadowOffset, SceneLimits.MaxShadowOffset, 0, "Pixels down."),
+            ["coverColors"] = Flag("Its colors are taken from the cover of each song, instead of the ones written here."),
+            ["filter"] = Choice<SceneFilter>("Cover and Image. Duotone and Halftone use fill for the dark parts and fill2 for the light ones."),
+            ["flipX"] = Flag("Cover and Image: mirrored."),
+            ["color2"] = Color("Text: the second color of a gradient."),
+            ["outline"] = Number(0, SceneLimits.MaxOutline, 0, "Text: thickness of the outline, pixels."),
+            ["outlineColor"] = Color("Text: color of the outline."),
+            ["spacing"] = Number(SceneLimits.MinSpacing, SceneLimits.MaxSpacing, 0, "Text: extra pixels between letters."),
+            ["lineHeight"] = Number(SceneLimits.MinLineHeight, SceneLimits.MaxLineHeight, 1, "Text: 1 is the natural one."),
+            ["curve"] = Number(-SceneLimits.MaxCurve, SceneLimits.MaxCurve, 0, "Text: degrees of a circle that its width goes around. 110 is an arch, -110 a smile, 360 a whole ring as wide as the box (make the box square)."),
+            ["radial"] = Flag("Shape: the gradient goes from the middle to the edge. With a fill2 like #00FF4F8B it is a soft light."),
+            ["fillOpacity"] = Number(0, 1, 1, "Shape and Text: 0 leaves only the border or the outline."),
+            ["pattern"] = Choice<ScenePattern>("Shape: a drawing that repeats, in fill over fill2. Without fill2 the rest is see-through."),
+            ["patternSize"] = Number(SceneLimits.MinPatternSize, SceneLimits.MaxPatternSize, 40, "Shape: pixels of each piece of the pattern."),
+            ["progress"] = Choice<ProgressStyle>("Progress only. A Ring needs a square box, and barRatio is its thickness (0.1 is thin)."),
+            ["particles"] = Choice<ParticleStyle>("Particles only. Usually with x 0.5, y 0.5, width 1, height 1 and a low order."),
+            ["count"] = new JsonObject { ["type"] = "integer", ["minimum"] = SceneLimits.MinParticles, ["maximum"] = SceneLimits.MaxParticles, ["default"] = 60, ["description"] = "Particles: how many." },
+            ["size"] = Number(SceneLimits.MinParticleSize, SceneLimits.MaxParticleSize, 10, "Particles: pixels."),
+            ["speed"] = Number(SceneLimits.MinParticleSpeed, SceneLimits.MaxParticleSpeed, 1, "Particles: 1 is normal."),
             ["borderThickness"] = Number(0, 24, 0, "Pixels. Not for Spectrum."),
             ["borderColor"] = Color("Color of the border."),
             ["asset"] = Text("Image only: the name of a picture, as get_design shows it.", 96),
             ["fit"] = Choice<SceneFit>("Cover and Image: how the picture fills its box."),
-            ["text"] = Text("Text only. {title}, {artist} and {album} become the ones of the song that is playing. A line break starts a new line.", SceneLimits.MaxTextLength),
+            ["text"] = Text("Text only. {title}, {artist} and {album} become the ones of the song that is playing; {line}, {next} and {previous} the lyrics at that moment; {position}, {left} and {duration} its times; {clock} and {date} the ones of the computer. A line break starts a new line.", SceneLimits.MaxTextLength),
             ["font"] = Text("Text: a font installed on Windows. Left out, the font of the lyrics."),
             ["weight"] = Choice(new[] { "Light", "Normal", "Medium", "SemiBold", "Bold", "Black" }, "Text only."),
             ["fontSize"] = Number(SceneLimits.MinFontSize, SceneLimits.MaxFontSize, 48, "Text: pixels on a screen 1080 tall. Long lines wrap inside the width."),
@@ -129,12 +149,12 @@ public static class McpTools
             ["align"] = Choice(new[] { "Left", "Center", "Right" }, "Text only."),
             ["case"] = Choice<VisualizerTextCase>("Text: letter case."),
             ["italic"] = Flag("Text only."),
-            ["shape"] = Choice<SceneShape>("Shape only."),
-            ["fill"] = Color("Shape and Spectrum: the color. Eight digits (#AARRGGBB) make it see-through."),
-            ["fill2"] = Color("Shape and Spectrum: the second color of a gradient."),
-            ["gradientAngle"] = Number(0, 360, 90, "Shape: direction of the gradient, degrees."),
+            ["shape"] = Choice<SceneShape>("Shape, and the cut of a Cover or an Image (not Line)."),
+            ["fill"] = Color("The color of every kind but Text. For Progress, what has played. Eight digits (#AARRGGBB) make it see-through."),
+            ["fill2"] = Color("The second color: of the gradient, of the particles, or of what is left of the song."),
+            ["gradientAngle"] = Number(0, 360, 90, "Shape and Text: direction of the gradient, degrees. 90 goes down."),
             ["spectrum"] = Choice<SpectrumStyle>("Spectrum only."),
-            ["bands"] = new JsonObject { ["type"] = "integer", ["minimum"] = SceneLimits.MinBands, ["maximum"] = SceneLimits.MaxBands, ["default"] = 48, ["description"] = "Spectrum: how many bars." },
+            ["bands"] = new JsonObject { ["type"] = "integer", ["minimum"] = SceneLimits.MinBands, ["maximum"] = SceneLimits.MaxBands, ["default"] = 48, ["description"] = "Spectrum and Progress Blocks: how many." },
             ["barRatio"] = Number(0.1, 1, 0.7, "Spectrum: width of a bar as a share of its room."),
             ["roundness"] = Number(0, 1, 0.5, "Spectrum: how round the bars are."),
             ["sensitivity"] = Number(0.2, 4, 1, "Spectrum: how high the bars go."),
@@ -230,7 +250,11 @@ public static class McpTools
         ## Looks that work
         - Few elements, one clear main one, and 2 or 3 colors. Contrast between the background and the letters.
         - Neon: dark background, bright text with a shadow of the same color, shadowOpacity 1 and shadowBlur 30.
-        - Soft light: an Ellipse with a blur of {{SceneLimits.MaxBlur}}, low opacity and a slow loop, behind the lyrics.
+        - Soft light: an Ellipse with radial true, fill #FF4F8B and fill2 #00FF4F8B, low opacity and a slow loop, behind the lyrics. It is lighter than a big blur.
+        - Record: a Cover with shape Ellipse and a loop that turns, over a larger dark Ellipse, with a Text of curve 360 around it.
+        - Comic: filter Halftone, a Burst behind, thick borders, hard shadows (shadowBlur 0, shadowX and shadowY 10).
+        - Paper: a light background with a pattern of Dots, a Cover with a thick white border and a small rotation.
+        - coverColors makes a design look new with every song. Use it in lights, spectrums and progress.
         - Glass card: a Rectangle with fill #33FFFFFF, cornerRadius 0.06 and a thin border #59FFFFFF, behind the cover and the title.
         - Cover as the background with blur and dim 0.5, and the sharp cover on one side with the lyrics on the other.
         - 4 to 10 elements are plenty. The limit is {{SceneLimits.MaxLayers}}. Many big blurs make slow computers work.
@@ -243,6 +267,6 @@ public static class McpTools
         5. Correct overlaps, things cut off and texts that cannot be read.
         6. save_design with a short name.
 
-        Elements the user has locked cannot be changed. The preview uses a made-up song, cover and pictures. It does not show the reactions to the sound, or the blur of the background.
+        Elements the user has locked cannot be changed. The preview uses a made-up song, cover and pictures. It does not show the reactions to the sound.
         """);
 }

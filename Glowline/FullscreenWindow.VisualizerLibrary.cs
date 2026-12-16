@@ -125,6 +125,7 @@ public partial class FullscreenWindow
 
     async Task RefreshVisualizerLibraryAsync()
     {
+        ShowTemplatePictures();
         if (string.IsNullOrWhiteSpace(VisualizerLibraryName.Text))
             VisualizerLibraryName.Text = SuggestVisualizerName();
         IReadOnlyList<VisualizerLibraryEntry> entries;
@@ -164,7 +165,8 @@ public partial class FullscreenWindow
     /// <summary>A built-in template: a small drawn sample of its look; a click puts it on screen.</summary>
     FrameworkElement CreateTemplateCard(VisualizerTemplate template)
     {
-        const double cardWidth = 126;
+        // Two side by side in the panel of the Director.
+        var cardWidth = App.IsDirector ? 91.0 : 126;
         var look = template.Create();
         var title = Loc.T("VisualizerTemplate" + template.Id);
         Brush background = VisualizerMediaStore.IsHexColor(look.BackgroundColor2)
@@ -200,7 +202,7 @@ public partial class FullscreenWindow
             ClipToBounds = true,
             Child = sample,
         };
-        var card = new StackPanel { Width = cardWidth, Margin = new Thickness(0, 0, 8, 8) };
+        var card = new StackPanel { Width = cardWidth, Margin = new Thickness(0, 0, App.IsDirector ? 6 : 8, 8) };
         card.Children.Add(thumb);
         card.Children.Add(new TextBlock
         {
@@ -219,6 +221,7 @@ public partial class FullscreenWindow
             Cursor = Cursors.Hand,
             ToolTip = Loc.F("VisualizerTemplateApply", title),
             Template = CreatePlainButtonTemplate(),
+            Tag = (template, thumb),
         };
         button.Click += async (_, __) => await ApplyVisualizerTemplate(template);
         return button;

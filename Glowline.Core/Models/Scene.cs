@@ -1,8 +1,8 @@
 namespace Glowline.Models;
 
-public enum SceneLayerKind { Cover, Image, Text, Shape, Spectrum }
-public enum SceneShape { Rectangle, Ellipse, Line }
-public enum SpectrumStyle { Bars, Mirror, Circle, Wave, Dots }
+public enum SceneLayerKind { Cover, Image, Text, Shape, Spectrum, Progress, Particles }
+public enum SceneShape { Rectangle, Ellipse, Line, Triangle, Diamond, Hexagon, Star, Burst, Heart, Arrow, Cloud }
+public enum SpectrumStyle { Bars, Mirror, Circle, Wave, Dots, Area, Blocks, Rays }
 public enum SceneFit { Cover, Contain, Stretch }
 public enum ReactionSource { Bass, Mid, Treble, Energy, Beat, Pulse }
 public enum ReactionTarget { Scale, ScaleX, ScaleY, Opacity, OffsetX, OffsetY, Rotation, Blur, Glow, CornerRadius, Shake }
@@ -23,6 +23,21 @@ public static class SceneLimits
     public const double MaxBlur = 60;
     public const double MaxFontSize = 400;
     public const double MinFontSize = 8;
+    public const double MaxShadowOffset = 60;
+    public const double MinPatternSize = 6;
+    public const double MaxPatternSize = 200;
+    public const double MaxOutline = 40;
+    public const double MinSpacing = -20;
+    public const double MaxSpacing = 120;
+    public const double MinLineHeight = 0.6;
+    public const double MaxLineHeight = 3;
+    public const double MaxCurve = 360;
+    public const int MinParticles = 1;
+    public const int MaxParticles = 200;
+    public const double MinParticleSize = 2;
+    public const double MaxParticleSize = 80;
+    public const double MinParticleSpeed = 0.1;
+    public const double MaxParticleSpeed = 4;
 }
 
 /// <summary>Something an audio signal does to a layer: "bass makes it bigger", "the beat makes it glow".</summary>
@@ -95,9 +110,18 @@ public sealed class SceneLayer
     public double BorderThickness { get; set; }
     public string BorderColor { get; set; } = "#FFFFFF";
 
-    // Image.
+    /// <summary>Where the shadow falls, in pixels of a screen 1080 tall.</summary>
+    public double ShadowX { get; set; }
+    public double ShadowY { get; set; }
+
+    /// <summary>The colors of the element are the ones of the cover of each song.</summary>
+    public bool CoverColors { get; set; }
+
+    // Image. Its shape is the one of the shapes.
     public string Asset { get; set; } = "";
     public SceneFit Fit { get; set; } = SceneFit.Cover;
+    public SceneFilter Filter { get; set; }
+    public bool FlipX { get; set; }
 
     // Text. {title}, {artist} and {album} are replaced; "\n" starts a new line.
     public string Text { get; set; } = "Text";
@@ -109,6 +133,20 @@ public sealed class SceneLayer
     public VisualizerTextCase Case { get; set; } = VisualizerTextCase.Normal;
     public bool Italic { get; set; }
 
+    /// <summary>"" for a flat color, otherwise the second color of a gradient.</summary>
+    public string Color2 { get; set; } = "";
+    public double Outline { get; set; }
+    public string OutlineColor { get; set; } = "#000000";
+
+    /// <summary>Extra room between letters, in pixels of a screen 1080 tall.</summary>
+    public double Spacing { get; set; }
+
+    /// <summary>Height of a line against the natural one of the font.</summary>
+    public double LineHeight { get; set; } = 1;
+
+    /// <summary>Degrees of a circle that the width of the text goes around: positive like a rainbow, negative like a smile.</summary>
+    public double Curve { get; set; }
+
     // Shape.
     public SceneShape Shape { get; set; } = SceneShape.Rectangle;
     public string Fill { get; set; } = "#FFFFFF";
@@ -116,6 +154,12 @@ public sealed class SceneLayer
     /// <summary>"" for a flat color, otherwise the second color of a gradient.</summary>
     public string Fill2 { get; set; } = "";
     public double GradientAngle { get; set; } = 90;
+
+    /// <summary>The gradient goes from the middle to the edge.</summary>
+    public bool Radial { get; set; }
+    public double FillOpacity { get; set; } = 1;
+    public ScenePattern Pattern { get; set; }
+    public double PatternSize { get; set; } = 40;
 
     // Spectrum.
     public SpectrumStyle Spectrum { get; set; } = SpectrumStyle.Bars;
@@ -126,6 +170,21 @@ public sealed class SceneLayer
     public double Roundness { get; set; } = 0.5;
     public double Sensitivity { get; set; } = 1;
     public double Smoothing { get; set; } = 0.5;
+
+    // Progress of the song. The colors are the fills: what has played and what is left.
+    public ProgressStyle Progress { get; set; } = ProgressStyle.Bar;
+
+    // Particles. The colors are the fills too.
+    public ParticleStyle Particles { get; set; } = ParticleStyle.Snow;
+    public int Count { get; set; } = 60;
+    public double Size { get; set; } = 10;
+    public double Speed { get; set; } = 1;
+
+    /// <summary>It has something that versions before the Director do not know.</summary>
+    public bool NeedsDirector =>
+        Moments != SongMoments.All || Loop is not null || Kind > SceneLayerKind.Spectrum || Shape > SceneShape.Line || Spectrum > SpectrumStyle.Dots ||
+        ShadowX != 0 || ShadowY != 0 || CoverColors || Filter != SceneFilter.None || FlipX || Color2.Length > 0 || Outline > 0 || Spacing != 0 || LineHeight != 1 ||
+        Curve != 0 || Radial || FillOpacity != 1 || Pattern != ScenePattern.None || Kind is SceneLayerKind.Cover or SceneLayerKind.Image && Shape != SceneShape.Rectangle;
 
     public List<SceneReaction> Reactions { get; set; } = new();
 
@@ -163,9 +222,12 @@ public sealed class SceneLayer
         BorderThickness = SceneReaction.Clamp(BorderThickness, 0, 24);
         ShadowColor = isHexColor(ShadowColor) ? ShadowColor : "#000000";
         BorderColor = isHexColor(BorderColor) ? BorderColor : "#FFFFFF";
+        ShadowX = SceneReaction.Clamp(ShadowX, -SceneLimits.MaxShadowOffset, SceneLimits.MaxShadowOffset);
+        ShadowY = SceneReaction.Clamp(ShadowY, -SceneLimits.MaxShadowOffset, SceneLimits.MaxShadowOffset);
 
         Asset = isSafeAsset(Asset) ? Asset : "";
         if (!Enum.IsDefined(Fit)) Fit = SceneFit.Cover;
+        if (!Enum.IsDefined(Filter)) Filter = SceneFilter.None;
 
         Text = Security.TextSafety.Clean(Text, SceneLimits.MaxTextLength, allowNewline: true);
         Font = cleanFont(Font);
@@ -174,11 +236,20 @@ public sealed class SceneLayer
         Color = isHexColor(Color) ? Color : "#FFFFFF";
         if (!Enum.IsDefined(Align)) Align = VisualizerTextAlign.Center;
         if (!Enum.IsDefined(Case)) Case = VisualizerTextCase.Normal;
+        Color2 = string.IsNullOrEmpty(Color2) || !isHexColor(Color2) ? "" : Color2;
+        Outline = SceneReaction.Clamp(Outline, 0, SceneLimits.MaxOutline);
+        OutlineColor = isHexColor(OutlineColor) ? OutlineColor : "#000000";
+        Spacing = SceneReaction.Clamp(Spacing, SceneLimits.MinSpacing, SceneLimits.MaxSpacing);
+        LineHeight = double.IsFinite(LineHeight) ? Math.Clamp(LineHeight, SceneLimits.MinLineHeight, SceneLimits.MaxLineHeight) : 1;
+        Curve = double.IsFinite(Curve) ? Math.Clamp(Curve, -SceneLimits.MaxCurve, SceneLimits.MaxCurve) : 0;
 
         if (!Enum.IsDefined(Shape)) Shape = SceneShape.Rectangle;
         Fill = isHexColor(Fill) ? Fill : "#FFFFFF";
         Fill2 = Fill2.Length == 0 || isHexColor(Fill2) ? Fill2 : "";
         GradientAngle = SceneReaction.Clamp(GradientAngle, 0, 360);
+        FillOpacity = SceneReaction.Clamp(FillOpacity, 0, 1);
+        if (!Enum.IsDefined(Pattern)) Pattern = ScenePattern.None;
+        PatternSize = SceneReaction.Clamp(PatternSize, SceneLimits.MinPatternSize, SceneLimits.MaxPatternSize);
 
         if (!Enum.IsDefined(Spectrum)) Spectrum = SpectrumStyle.Bars;
         Bands = Math.Clamp(Bands, SceneLimits.MinBands, SceneLimits.MaxBands);
@@ -186,6 +257,12 @@ public sealed class SceneLayer
         Roundness = SceneReaction.Clamp(Roundness, 0, 1);
         Sensitivity = SceneReaction.Clamp(Sensitivity, 0.2, 4);
         Smoothing = SceneReaction.Clamp(Smoothing, 0, 0.95);
+
+        if (!Enum.IsDefined(Progress)) Progress = ProgressStyle.Bar;
+        if (!Enum.IsDefined(Particles)) Particles = ParticleStyle.Snow;
+        Count = Math.Clamp(Count, SceneLimits.MinParticles, SceneLimits.MaxParticles);
+        Size = SceneReaction.Clamp(Size, SceneLimits.MinParticleSize, SceneLimits.MaxParticleSize);
+        Speed = SceneReaction.Clamp(Speed, SceneLimits.MinParticleSpeed, SceneLimits.MaxParticleSpeed);
 
         Reactions = (Reactions ?? new List<SceneReaction>()).Where(r => r is not null)
             .Take(SceneLimits.MaxReactionsPerLayer).ToList();

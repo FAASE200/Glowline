@@ -12,6 +12,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Glowline.Localization;
 using Glowline.Models;
+using Glowline.Rendering;
 using Glowline.Services;
 using Glowline.Services.Mcp;
 
@@ -357,9 +358,32 @@ public partial class FullscreenWindow
     /// </summary>
     byte[] DrawForAi(DesignVisualizer v, int width, int height, double place, double second)
     {
+        // Small enough for the apps that limit the size of an answer.
+        var encoder = new JpegBitmapEncoder { QualityLevel = 85 };
+        encoder.Frames.Add(BitmapFrame.Create(DrawDesign(v, width, height, place, second)));
+        using var stream = new MemoryStream();
+        encoder.Save(stream);
+        return stream.ToArray();
+    }
+
+    BitmapSource DrawDesign(DesignVisualizer v, int width, int height, double place, double second)
+    {
+        var own = _coverColors;
+        try
+        {
+            _coverColors = CoverColors.Of(SampleCover());
+            return DrawDesignWith(SampleCover(), v, width, height, place, second);
+        }
+        finally
+        {
+            _coverColors = own;
+        }
+    }
+
+    BitmapSource DrawDesignWith(BitmapSource cover, DesignVisualizer v, int width, int height, double place, double second)
+    {
         // As long as a usual title, so that what is placed around it has the room it needs.
         const string title = "A Song for Later", artist = "The Example Band";
-        var cover = SampleCover();
         var all = new Rect(0, 0, width, height);
         var back = new DrawingVisual();
         using (var dc = back.RenderOpen())
@@ -368,7 +392,10 @@ public partial class FullscreenWindow
                 dc.DrawRectangle(v.BackgroundColor2.Length > 0 ? new LinearGradientBrush(Hex(v.BackgroundColor), Hex(v.BackgroundColor2), v.BackgroundGradientAngle) : new SolidColorBrush(Hex(v.BackgroundColor)), null, all);
             else
             {
-                dc.DrawRectangle(v.BackgroundKind == VisualizerBackgroundKind.Cover ? new ImageBrush(cover) { Stretch = Stretch.UniformToFill } : new SolidColorBrush(Color.FromRgb(0x50, 0x50, 0x58)), null, all);
+                // Made tiny and drawn large again: as soft as the blur of the screen, without its cost.
+                var tiny = v.BackgroundBlur < 1 ? 1 : Math.Clamp(240 / v.BackgroundBlur, 6, 200) / cover.PixelWidth;
+                BitmapSource behind = tiny < 1 ? new TransformedBitmap(cover, new ScaleTransform(tiny, tiny)) : cover;
+                dc.DrawRectangle(v.BackgroundKind == VisualizerBackgroundKind.Cover ? new ImageBrush(behind) { Stretch = Stretch.UniformToFill } : new SolidColorBrush(Color.FromRgb(0x50, 0x50, 0x58)), null, all);
                 dc.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)(255 * v.BackgroundDim), 0, 0, 0)), null, all);
             }
         }
@@ -388,14 +415,18 @@ public partial class FullscreenWindow
             StyleSceneItem(item);
             if (item.Picture is not null)
             {
-                item.Picture.Source = cover;
+                SetPicture(item, cover);
                 ShowPlaceholder(item, false);
             }
             if (item.Label is not null)
-                item.Label.Text = CaseText(copy.Text.Replace("\\n", "\n").Replace("{title}", title, StringComparison.OrdinalIgnoreCase)
-                    .Replace("{artist}", artist, StringComparison.OrdinalIgnoreCase).Replace("{album}", title, StringComparison.OrdinalIgnoreCase), copy.Case);
+                ShowText(item, CaseText(copy.Text.Replace("{line}", "La la la la la la", StringComparison.OrdinalIgnoreCase).Replace("{next}", "La la la la", StringComparison.OrdinalIgnoreCase)
+                    .Replace("{previous}", "La la la la", StringComparison.OrdinalIgnoreCase).Replace("{position}", "1:24", StringComparison.OrdinalIgnoreCase).Replace("{left}", "1:36", StringComparison.OrdinalIgnoreCase)
+                    .Replace("{duration}", "3:00", StringComparison.OrdinalIgnoreCase).Replace("{clock}", "9:41", StringComparison.OrdinalIgnoreCase).Replace("{date}", "21 June", StringComparison.OrdinalIgnoreCase).Replace("\\n", "\n").Replace("{title}", title, StringComparison.OrdinalIgnoreCase)
+                    .Replace("{artist}", artist, StringComparison.OrdinalIgnoreCase).Replace("{album}", title, StringComparison.OrdinalIgnoreCase), copy.Case));
             LayoutSceneItem(item, width, height, height / 1080.0);
             for (var i = 0; i < 30; i++) item.Spectrum?.Feed(bands, 0.1);
+            item.Progress?.Show(0.47);
+            item.Particles?.Show(second);
             item.Loop = copy.Loop?.At(second) ?? LoopPose.Rest;
             ApplyPose(item, LayerPose.Neutral, width, height);
             stack.Add((copy.Order, item.Root));
@@ -437,12 +468,7 @@ public partial class FullscreenWindow
         var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(back);
         bitmap.Render(canvas);
-        // Small enough for the apps that limit the size of an answer.
-        var encoder = new JpegBitmapEncoder { QualityLevel = 85 };
-        encoder.Frames.Add(BitmapFrame.Create(bitmap));
-        using var stream = new MemoryStream();
-        encoder.Save(stream);
-        return stream.ToArray();
+        return bitmap;
     }
 
     /// <summary>A made-up cover: two colors and a sun.</summary>

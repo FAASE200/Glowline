@@ -199,7 +199,7 @@ public partial class FullscreenWindow
         var tiles = DirectorDynamic.Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().SelectMany(g => g.Children.OfType<System.Windows.Controls.Button>()).ToList();
         // The picture of the user opens a dialog and the last two belong to the song.
         var own = tiles.Where(t => !Equals(t.ToolTip, Localization.Loc.T("SceneKindImage"))).SkipLast(2).ToList();
-        check(tiles.Count == own.Count + 3 && own.Count == 17, $"the Add tab has its tiles ({tiles.Count}, {own.Count})");
+        check(tiles.Count == own.Count + 3 && own.Count == 44, $"the Add tab has its tiles ({tiles.Count}, {own.Count})");
         foreach (var tile in own)
         {
             var had = Visualizer.Layers.Count;

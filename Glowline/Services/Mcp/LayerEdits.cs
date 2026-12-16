@@ -21,13 +21,18 @@ public static class LayerEdits
     // Settings that only some kinds use: anywhere else they would be dropped in silence.
     static readonly (SceneLayerKind[] Kinds, string[] Keys)[] Owners =
     {
-        (new[] { SceneLayerKind.Text }, new[] { "text", "font", "weight", "fontSize", "color", "align", "case", "italic" }),
-        (new[] { SceneLayerKind.Shape }, new[] { "shape", "gradientAngle" }),
-        (new[] { SceneLayerKind.Shape, SceneLayerKind.Spectrum }, new[] { "fill", "fill2" }),
+        (new[] { SceneLayerKind.Text }, new[] { "text", "font", "weight", "fontSize", "color", "align", "case", "italic", "color2", "outline", "outlineColor", "spacing", "lineHeight", "curve" }),
+        (new[] { SceneLayerKind.Shape }, new[] { "radial", "pattern", "patternSize" }),
+        (new[] { SceneLayerKind.Shape, SceneLayerKind.Text }, new[] { "gradientAngle", "fillOpacity" }),
+        (new[] { SceneLayerKind.Shape, SceneLayerKind.Cover, SceneLayerKind.Image }, new[] { "shape" }),
+        (new[] { SceneLayerKind.Shape, SceneLayerKind.Spectrum, SceneLayerKind.Progress, SceneLayerKind.Particles, SceneLayerKind.Cover, SceneLayerKind.Image }, new[] { "fill", "fill2" }),
         (new[] { SceneLayerKind.Image }, new[] { "asset" }),
-        (new[] { SceneLayerKind.Image, SceneLayerKind.Cover }, new[] { "fit" }),
+        (new[] { SceneLayerKind.Image, SceneLayerKind.Cover }, new[] { "fit", "filter", "flipX" }),
         (new[] { SceneLayerKind.Image, SceneLayerKind.Cover, SceneLayerKind.Shape }, new[] { "cornerRadius" }),
-        (new[] { SceneLayerKind.Spectrum }, new[] { "spectrum", "bands", "barRatio", "roundness", "sensitivity", "smoothing" }),
+        (new[] { SceneLayerKind.Spectrum }, new[] { "spectrum", "sensitivity", "smoothing" }),
+        (new[] { SceneLayerKind.Spectrum, SceneLayerKind.Progress }, new[] { "bands", "barRatio", "roundness" }),
+        (new[] { SceneLayerKind.Progress }, new[] { "progress" }),
+        (new[] { SceneLayerKind.Particles }, new[] { "particles", "count", "size", "speed" }),
     };
 
     static JsonObject Json(IEnumerable<SceneLayer> layers) =>

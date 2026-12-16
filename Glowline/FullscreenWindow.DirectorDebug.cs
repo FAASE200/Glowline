@@ -20,6 +20,69 @@ public partial class FullscreenWindow
         else HandleDirectorPreviewKey(Key.Escape);
     }
 
+    /// <summary>Every template, every look, shape and filter, and the options of each kind.</summary>
+    public async Task DebugGalleryAsync(Action<string> shot)
+    {
+        foreach (var template in VisualizerTemplates.All)
+        {
+            await ApplyVisualizerTemplate(template);
+            await Task.Delay(700);
+            shot("template-" + template.Id.ToLowerInvariant());
+        }
+        void Clear()
+        {
+            Visualizer.CopyFrom(new DesignVisualizer { Enabled = true, BackgroundKind = VisualizerBackgroundKind.Color, BackgroundColor = "#26324A", ShowCredits = false, LyricsY = 1.3 });
+            ReapplyWholeVisualizer();
+        }
+        async Task Sheet(string name, SceneLayerKind kind, IReadOnlyList<Action<SceneLayer>> ways, int columns)
+        {
+            Clear();
+            var rows = (ways.Count + columns - 1) / columns;
+            for (var i = 0; i < ways.Count; i++)
+                Visualizer.Layers.Add(new SceneLayer { Kind = kind, Order = i });
+            for (var i = 0; i < ways.Count; i++)
+            {
+                var l = Visualizer.Layers[i];
+                (l.X, l.Y, l.Width, l.Height) = ((i % columns + 0.5) / columns, (i / columns + 0.5) / rows, 0.8 / columns, 0.74 / rows);
+                (l.Text, l.FontSize, l.Fill) = ("Glowline", 70, "#FF8A3D");
+                ways[i](l);
+                l.Normalize(_ => true, _ => true, f => f);
+            }
+            SceneStructureChanged(Visualizer.Layers[0].Id);
+            await Task.Delay(700);
+            shot(name);
+        }
+        foreach (var kind in new[] { SceneLayerKind.Text, SceneLayerKind.Cover, SceneLayerKind.Shape })
+            await Sheet("looks-" + kind.ToString().ToLowerInvariant(), kind, SceneLooks.For(kind).Select(k => (Action<SceneLayer>)(l => SceneLooks.Wear(l, k))).ToList(), 3);
+        await Sheet("shapes", SceneLayerKind.Shape, Enum.GetValues<SceneShape>().Select(s => (Action<SceneLayer>)(l => (l.Shape, l.CornerRadius, l.BorderThickness, l.Fill2, l.Height) = (s, 0.05, 5, "#FF3D9A", s == SceneShape.Line ? 0.02 : l.Height))).ToList(), 4);
+        await Sheet("masks", SceneLayerKind.Cover, Enum.GetValues<SceneShape>().Where(s => s != SceneShape.Line).Select(s => (Action<SceneLayer>)(l => (l.Shape, l.BorderThickness, l.FlipX) = (s, 4, s > SceneShape.Star))).ToList(), 5);
+        await Sheet("filters", SceneLayerKind.Cover, Enum.GetValues<SceneFilter>().Select(f => (Action<SceneLayer>)(l => (l.Filter, l.Fill, l.Fill2) = (f, "#16161D", "#FFE66B"))).ToList(), 4);
+        await Sheet("patterns", SceneLayerKind.Shape, Enum.GetValues<ScenePattern>().Select(p => (Action<SceneLayer>)(l => (l.Pattern, l.Fill2, l.GradientAngle) = (p, "#FFF1E0", p == ScenePattern.Stripes ? 45 : 90))).ToList(), 3);
+        await Sheet("spectrums", SceneLayerKind.Spectrum, Enum.GetValues<SpectrumStyle>().Select(s => (Action<SceneLayer>)(l => (l.Spectrum, l.Fill2) = (s, "#7C9BFF"))).ToList(), 3);
+        await Sheet("particles", SceneLayerKind.Particles, Enum.GetValues<ParticleStyle>().Select(s => (Action<SceneLayer>)(l => (l.Particles, l.Count, l.Size, l.Fill2) = (s, 30, 18, "#FFFFFF"))).ToList(), 3);
+        await Sheet("progress", SceneLayerKind.Progress, Enum.GetValues<ProgressStyle>().Select(s => (Action<SceneLayer>)(l => (l.Progress, l.Height, l.BarRatio) = (s, s == ProgressStyle.Ring ? 0.4 : 0.06, s == ProgressStyle.Ring ? 0.15 : 0.7))).ToList(), 2);
+        await Sheet("texts", SceneLayerKind.Text, new Action<SceneLayer>[]
+        {
+            l => l.Text = "{line}", l => l.Text = "{position} / {duration}", l => l.Text = "{clock}\n{date}", l => (l.Curve, l.Text) = (180, "Half a circle"), l => (l.Curve, l.Text) = (-90, "A big smile"),
+            l => (l.Curve, l.Text, l.FontSize, l.Width) = (360, "All the way around the ring ", 34, l.Height * VisualizerLayer.ActualHeight / VisualizerLayer.ActualWidth), l => (l.Text, l.Spacing) = ("Words that wrap and have room", 12),
+            l => (l.Text, l.LineHeight) = ("Two lines that are close", 0.75), l => (l.Text, l.Outline, l.Align) = ("Right side", 4, VisualizerTextAlign.Right),
+        }, 3);
+        foreach (var kind in new[] { SceneLayerKind.Text, SceneLayerKind.Shape, SceneLayerKind.Cover, SceneLayerKind.Progress, SceneLayerKind.Particles })
+        {
+            Clear();
+            AddWith(kind, l => { if (kind == SceneLayerKind.Cover) l.Filter = SceneFilter.Duotone; });
+            await Task.Delay(500);
+            shot("options-" + kind.ToString().ToLowerInvariant());
+            DebugScrollInspector(520);
+            await Task.Delay(200);
+            shot("options-" + kind.ToString().ToLowerInvariant() + "-2");
+        }
+        await ApplyVisualizerTemplate(VisualizerTemplates.All.First(t => t.Id == "Orbit"));
+        WholeDesign(ScenePalette.All.First(p => p.Id == "Sunset").Paint);
+        await Task.Delay(600);
+        shot("palette-sunset");
+    }
+
     /// <summary>Saves, opens, goes back and starts new designs, and checks that none is written over another.</summary>
     public async Task<List<string>> DebugFileChecksAsync()
     {

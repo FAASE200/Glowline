@@ -912,7 +912,7 @@ public partial class FullscreenWindow : Window
 
         // Paused: nothing moves much, so there's no need to run at monitor speed.
         // The loops have motion of their own, which would stutter at that pace.
-        if (!_lyrics.IsPlaying && !AnyLoop && (now - _lastFrame).TotalMilliseconds < 50) return;
+        if (!_lyrics.IsPlaying && !AnyMotion && (now - _lastFrame).TotalMilliseconds < 50) return;
 
         // The user's frame rate limit (automatic = half of a fast screen's refresh rate: every property the lyrics
         // change makes WPF compose the whole view again, so on 120-240 Hz screens the full rate doubles the work).

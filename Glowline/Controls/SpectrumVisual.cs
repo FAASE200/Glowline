@@ -42,7 +42,7 @@ public sealed class SpectrumVisual : FrameworkElement
             _ringThickness = 0;
             _brushesDirty = true;
         }
-        if (color1 != _color1 || color2 != _color2 || Math.Abs(scale - _scale) > 0.001) _brushesDirty = true;
+        if (style != _style || color1 != _color1 || color2 != _color2 || Math.Abs(scale - _scale) > 0.001) _brushesDirty = true;
         _style = style;
         _color1 = color1;
         _color2 = color2;
@@ -91,6 +91,7 @@ public sealed class SpectrumVisual : FrameworkElement
         for (var i = 0; i < n; i++)
         {
             var t = n <= 1 ? 0 : (double)i / (n - 1);
+            if (_style == SpectrumStyle.Rays) t = 1 - Math.Abs(2 * t - 1);
             var brush = new SolidColorBrush(Lerp(_color1, _color2, t));
             brush.Freeze();
             _barFills[i] = brush;
@@ -128,6 +129,15 @@ public sealed class SpectrumVisual : FrameworkElement
             case SpectrumStyle.Dots:
                 DrawDots(dc, w, h, n);
                 break;
+            case SpectrumStyle.Area:
+                DrawArea(dc, w, h, n);
+                break;
+            case SpectrumStyle.Blocks:
+                DrawBlocks(dc, w, h, n);
+                break;
+            case SpectrumStyle.Rays:
+                DrawCircle(dc, w, h, n, rays: true);
+                break;
         }
     }
 
@@ -149,7 +159,44 @@ public sealed class SpectrumVisual : FrameworkElement
         }
     }
 
-    void DrawCircle(DrawingContext dc, double w, double h, int n)
+    /// <summary>A soft landscape over the bottom edge.</summary>
+    void DrawArea(DrawingContext dc, double w, double h, int n)
+    {
+        var geometry = new StreamGeometry();
+        using (var ctx = geometry.Open())
+        {
+            var step = w / (n - 1);
+            ctx.BeginFigure(new Point(0, h), true, true);
+            ctx.LineTo(new Point(0, h - Math.Max(0.02, _levels[0]) * h), true, false);
+            for (var i = 1; i < n; i++)
+            {
+                var (x0, x1) = ((i - 1) * step, i * step);
+                var (y0, y1) = (h - Math.Max(0.02, _levels[i - 1]) * h, h - Math.Max(0.02, _levels[i]) * h);
+                ctx.BezierTo(new Point((x0 + x1) / 2, y0), new Point((x0 + x1) / 2, y1), new Point(x1, y1), true, true);
+            }
+            ctx.LineTo(new Point(w, h), true, false);
+        }
+        geometry.Freeze();
+        dc.DrawGeometry(_fill, null, geometry);
+    }
+
+    /// <summary>The lights of a stereo: what is off can still be seen.</summary>
+    void DrawBlocks(DrawingContext dc, double w, double h, int n)
+    {
+        var slot = w / n;
+        var wide = Math.Max(1, slot * _barRatio);
+        var rows = Math.Clamp((int)(h / Math.Max(4, wide * 0.6)), 4, 24);
+        var tall = h / rows;
+        var radius = _roundness * Math.Min(wide, tall * 0.7) / 2;
+        for (var i = 0; i < n; i++)
+        {
+            var lit = Math.Max(1, (int)Math.Round(_levels[i] * rows));
+            for (var r = 0; r < lit; r++)
+                dc.DrawRoundedRectangle(_barFills[i], null, new Rect(i * slot + (slot - wide) / 2, h - (r + 1) * tall + tall * 0.15, wide, tall * 0.7), radius, radius);
+        }
+    }
+
+    void DrawCircle(DrawingContext dc, double w, double h, int n, bool rays = false)
     {
         var size = Math.Min(w, h);
         var cx = w / 2;
@@ -165,7 +212,9 @@ public sealed class SpectrumVisual : FrameworkElement
         for (var i = 0; i < n; i++)
         {
             var angle = -Math.PI / 2 + 2 * Math.PI * i / n;
-            var len = Math.Max(thickness * 0.6, _levels[i] * room);
+            // Rays go both ways round, so the low notes are at the top and both sides are the same.
+            var level = _levels[rays ? Math.Min(i, n - i) * 2 % n : i];
+            var len = Math.Max(thickness * 0.6, level * room);
             var c = Math.Cos(angle);
             var s = Math.Sin(angle);
             var pen = _ringPens[i];

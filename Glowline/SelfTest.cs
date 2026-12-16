@@ -168,11 +168,18 @@ internal static partial class SelfTest
                 },
             });
             moving.Visualizer.Layers.Add(new SceneLayer { Kind = SceneLayerKind.Image, Asset = stored, Loop = LoopAnimation.Create(LoopPreset.Orbit) });
+            moving.Visualizer.Layers.Add(new SceneLayer
+            {
+                Kind = SceneLayerKind.Particles, Shape = SceneShape.Cloud, Spectrum = SpectrumStyle.Rays, ShadowX = -7, ShadowY = 8, CoverColors = true, Filter = SceneFilter.Halftone, FlipX = true,
+                Color2 = "#ABCDEF", Outline = 3.5, OutlineColor = "#FEDCBA", Spacing = 12.5, LineHeight = 1.25, Curve = -222, Radial = true, FillOpacity = 0.35, Pattern = ScenePattern.Zigzag,
+                PatternSize = 77, Progress = ProgressStyle.Ring, Particles = ParticleStyle.Hearts, Count = 123, Size = 33, Speed = 2.75,
+            });
             var movingFile = Path.Combine(root, "moving.glow");
             GlowPackageService.ExportAsync(moving, null, movingFile).GetAwaiter().GetResult();
             var back = GlowPackageService.ImportAsync(movingFile).GetAwaiter().GetResult().Profile.Visualizer;
             static string Json(object value) => System.Text.Json.JsonSerializer.Serialize(value);
-            check(back.Layers.Count == 2 && back.Layers.Zip(moving.Visualizer.Layers).All(p => Json(p.First.Loop!) == Json(p.Second.Loop!)), "glow package round-trips the loops");
+            check(back.Layers.Count == 3 && back.Layers.Zip(moving.Visualizer.Layers).All(p => Json(p.First.Loop!) == Json(p.Second.Loop!)), "glow package round-trips the loops");
+            check(Json(back.Layers[2]) == Json(moving.Visualizer.Layers[2]), "glow package round-trips every option of an element");
             check(back.Layers[0].Moments == (SongMoments.Intro | SongMoments.Outro) && back.Layers[1].Moments == SongMoments.All, "glow package round-trips the parts of the song a layer is shown in");
             check(VisualizerMediaStore.Resolve(back.Layers[1].Asset) is not null, "glow package brings its pictures");
             static string Manifest(string file)
@@ -207,7 +214,10 @@ internal static partial class SelfTest
             }
             check(GlowPackageService.ImportAsync(Rewrite("same.glow", "\"seconds\": 2.5", "\"seconds\": 3.5")).GetAwaiter().GetResult().Profile.Visualizer.Layers[0].Loop!.Seconds == 3.5, "a package with a sound change still opens");
             foreach (var (was, now) in new[] { ("\"#12AB34\"", "\"red\""), ("\"seconds\": 2.5", "\"seconds\": 250"), ("\"ease\": \"Hold\"", "\"ease\": \"Fling\""), ("\"at\": 0.4", "\"at\": 4"),
-                ("\"x\": 1.5", "\"x\": 99"), ("\"mode\": \"PingPong\"", "\"mode\": \"Forever\""), ("\"img-1.png\"", "\"..\\\\x.png\"") })
+                ("\"x\": 1.5", "\"x\": 99"), ("\"mode\": \"PingPong\"", "\"mode\": \"Forever\""), ("\"img-1.png\"", "\"..\\\\x.png\""),
+                ("\"Hearts\"", "\"Bombs\""), ("\"count\": 123", "\"count\": 999999"), ("\"size\": 33", "\"size\": 5000"), ("\"speed\": 2.75", "\"speed\": 1e300"), ("\"#ABCDEF\"", "\"blue\""), ("\"#FEDCBA\"", "\"\""),
+                ("\"curve\": -222", "\"curve\": -9999"), ("\"outline\": 3.5", "\"outline\": 400"), ("\"patternSize\": 77", "\"patternSize\": 0"), ("\"fillOpacity\": 0.35", "\"fillOpacity\": 7"),
+                ("\"lineHeight\": 1.25", "\"lineHeight\": -1"), ("\"spacing\": 12.5", "\"spacing\": 1e9"), ("\"shadowX\": -7", "\"shadowX\": -700"), ("\"Halftone\"", "\"8\""), ("\"Zigzag\"", "\"-1\"") })
             {
                 var refused = false;
                 try { GlowPackageService.ImportAsync(Rewrite("bad.glow", was, now)).GetAwaiter().GetResult(); }
@@ -220,7 +230,7 @@ internal static partial class SelfTest
             BitConverter.GetBytes(2u).CopyTo(header, 4);
             BitConverter.GetBytes(12u).CopyTo(header, 8);
             var old = GlowPackageService.ImportAsync(Rewrite("old.glow", "\"layers\": [", "\"stage\": {\"distance\": 7, \"objects\": [{\"kind\": \"Model\", \"asset\": \"model-1.glb\"}]}, \"layers\": [", header)).GetAwaiter().GetResult().Profile.Visualizer;
-            check(old.Layers.Count == 2 && Json(old.Layers[0].Loop!) == Json(moving.Visualizer.Layers[0].Loop!), "a design of a test version with 3D opens with its flat part");
+            check(old.Layers.Count == 3 && Json(old.Layers[0].Loop!) == Json(moving.Visualizer.Layers[0].Loop!), "a design of a test version with 3D opens with its flat part");
         }
         catch (Exception ex)
         {

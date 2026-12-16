@@ -15,6 +15,8 @@ using System.Windows.Shapes;
 using Glowline.Controls;
 using Glowline.Localization;
 using Glowline.Models;
+using Glowline.Rendering;
+using Path = System.Windows.Shapes.Path;
 using Glowline.Services;
 
 namespace Glowline;
@@ -38,6 +40,20 @@ public partial class FullscreenWindow
         public Border? Frame { get; set; }
         public TextBlock? Label { get; set; }
         public Shape? Figure { get; set; }
+        /// <summary>What cuts the picture: it has the size of the box, whatever the size of the picture.</summary>
+        public Grid? Cut { get; set; }
+        /// <summary>The border of what is not a rectangle.</summary>
+        public Path? Rim { get; set; }
+        public SceneTextVisual? Art { get; set; }
+        public ProgressVisual? Progress { get; set; }
+        public ParticlesVisual? Particles { get; set; }
+        /// <summary>The text has something that changes while the song plays.</summary>
+        public bool LiveText { get; set; }
+        /// <summary>The picture before its filter.</summary>
+        public BitmapSource? Plain { get; set; }
+        public string FilterKey { get; set; } = "";
+        /// <summary>The frames of a moving picture after the filter, each one worked out once.</summary>
+        public Dictionary<BitmapSource, BitmapSource> Filtered { get; } = new();
         public SpectrumVisual? Spectrum { get; set; }
         public TextBlock? Placeholder { get; set; }
         public Border? Backdrop { get; set; }
@@ -96,6 +112,7 @@ public partial class FullscreenWindow
             ClearScene();
             return;
         }
+        ReadCoverColors();
         var layers = Visualizer.Layers;
         var alive = new HashSet<string>(StringComparer.Ordinal);
         foreach (var layer in layers)
@@ -147,7 +164,13 @@ public partial class FullscreenWindow
         {
             case SceneLayerKind.Cover:
             case SceneLayerKind.Image:
-                item.Picture = new Image { Stretch = Stretch.UniformToFill, SnapsToDevicePixels = false };
+                item.Picture = new Image
+                {
+                    Stretch = Stretch.UniformToFill, SnapsToDevicePixels = false, RenderTransformOrigin = new Point(0.5, 0.5),
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                };
+                item.Cut = new Grid { ClipToBounds = true };
+                item.Cut.Children.Add(item.Picture);
                 RenderOptions.SetBitmapScalingMode(item.Picture, BitmapScalingMode.HighQuality);
                 item.Placeholder = new TextBlock
                 {
@@ -158,7 +181,7 @@ public partial class FullscreenWindow
                 item.Backdrop = new Border { Background = new SolidColorBrush(Color.FromArgb(0x33, 0x80, 0x80, 0x90)) };
                 item.Host.Children.Add(item.Backdrop);
                 item.Host.Children.Add(item.Placeholder);
-                item.Host.Children.Add(item.Picture);
+                item.Host.Children.Add(item.Cut);
                 break;
             case SceneLayerKind.Text:
                 item.Label = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
@@ -171,6 +194,14 @@ public partial class FullscreenWindow
             case SceneLayerKind.Spectrum:
                 item.Spectrum = new SpectrumVisual { IsHitTestVisible = false };
                 item.Host.Children.Add(item.Spectrum);
+                break;
+            case SceneLayerKind.Progress:
+                item.Progress = new ProgressVisual { IsHitTestVisible = false };
+                item.Host.Children.Add(item.Progress);
+                break;
+            case SceneLayerKind.Particles:
+                item.Particles = new ParticlesVisual { IsHitTestVisible = false };
+                item.Host.Children.Add(item.Particles);
                 break;
         }
         item.Frame = new Border { IsHitTestVisible = false, Background = Brushes.Transparent };
@@ -188,16 +219,24 @@ public partial class FullscreenWindow
         _ => FontWeights.SemiBold,
     };
 
-    Brush FillOf(SceneLayer l, bool forShape)
+    // ------------------------------------------------------------------ colors
+
+    CoverColors _coverColors = CoverColors.None;
+
+    string FirstColor(SceneLayer l) => l.CoverColors ? _coverColors.First : l.Kind == SceneLayerKind.Text ? l.Color : l.Fill;
+
+    string SecondColor(SceneLayer l)
     {
-        var c1 = ParseColor(l.Fill);
-        if (!forShape || l.Fill2.Length == 0) return new SolidColorBrush(c1);
-        var c2 = ParseColor(l.Fill2);
-        var radians = l.GradientAngle * Math.PI / 180;
-        var dx = Math.Cos(radians) / 2;
-        var dy = Math.Sin(radians) / 2;
-        return new LinearGradientBrush(c1, c2, new Point(0.5 - dx, 0.5 - dy), new Point(0.5 + dx, 0.5 + dy));
+        var own = l.Kind == SceneLayerKind.Text ? l.Color2 : l.Fill2;
+        if (!l.CoverColors) return own.Length > 0 ? own : FirstColor(l);
+        // A color that fades to nothing still does.
+        return own.Length == 9 ? "#" + own[1..3] + _coverColors.Second[1..] : _coverColors.Second;
     }
+
+    /// <summary>A shadow that is a glow follows the cover with the rest; a dark one stays.</summary>
+    string ShadowColorOf(SceneLayer l) => l.CoverColors && ParseColor(l.ShadowColor) is var c && c.R + c.G + c.B > 120 ? _coverColors.First : l.ShadowColor;
+
+    static bool HasRim(SceneLayer l) => l.Shape is not (SceneShape.Rectangle or SceneShape.Line);
 
     /// <summary>Applies every setting that does not depend on the window size or the music.</summary>
     void StyleSceneItem(SceneItem item)
@@ -210,7 +249,7 @@ public partial class FullscreenWindow
 
         if (item.Frame is { } frame)
         {
-            frame.BorderThickness = new Thickness(l.BorderThickness);
+            frame.BorderThickness = new Thickness(HasRim(l) ? 0 : l.BorderThickness);
             frame.BorderBrush = l.BorderThickness > 0 ? new SolidColorBrush(ParseColor(l.BorderColor)) : null;
         }
 
@@ -218,12 +257,13 @@ public partial class FullscreenWindow
         {
             case SceneLayerKind.Cover:
                 item.Picture!.Stretch = l.Fit switch { SceneFit.Contain => Stretch.Uniform, SceneFit.Stretch => Stretch.Fill, _ => Stretch.UniformToFill };
-                item.Picture.Source = _sceneArt;
-                item.Placeholder!.Visibility = _sceneArt is null ? Visibility.Visible : Visibility.Collapsed;
+                SetPicture(item, _sceneArt);
+                ShowPlaceholder(item, _sceneArt is null);
                 break;
             case SceneLayerKind.Image:
                 item.Picture!.Stretch = l.Fit switch { SceneFit.Contain => Stretch.Uniform, SceneFit.Stretch => Stretch.Fill, _ => Stretch.UniformToFill };
                 LoadSceneAsset(item);
+                if (item.Plain is not null) SetPicture(item, item.Plain);
                 break;
             case SceneLayerKind.Text:
                 StyleSceneText(item);
@@ -239,16 +279,50 @@ public partial class FullscreenWindow
     void StyleSceneShape(SceneItem item)
     {
         var l = item.Layer;
-        var wanted = l.Shape == SceneShape.Ellipse ? typeof(Ellipse) : typeof(Rectangle);
-        if (item.Figure is null || item.Figure.GetType() != wanted)
+        // The outline and the fill depend on the size, so the layout sets them.
+        if (item.Figure is not Path)
         {
             if (item.Figure is not null) item.Host.Children.Remove(item.Figure);
-            item.Figure = l.Shape == SceneShape.Ellipse ? new Ellipse() : new Rectangle();
+            item.Figure = new Path { IsHitTestVisible = false };
             item.Host.Children.Insert(0, item.Figure);
         }
-        item.Figure.Fill = FillOf(l, forShape: true);
-        item.Figure.Stroke = null;
-        item.Figure.IsHitTestVisible = false;
+    }
+
+    /// <summary>Shows a picture with its filter. The result is kept until the picture or the filter change.</summary>
+    void SetPicture(SceneItem item, BitmapSource? picture)
+    {
+        var l = item.Layer;
+        var key = l.Filter == SceneFilter.None ? "" : l.Filter is SceneFilter.Duotone or SceneFilter.Halftone ? $"{l.Filter}|{FirstColor(l)}|{SecondColor(l)}" : l.Filter.ToString();
+        if (ReferenceEquals(item.Plain, picture) && key == item.FilterKey && item.Picture!.Source is not null) return;
+        if (key != item.FilterKey || item.Gif is null) item.Filtered.Clear();
+        (item.Plain, item.FilterKey) = (picture, key);
+        if (picture is null || key.Length == 0)
+        {
+            item.Picture!.Source = picture;
+            return;
+        }
+        if (!item.Filtered.TryGetValue(picture, out var done))
+        {
+            done = Filtered(l, picture);
+            if (item.Gif is not null) item.Filtered[picture] = done;
+        }
+        item.Picture!.Source = done;
+    }
+
+    BitmapSource Filtered(SceneLayer l, BitmapSource picture)
+    {
+        if (l.Filter == SceneFilter.None) return picture;
+        try
+        {
+            // With one color there is nothing to tell apart: it is the light one.
+            var dark = l.CoverColors || l.Fill2.Length > 0 ? FirstColor(l) : "#16161D";
+            return SceneFilters.Apply(picture, l.Filter, ParseColor(dark), ParseColor(SecondColor(l)));
+        }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or ArgumentException or OutOfMemoryException)
+        {
+            Log.Write("picture filter: " + ex.Message);
+            return picture;
+        }
     }
 
     void StyleSceneText(SceneItem item)
@@ -261,17 +335,55 @@ public partial class FullscreenWindow
         label.FontFamily = family;
         label.FontWeight = WeightOf(l.Weight);
         label.FontStyle = l.Italic ? FontStyles.Italic : FontStyles.Normal;
-        label.Foreground = new SolidColorBrush(ParseColor(l.Color));
+        label.Foreground = new SolidColorBrush(ParseColor(FirstColor(l)));
         label.TextAlignment = l.Align switch
         {
             VisualizerTextAlign.Left => TextAlignment.Left,
             VisualizerTextAlign.Right => TextAlignment.Right,
             _ => TextAlignment.Center,
         };
-        label.Text = SceneText(l);
+        var art = SceneTextVisual.Needed(l);
+        if (art && item.Art is null)
+        {
+            item.Art = new SceneTextVisual { IsHitTestVisible = false };
+            item.Host.Children.Insert(0, item.Art);
+        }
+        if (item.Art is not null) item.Art.Visibility = art ? Visibility.Visible : Visibility.Collapsed;
+        label.Visibility = art ? Visibility.Collapsed : Visibility.Visible;
+        item.LiveText = LiveWords.Any(w => l.Text.Contains(w, StringComparison.OrdinalIgnoreCase));
+        ShowText(item, SceneText(l));
     }
 
-    string SceneText(SceneLayer l) => SongText(l.Text, l.Case);
+    static void ShowText(SceneItem item, string text)
+    {
+        if (item.Label!.Text != text) item.Label.Text = text;
+        if (item.Art is not null) item.Art.Text = text;
+    }
+
+    static readonly string[] LiveWords = { "{line}", "{next}", "{previous}", "{position}", "{left}", "{duration}", "{clock}", "{date}" };
+
+    /// <summary>The words of a text that change while the song plays.</summary>
+    string LiveText(string text)
+    {
+        if (!text.Contains('{')) return text;
+        var synced = _lyrics.State == LyricsState.Synced;
+        var position = _lyrics.GetAdjustedPosition();
+        var at = -1;
+        if (synced) for (var i = 0; i < _lines.Count && _lines[i].Time <= position; i++) at = i;
+        string Line(int i) => synced && i >= 0 && i < _lines.Count ? _lines[i].Text : "";
+        static string Clock(double seconds) => $"{(int)Math.Max(0, seconds) / 60}:{(int)Math.Max(0, seconds) % 60:00}";
+        var now = DateTime.Now;
+        foreach (var (word, value) in new (string, Func<string>)[]
+        {
+            ("{line}", () => Line(at)), ("{next}", () => Line(at + 1)), ("{previous}", () => Line(at - 1)), ("{position}", () => Clock(position)),
+            ("{left}", () => Clock(SongDuration() - position)), ("{duration}", () => Clock(SongDuration())),
+            ("{clock}", () => now.ToString("t", CultureInfo.CurrentCulture)), ("{date}", () => now.ToString("d MMMM", CultureInfo.CurrentCulture)),
+        })
+            if (text.Contains(word, StringComparison.OrdinalIgnoreCase)) text = text.Replace(word, value(), StringComparison.OrdinalIgnoreCase);
+        return text;
+    }
+
+    string SceneText(SceneLayer l) => CaseText(LiveText(SongText(l.Text, VisualizerTextCase.Normal)), l.Case);
 
     /// <summary>A text with the song's data in place of {title}, {artist} and {album}.</summary>
     string SongText(string template, VisualizerTextCase letters)
@@ -302,7 +414,8 @@ public partial class FullscreenWindow
         item.Gif = null;
         item.GifIndex = 0;
         item.Picture!.Source = null;
-        item.Placeholder ??= null;
+        (item.Plain, item.FilterKey) = (null, "");
+        item.Filtered.Clear();
         if (path is null)
         {
             ShowPlaceholder(item, true);
@@ -344,8 +457,8 @@ public partial class FullscreenWindow
             {
                 if (item.Load != cts || !_scene.ContainsKey(item.Layer.Id)) return;
                 var (frames, first) = task.Result;
-                item.Picture!.Source = first;
                 item.Gif = frames is { Count: > 1 } ? frames : null;
+                SetPicture(item, first);
                 ShowPlaceholder(item, first is null);
             });
         }, TaskScheduler.Default);
@@ -361,11 +474,35 @@ public partial class FullscreenWindow
     void SetSceneArt(BitmapSource art)
     {
         _sceneArt = art;
+        // Only looked at when some element takes its colors from it.
+        _coverColorsOf = null;
+        ReadCoverColors();
         foreach (var item in _scene.Values)
         {
+            if (item.Layer.CoverColors)
+            {
+                StyleSceneItem(item);
+                LayoutScene(item);
+            }
             if (item.Layer.Kind != SceneLayerKind.Cover) continue;
-            item.Picture!.Source = art;
+            SetPicture(item, art);
             ShowPlaceholder(item, false);
+        }
+    }
+
+    BitmapSource? _coverColorsOf;
+
+    void ReadCoverColors()
+    {
+        if (_sceneArt is null || ReferenceEquals(_coverColorsOf, _sceneArt) || !Visualizer.Layers.Any(l => l.CoverColors)) return;
+        _coverColorsOf = _sceneArt;
+        try
+        {
+            _coverColors = CoverColors.Of(_sceneArt);
+        }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or ArgumentException)
+        {
+            Log.Write("cover colors: " + ex.Message);
         }
     }
 
@@ -410,27 +547,63 @@ public partial class FullscreenWindow
             Canvas.SetTop(item.Root, Math.Round(l.Y * h - ih / 2));
 
             var radius = l.CornerRadius * Math.Min(iw, ih);
+            var whole = new Rect(0, 0, iw, ih);
             if (item.Picture is not null)
-                item.Picture.Clip = radius > 0.5 ? new RectangleGeometry(new Rect(0, 0, iw, ih), radius, radius) : null;
-            if (item.Frame is not null) item.Frame.CornerRadius = new CornerRadius(radius);
-            if (item.Backdrop is not null) item.Backdrop.CornerRadius = new CornerRadius(radius);
-            if (item.Figure is Rectangle rect)
             {
-                rect.RadiusX = rect.RadiusY = l.Shape == SceneShape.Line ? Math.Min(iw, ih) / 2 : radius;
+                item.Cut!.Clip = HasRim(l) ? SceneShapes.Of(l.Shape, whole, radius) : radius > 0.5 ? new RectangleGeometry(whole, radius, radius) : null;
+                item.Picture.RenderTransform = l.FlipX ? new ScaleTransform(-1, 1) : Transform.Identity;
+            }
+            LayoutRim(item, iw, ih, radius);
+            if (item.Frame is not null) item.Frame.CornerRadius = new CornerRadius(radius);
+            if (item.Backdrop is not null)
+            {
+                item.Backdrop.CornerRadius = new CornerRadius(radius);
+                item.Backdrop.Clip = HasRim(l) ? item.Cut?.Clip : null;
+            }
+            if (item.Figure is Path figure)
+            {
+                figure.Data = SceneShapes.Of(l.Shape, whole, radius);
+                figure.Fill = SceneShapes.Fill(l, ParseColor(FirstColor(l)), ParseColor(SecondColor(l)), k);
             }
             if (item.Placeholder is not null) item.Placeholder.FontSize = Math.Min(iw, ih) * 0.3;
             if (item.Label is not null) item.Label.FontSize = Math.Max(4, l.FontSize * k);
+            if (item.Art is { Visibility: Visibility.Visible } art)
+                art.Configure(l, item.Label!.FontFamily, item.Label.FontWeight, ParseColor(FirstColor(l)), ParseColor(SecondColor(l)), k);
+            item.Progress?.Configure(l, ParseColor(FirstColor(l)), ParseColor(SecondColor(l)), k);
+            item.Particles?.Configure(l, ParseColor(FirstColor(l)), ParseColor(SecondColor(l)), k, App.LowResources);
             if (item.Spectrum is not null)
             {
-                var key = $"{l.Spectrum}|{l.Bands}|{l.Fill}|{l.Fill2}|{l.BarRatio}|{l.Roundness}|{l.Sensitivity}|{l.Smoothing}|{k:F3}";
+                var key = $"{l.Spectrum}|{l.Bands}|{FirstColor(l)}|{SecondColor(l)}|{l.BarRatio}|{l.Roundness}|{l.Sensitivity}|{l.Smoothing}|{k:F3}";
                 if (key != item.SpectrumKey)
                 {
                     item.SpectrumKey = key;
-                    item.Spectrum.Configure(l.Spectrum, l.Bands, ParseColor(l.Fill),
-                        ParseColor(l.Fill2.Length > 0 ? l.Fill2 : l.Fill), l.BarRatio, l.Roundness, l.Sensitivity, l.Smoothing, k);
+                    item.Spectrum.Configure(l.Spectrum, l.Bands, ParseColor(FirstColor(l)),
+                        ParseColor(SecondColor(l)), l.BarRatio, l.Roundness, l.Sensitivity, l.Smoothing, k);
                 }
             }
         }
+    }
+
+    /// <summary>The border that follows a shape; a rectangle has the ordinary one.</summary>
+    static void LayoutRim(SceneItem item, double w, double h, double radius)
+    {
+        var l = item.Layer;
+        if (!HasRim(l) || l.BorderThickness <= 0)
+        {
+            if (item.Rim is not null) item.Rim.Visibility = Visibility.Collapsed;
+            return;
+        }
+        if (item.Rim is null)
+        {
+            item.Rim = new Path { IsHitTestVisible = false, StrokeLineJoin = PenLineJoin.Round };
+            item.Host.Children.Add(item.Rim);
+        }
+        var t = Math.Min(l.BorderThickness, Math.Min(w, h) / 2);
+        item.Rim.Visibility = Visibility.Visible;
+        // Inside the shape, so it never grows past its box.
+        item.Rim.Data = SceneShapes.Of(l.Shape, new Rect(t / 2, t / 2, Math.Max(1, w - t), Math.Max(1, h - t)), Math.Max(0, radius - t / 2));
+        item.Rim.StrokeThickness = t;
+        item.Rim.Stroke = new SolidColorBrush(ParseColor(l.BorderColor));
     }
 
     /// <summary>Stacks layers, lyrics and credits by their order (higher is in front).</summary>
@@ -542,6 +715,14 @@ public partial class FullscreenWindow
             }
             if (presence <= 0.001) continue;
             item.Spectrum?.Feed(bands, dt);
+            item.Particles?.Show(calm ? 0 : _loopTime);
+            if (item.Progress is { } progress)
+            {
+                var length = SongDuration();
+                // With nothing to measure, the editor shows how it will look.
+                progress.Show(length > 0 ? _lyrics.GetAdjustedPosition() / length : _visualizerEditing ? 0.4 : 0);
+            }
+            if (item.LiveText) ShowText(item, SceneText(item.Layer));
             AdvanceGif(item, dt, calm);
             var pose = calm || held || item.Layer.Reactions.Count == 0
                 ? LayerPose.Neutral
@@ -564,10 +745,10 @@ public partial class FullscreenWindow
         _sceneTrackKey = key;
         foreach (var item in _scene.Values)
             if (item.Layer.Kind == SceneLayerKind.Text && item.Label is not null)
-                item.Label.Text = SceneText(item.Layer);
+                ShowText(item, SceneText(item.Layer));
     }
 
-    static void AdvanceGif(SceneItem item, double dt, bool calm)
+    void AdvanceGif(SceneItem item, double dt, bool calm)
     {
         if (item.Gif is not { Count: > 1 } frames || calm) return;
         item.GifClock += dt;
@@ -580,7 +761,7 @@ public partial class FullscreenWindow
             delay = frames[item.GifIndex].Delay.TotalSeconds;
             moved = true;
         }
-        if (moved) item.Picture!.Source = frames[item.GifIndex].Frame;
+        if (moved) SetPicture(item, frames[item.GifIndex].Frame);
     }
 
     void ApplyPose(SceneItem item, in LayerPose pose) => ApplyPose(item, pose, VisualizerLayer.ActualWidth, VisualizerLayer.ActualHeight);
@@ -620,7 +801,7 @@ public partial class FullscreenWindow
             item.Glow ??= new DropShadowEffect { ShadowDepth = 0, RenderingBias = RenderingBias.Performance };
             if (glow > 0.01)
             {
-                var hex = l.Kind == SceneLayerKind.Text ? l.Color : l.Kind is SceneLayerKind.Shape or SceneLayerKind.Spectrum ? l.Fill : "#FFFFFF";
+                var hex = l.Kind is SceneLayerKind.Cover or SceneLayerKind.Image ? "#FFFFFF" : FirstColor(l);
                 if (hex != item.GlowHex)
                 {
                     item.GlowHex = hex;
@@ -628,17 +809,20 @@ public partial class FullscreenWindow
                 }
                 item.Glow.Color = item.GlowColor;
                 item.Glow.BlurRadius = 8 + 40 * glow;
+                item.Glow.ShadowDepth = 0;
                 item.Glow.Opacity = Math.Clamp(glow, 0, 1);
             }
             else
             {
-                if (l.ShadowColor != item.ShadowHex)
+                if (ShadowColorOf(l) is var shade && shade != item.ShadowHex)
                 {
-                    item.ShadowHex = l.ShadowColor;
-                    item.ShadowColor = ParseColor(l.ShadowColor);
+                    item.ShadowHex = shade;
+                    item.ShadowColor = ParseColor(shade);
                 }
                 item.Glow.Color = item.ShadowColor;
                 item.Glow.BlurRadius = l.ShadowBlur;
+                item.Glow.ShadowDepth = Math.Sqrt(l.ShadowX * l.ShadowX + l.ShadowY * l.ShadowY) * h / 1080;
+                item.Glow.Direction = (Math.Atan2(-l.ShadowY, l.ShadowX) * 180 / Math.PI + 360) % 360;
                 item.Glow.Opacity = shadow;
             }
             if (!ReferenceEquals(item.Host.Effect, item.Glow)) item.Host.Effect = item.Glow;
@@ -649,10 +833,10 @@ public partial class FullscreenWindow
         }
 
         var cornerAdd = pose.CornerAdd;
-        if (Math.Abs(cornerAdd) > 0.001 && item.Picture is not null)
+        if (Math.Abs(cornerAdd) > 0.001 && item.Picture is not null && !HasRim(l))
         {
             var r = Math.Clamp(l.CornerRadius + cornerAdd, 0, 0.5) * Math.Min(item.Width, item.Height);
-            item.Picture.Clip = new RectangleGeometry(new Rect(0, 0, item.Width, item.Height), r, r);
+            item.Cut!.Clip = new RectangleGeometry(new Rect(0, 0, item.Width, item.Height), r, r);
         }
     }
 

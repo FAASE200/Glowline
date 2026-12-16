@@ -238,7 +238,7 @@ static class LyricsStudioTests
     [Test]
     static void TemplatesStayInsideTheLimits()
     {
-        Assert.Equal(1, VisualizerTemplates.All.Count);
+        Assert.Equal(9, VisualizerTemplates.All.Select(t => t.Id).Distinct().Count());
         Assert.Equal("Lime", VisualizerTemplates.All[0].Id);
         foreach (var template in VisualizerTemplates.All)
         {
@@ -247,7 +247,7 @@ static class LyricsStudioTests
             LyricsStudioLimits.Normalize(v, IsHex);
             Assert.Equal(before, Snapshot(v));
             Assert.True(v.Enabled);
-            Assert.Equal(VisualizerBackgroundKind.Color, v.BackgroundKind);
+            Assert.True(v.BackgroundKind is VisualizerBackgroundKind.Color or VisualizerBackgroundKind.Cover && v.BackgroundFile.Length == 0);
             // Every call gives a fresh copy: changing one must not change the template.
             v.LyricsScale = 1;
             Assert.True(template.Create().LyricsScale > 1);
