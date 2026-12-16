@@ -195,7 +195,8 @@ public partial class FullscreenWindow
         foreach (var (key, _) in entries)
         {
             if (key == StackLyrics)
-                Add(key, "", Loc.T("VisualizerLyrics"), HueLyrics, SongMoments.All, _visualizerMenu == VisualizerMenuKind.Lyrics, true, stack: key, alwaysOn: true);
+                Add(key, "", Loc.T("VisualizerLyrics"), HueLyrics, SongMoments.All, _visualizerMenu == VisualizerMenuKind.Lyrics, !_flatLyricsHidden,
+                    Stage.Lyrics is not { } solid ? null : () => { solid.HideFlat = !solid.HideFlat; StageEdited(); BuilderValuesChanged(); }, stack: key, alwaysOn: true);
             else if (key == StackCredits)
                 Add(key, "", Loc.T("VisualizerCredits"), HueCredits, SongMoments.All, _visualizerMenu == VisualizerMenuKind.Credits, v.ShowCredits,
                     () => { SetCreditsVisible(!v.ShowCredits); LoadVisualizerMenu(); RebuildTimeline(); }, stack: key, alwaysOn: true);
@@ -204,7 +205,7 @@ public partial class FullscreenWindow
                 for (var i = Stage.Objects.Count - 1; i >= 0; i--)
                 {
                     var o = Stage.Objects[i];
-                    Add(o.Id, o.Kind == StageKind.Text ? "" : "", StageObjectName(o), HueStage, o.Moments, o.Id == _selectedStageId, o.Visible && Stage.Visible,
+                    Add(o.Id, StageGlyph(o), StageObjectName(o), HueStage, o.Moments, o.Id == _selectedStageId, o.Visible && Stage.Visible,
                         () => { o.Visible = !o.Visible; if (o.Visible) Stage.Visible = true; SyncScene(); StageEdited(); BuilderRefresh(structure: true); },
                         o.Locked, () => { o.Locked = !o.Locked; StageEdited(); UpdateStageSelection(); RebuildTimeline(); }, stack: key);
                 }
@@ -244,8 +245,16 @@ public partial class FullscreenWindow
         _ => "",
     };
 
-    static string StageObjectName(StageObject o) =>
-        o.Name.Length > 0 ? o.Name : o.Kind == StageKind.Text ? Loc.T("StageText") : StageShapeName(o.Shape);
+    static string StageObjectName(StageObject o) => o.Name.Length > 0 ? o.Name : StageKindName(o);
+
+    static string StageKindName(StageObject o) => o.Kind switch
+    {
+        StageKind.Text => Loc.T("StageText"),
+        StageKind.Lyrics => Loc.T("StageLyrics"),
+        _ => StageShapeName(o.Shape),
+    };
+
+    static string StageGlyph(StageObject o) => o.Kind switch { StageKind.Text => "\uE8D2", StageKind.Lyrics => "\uE8D6", _ => "\uF158" };
 
     FrameworkElement BuildRowLabel(string key, string glyph, string title, Color hue, bool selected, bool visible,
         Action? toggleVisible, bool locked, Action? toggleLock, string? stack)

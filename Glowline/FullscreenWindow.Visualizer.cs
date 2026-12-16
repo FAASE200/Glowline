@@ -910,7 +910,7 @@ public partial class FullscreenWindow
         _visualizerEditing = true;
         StartVisualizerUndo();
         LyricsHost.IsHitTestVisible = false;
-        VisualizerLyricsHandle.Visibility = Visibility.Visible;
+        VisualizerLyricsHandle.Visibility = _flatLyricsHidden ? Visibility.Collapsed : Visibility.Visible;
         VisualizerCreditsHandle.Visibility = Visibility.Visible;
         VisualizerBackgroundHit.IsHitTestVisible = true;
         HintText.Visibility = Visibility.Collapsed;

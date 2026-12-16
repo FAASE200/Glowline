@@ -250,4 +250,132 @@ static class StageTests
         Assert.True(lowered);
         Assert.Equal(StageQualityLevel.Still, StageQuality.Lower(StageQualityLevel.Low));
     }
+
+    // ---------------------------------------------------------------- 3D lyrics
+
+    static LrcLine Sung(params (double Time, string Text)[] words) =>
+        new() { Time = words[0].Time, Text = string.Concat(words.Select(w => w.Text)), Words = words.Select(w => new LrcWord { Time = w.Time, Text = w.Text }).ToList() };
+
+    static string Show(LrcLine line) =>
+        string.Concat(StageLyrics.Pieces(line, out _).Select(p => p.Text + (p.Gap ? "_" : "") + (p.Break ? "|" : "+")));
+
+    [Test]
+    static void ALyricLineSplitsIntoWhatLightsUpOnItsOwn()
+    {
+        Assert.Equal("Say_|you_|can't_|", Show(new LrcLine { Text = " Say  you can't " }));
+        Assert.Equal("es+pres+so_|now_|", Show(Sung((1, "es"), (1.2, "pres"), (1.4, "so "), (2, "now"))));
+        Assert.Equal("君|が|好|き。|だっ|て_|love_|", Show(new LrcLine { Text = "君が好き。だって love" }));
+        Assert.Equal("사랑해_|정말_|", Show(new LrcLine { Text = "사랑해 정말" }));
+        Assert.Equal(0, StageLyrics.Pieces(new LrcLine { Text = "  " }, out _).Count);
+    }
+
+    [Test]
+    static void RightToLeftWordsStayWhole()
+    {
+        var pieces = StageLyrics.Pieces(Sung((1, "حب"), (1.3, "يبي "), (2, "تعال")), out var rightToLeft);
+        Assert.True(rightToLeft);
+        Assert.Equal(2, pieces.Count);
+        Assert.Equal("حبيبي", pieces[0].Text);
+        Assert.Near(1, pieces[0].From);
+        StageLyrics.Pieces(new LrcLine { Text = "love" }, out rightToLeft);
+        Assert.True(!rightToLeft);
+    }
+
+    [Test]
+    static void EndlessLyricLinesAreCut()
+    {
+        Assert.True(StageLyrics.Pieces(new LrcLine { Text = string.Join(' ', Enumerable.Repeat("la", 5000)) }, out _).Count <= 80);
+        Assert.True(StageLyrics.Pieces(new LrcLine { Text = string.Concat(Enumerable.Repeat("\U0001F600", 400)) }, out _).Sum(p => p.Text.Length) <= 240);
+    }
+
+    [Test]
+    static void AWordIsSungLittleByLittle()
+    {
+        var p = StageLyrics.Pieces(Sung((10, "a "), (10.4, "b "), (30, "c")), out _);
+        Assert.Near(0, StageLyrics.Sung(p[0], 9));
+        Assert.Near(0.5, StageLyrics.Sung(p[0], 10.2));
+        Assert.Near(1, StageLyrics.Sung(p[0], 10.4));
+        // A long pause after a word does not stretch it.
+        Assert.Near(1, StageLyrics.Sung(p[1], 11.1));
+        Assert.Near(1, StageLyrics.Jump(p[0], 10.12));
+        Assert.Near(0, StageLyrics.Jump(p[0], 12));
+        // Without word times the whole line is lit at once and nothing jumps.
+        var whole = StageLyrics.Pieces(new LrcLine { Text = "a" }, out _)[0];
+        Assert.Near(1, StageLyrics.Sung(whole, 0));
+        Assert.Near(0, StageLyrics.Jump(whole, 0.1));
+        Assert.Near(1, StageLyrics.Lit(4, 4, 21, 20));
+        Assert.Near(1, StageLyrics.Lit(3, 4, 20, 20));
+        Assert.Near(0, StageLyrics.Lit(3, 4, 21, 20));
+        Assert.Near(0, StageLyrics.Lit(5, 4, 21, 20));
+    }
+
+    [Test]
+    static void LongLyricLinesFillEvenRowsAndAlwaysFit()
+    {
+        static (int[] Row, int Rows, double Fit) Wrap(double width, params double[] widths) =>
+            StageLyrics.Wrap(widths.Select(_ => new LyricPiece("a", double.NaN, double.NaN, true, true)).ToList(), widths, 0.2, width);
+        Assert.Equal("0,0,0", string.Join(',', Wrap(4, 1, 1, 1).Row));
+        // No lonely word in the last row.
+        Assert.Equal("0,0,1,1", string.Join(',', Wrap(4, 1, 1, 1, 1).Row));
+        Assert.Near(0.5, Wrap(4, 8).Fit);
+        var random = new Random(3);
+        for (var round = 0; round < 500; round++)
+        {
+            var widths = Enumerable.Range(0, random.Next(1, 40)).Select(_ => 0.05 + random.NextDouble() * 3).ToArray();
+            var width = 2 + random.NextDouble() * 10;
+            var (row, rows, fit) = Wrap(width, widths);
+            Assert.True(rows is >= 1 and <= StageLyrics.MaxRows && fit is > 0 and <= 1);
+            for (var r = 0; r < rows; r++)
+            {
+                var mine = widths.Where((_, i) => row[i] == r).ToArray();
+                Assert.True(mine.Length > 0 && (mine.Sum() + (mine.Length - 1) * 0.2) * fit <= width + 1e-3);
+            }
+        }
+    }
+
+    [Test]
+    static void LyricLinesComeAndGoWithoutJumps()
+    {
+        foreach (var motion in Enum.GetValues<StageLineMotion>())
+            for (var lines = 1; lines <= StageLimits.MaxLines; lines++)
+            {
+                var now = StageLyrics.Place(motion, 0, 0, lines, 0.4);
+                Assert.Near(1, now.Opacity);
+                Assert.True(now.Matrix.Translation.Length() < 1e-4f);
+                var (before, after) = StageLyrics.Around(lines);
+                Assert.Equal(lines, before + after + 1);
+                Assert.Near(0, StageLyrics.Place(motion, after + 1, -(after + 1), lines, 0.4).Opacity);
+                Assert.Near(0, StageLyrics.Place(motion, -before - 1, before + 1, lines, 0.4).Opacity);
+                for (var d = -6.0; d < 6; d += 0.01)
+                {
+                    var (a, b) = (StageLyrics.Place(motion, d, -d, lines, 0.4), StageLyrics.Place(motion, d + 0.01, -d - 0.01, lines, 0.4));
+                    Assert.True(Math.Abs(a.Opacity - b.Opacity) < 0.05 && a.Opacity is >= 0 and <= 1);
+                    Assert.True((a.Matrix.Translation - b.Matrix.Translation).Length() < 0.06);
+                }
+            }
+    }
+
+    [Test]
+    static void AStageKeepsOneLyricsObjectInsideItsLimits()
+    {
+        var s = new Stage3D();
+        s.Objects.Add(new StageObject
+        {
+            Kind = StageKind.Lyrics, Lines = 900, LineWidth = double.NaN, LineGap = -5, LineAlign = VisualizerTextAlign.Justify,
+            LineMotion = (StageLineMotion)77, SungColor = "red", SungGlow = 1e9, SungLift = double.PositiveInfinity, OtherLines = -1,
+        });
+        s.Objects.Add(new StageObject { Kind = StageKind.Lyrics });
+        s.Normalize(Hex, Font);
+        Assert.Equal(1, s.Objects.Count);
+        var o = s.Lyrics!;
+        Assert.Equal(StageLimits.MaxLines, o.Lines);
+        Assert.Near(StageLimits.LineWidth.Default, o.LineWidth);
+        Assert.Near(0, o.LineGap);
+        Assert.Equal(VisualizerTextAlign.Center, o.LineAlign);
+        Assert.Equal(StageLineMotion.Slide, o.LineMotion);
+        Assert.Equal("#FFFFFF", o.SungColor);
+        Assert.Near(4, o.SungGlow);
+        Assert.True(double.IsFinite(o.SungLift) && o.SungLift <= 1);
+        Assert.Near(0, o.OtherLines);
+    }
 }

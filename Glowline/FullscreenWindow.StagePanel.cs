@@ -22,7 +22,7 @@ public partial class FullscreenWindow
 
     StageSection _stageSection;
 
-    static bool StageSampleText(StagePreset preset) => preset.Key is "StageText" or "StageSongTitle" or "StageNeonText";
+    static bool StageSampleText(StagePreset preset) => preset.Key is "StageText" or "StageSongTitle" or "StageNeonText" or "StageLyrics";
 
     void ShowStageSection(StageSection section)
     {
@@ -103,8 +103,12 @@ public partial class FullscreenWindow
                     o.Scale *= o.Kind == StageKind.Text ? (key == "StageSongTitle" ? 1.45 : 2.3) : 1.7;
                     var text = o.Kind == StageKind.Text ? (key == "StageSongTitle" ? Loc.T("StageSampleTitle") : "Aa") : "";
                     if (o.SpinY != 0 && o.RotationY == 0) o.RotationY = 24;
-                    var item = new StageItem(o, key, () => StageMesh.For(o, text), StageMath.World(o, LayerPose.Neutral, 0, still: true), (float)o.Glow, 1);
-                    renderer.Render(stage, StageMath.Camera(stage, (double)width / height, 0, 0, still: true), new[] { item });
+                    if (o.Kind == StageKind.Lyrics) (o.Scale, o.OtherLines, o.LineGap) = (2.1, 0.6, 0.15);
+                    var world = StageMath.World(o, LayerPose.Neutral, 0, still: true);
+                    IReadOnlyList<StageItem> items = o.Kind == StageKind.Lyrics
+                        ? LyricStage.Sample(o, "La la la/La la/La la la".Split('/').Select(t => new LrcLine { Text = t }).ToList(), 1, world)
+                        : new[] { new StageItem(o, key, () => StageMesh.For(o, text), world, (float)o.Glow, 1) };
+                    renderer.Render(stage, StageMath.Camera(stage, (double)width / height, 0, 0, still: true), items);
                     var picture = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, renderer.Read(), width * 4);
                     picture.Freeze();
                     result.Add((key, picture));
@@ -348,7 +352,39 @@ public partial class FullscreenWindow
         void Edited() => StageEdited();
         BuildNameBox(host, () => o.Name, name => o.Name = name);
 
-        if (o.Kind == StageKind.Text)
+        void Weights() => VizSegments(host, "VisualizerWeight", new (string, object)[]
+        {
+            ("Light", WeightSample(FontWeights.Light)), ("Normal", WeightSample(FontWeights.Normal)), ("Medium", WeightSample(FontWeights.Medium)),
+            ("SemiBold", WeightSample(FontWeights.SemiBold)), ("Bold", WeightSample(FontWeights.Bold)), ("Black", WeightSample(FontWeights.Black)),
+        }, 6, () => o.Weight, v => { o.Weight = v; Edited(); });
+
+        if (o.Kind == StageKind.Lyrics)
+        {
+            host.Children.Add(VizHint("StageLyricsHint"));
+            VizSwitch(host, "StageHideFlat", () => o.HideFlat, v => { o.HideFlat = v; Edited(); });
+            VizSegments(host, "StageLineMotion", new (StageLineMotion, object)[]
+            {
+                (StageLineMotion.Slide, Loc.T("StageLineSlide")), (StageLineMotion.Tunnel, Loc.T("StageLineTunnel")),
+                (StageLineMotion.Drum, Loc.T("StageLineDrum")), (StageLineMotion.Cut, Loc.T("StageLineCut")),
+            }, 2, () => o.LineMotion, v => { o.LineMotion = v; Edited(); });
+            VizSegments(host, "StageLines", Enumerable.Range(1, StageLimits.MaxLines).Select(n => (n, (object)n.ToString(CultureInfo.CurrentCulture))).ToArray(),
+                StageLimits.MaxLines, () => o.Lines, v => { o.Lines = v; Edited(); });
+            VizSlider(host, "StageOtherLines", 0, 100, () => o.OtherLines * 100, v => { o.OtherLines = v / 100; Edited(); }, Percent);
+            VizSlider(host, "StageLineGap", 0, 200, () => o.LineGap * 100, v => { o.LineGap = Math.Round(v) / 100; Edited(); }, v => Math.Round(v).ToString("0", CultureInfo.CurrentCulture));
+            VizSlider(host, "StageLineWidth", 200, 1200, () => o.LineWidth * 100, v => { o.LineWidth = Math.Round(v / 10) / 10; Edited(); }, v => (v / 100).ToString("0.0", CultureInfo.CurrentCulture));
+
+            host.Children.Add(DockHeading("StageSungTitle"));
+            DockColor(host, "StageSungColor", () => o.SungColor, hex => { o.SungColor = hex; Edited(); });
+            VizSlider(host, "StageSungGlow", 0, 400, () => o.SungGlow * 100, v => { o.SungGlow = v / 100; Edited(); }, Percent);
+            VizSlider(host, "StageSungLift", 0, 100, () => o.SungLift * 100, v => { o.SungLift = v / 100; Edited(); }, Percent);
+
+            host.Children.Add(DockHeading("StageLetters"));
+            BuildFontPicker(host, () => o.Font, font => { o.Font = font; Edited(); });
+            Weights();
+            VizSegments(host, "VisualizerAlign", AlignOptions(), 3, () => o.LineAlign, v => { o.LineAlign = v; Edited(); });
+            VizSegments(host, "VisualizerCase", CaseOptions(), 3, () => o.Case, v => { o.Case = v; Edited(); });
+        }
+        else if (o.Kind == StageKind.Text)
         {
             host.Children.Add(VizLabel("SceneText"));
             var box = MakeTextBox(false, StageLimits.MaxTextLength);
@@ -362,11 +398,7 @@ public partial class FullscreenWindow
             host.Children.Add(box);
             host.Children.Add(VizHint("VisualizerCreditsFormatHint"));
             BuildFontPicker(host, () => o.Font, font => { o.Font = font; Edited(); });
-            VizSegments(host, "VisualizerWeight", new (string, object)[]
-            {
-                ("Light", WeightSample(FontWeights.Light)), ("Normal", WeightSample(FontWeights.Normal)), ("Medium", WeightSample(FontWeights.Medium)),
-                ("SemiBold", WeightSample(FontWeights.SemiBold)), ("Bold", WeightSample(FontWeights.Bold)), ("Black", WeightSample(FontWeights.Black)),
-            }, 6, () => o.Weight, v => { o.Weight = v; Edited(); });
+            Weights();
             VizSegments(host, "VisualizerCase", CaseOptions(), 3, () => o.Case, v => { o.Case = v; Edited(); });
         }
         else
@@ -379,9 +411,9 @@ public partial class FullscreenWindow
             });
             VizSwitch(host, "StageWearCover", () => o.Cover, v => { o.Cover = v; Edited(); });
         }
-        if (o.Kind == StageKind.Text || o.Shape is StageShape.Star or StageShape.Heart or StageShape.Card or StageShape.Disc or StageShape.Torus)
+        if (o.Kind != StageKind.Shape || o.Shape is StageShape.Star or StageShape.Heart or StageShape.Card or StageShape.Disc or StageShape.Torus)
             VizSlider(host, "StageDepth", 2, 150, () => o.Depth * 100, v => { o.Depth = Math.Round(v) / 100; Edited(); }, v => Math.Round(v).ToString("0", CultureInfo.CurrentCulture));
-        if (o.Kind == StageKind.Text || o.Shape is StageShape.Cube or StageShape.Star or StageShape.Heart or StageShape.Card or StageShape.Disc or StageShape.Cylinder)
+        if (o.Kind != StageKind.Shape || o.Shape is StageShape.Cube or StageShape.Star or StageShape.Heart or StageShape.Card or StageShape.Disc or StageShape.Cylinder)
             VizSlider(host, "StageBevel", 0, 100, () => o.Bevel * 100, v => { o.Bevel = Math.Round(v) / 100; Edited(); }, Percent);
 
         host.Children.Add(DockHeading("StageMaterial"));
@@ -415,6 +447,6 @@ public partial class FullscreenWindow
         VizSlider(host, "StageBob", 0, 100, () => o.Bob * 100, v => { o.Bob = v / 100; Edited(); }, Percent);
 
         BuildReactions(host, o.Reactions, StageReactionTargets, Edited);
-        BuildElementActions(host, () => DuplicateStageObject(o.Id), () => DeleteStageObject(o.Id));
+        BuildElementActions(host, o.Kind == StageKind.Lyrics ? null : () => DuplicateStageObject(o.Id), () => DeleteStageObject(o.Id));
     }
 }

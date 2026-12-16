@@ -503,7 +503,7 @@ public partial class FullscreenWindow
         }
         else if (SelectedStageObject is { } o)
         {
-            (glyph, title) = (o.Kind == StageKind.Text ? "" : "", o.Kind == StageKind.Text ? Loc.T("StageText") : StageShapeName(o.Shape));
+            (glyph, title) = (StageGlyph(o), StageKindName(o));
             BuildControls(_dockLoaders, () => BuildStageInspector(DirectorInspectorBody, o));
         }
         else

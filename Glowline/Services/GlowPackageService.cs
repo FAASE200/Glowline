@@ -958,6 +958,19 @@ public static class GlowPackageService
             Str(sb, "case", o.Case.ToString()); sb.Append(',');
             Str(sb, "shape", o.Shape.ToString()); sb.Append(',');
             Bool(sb, "cover", o.Cover); sb.Append(',');
+            if (o.Kind == StageKind.Lyrics)
+            {
+                Num(sb, "lines", o.Lines); sb.Append(',');
+                Num(sb, "lineWidth", o.LineWidth); sb.Append(',');
+                Num(sb, "lineGap", o.LineGap); sb.Append(',');
+                Str(sb, "lineAlign", o.LineAlign.ToString()); sb.Append(',');
+                Str(sb, "lineMotion", o.LineMotion.ToString()); sb.Append(',');
+                Num(sb, "otherLines", o.OtherLines); sb.Append(',');
+                Str(sb, "sungColor", o.SungColor); sb.Append(',');
+                Num(sb, "sungGlow", o.SungGlow); sb.Append(',');
+                Num(sb, "sungLift", o.SungLift); sb.Append(',');
+                Bool(sb, "hideFlat", o.HideFlat); sb.Append(',');
+            }
             Num(sb, "depth", o.Depth); sb.Append(',');
             Num(sb, "bevel", o.Bevel); sb.Append(',');
             Str(sb, "finish", o.Finish.ToString()); sb.Append(',');
@@ -1032,6 +1045,21 @@ public static class GlowPackageService
             o.Case = GetEnum(item, "case", o.Case);
             o.Shape = GetEnum(item, "shape", o.Shape);
             o.Cover = GetBool(item, "cover", false);
+            if (o.Kind == StageKind.Lyrics)
+            {
+                if (s.Lyrics is not null) throw new InvalidDataException("A 3D stage may have the lyrics only once.");
+                o.Lines = (int)GetIntInRange(item, "lines", 1, StageLimits.MaxLines, StageLimits.DefaultLines);
+                o.LineWidth = InRange(item, "lineWidth", StageLimits.LineWidth);
+                o.LineGap = InRange(item, "lineGap", StageLimits.LineGap);
+                o.LineAlign = GetEnum(item, "lineAlign", o.LineAlign);
+                if (o.LineAlign == VisualizerTextAlign.Justify) throw new InvalidDataException("3D lyrics cannot be justified.");
+                o.LineMotion = GetEnum(item, "lineMotion", o.LineMotion);
+                o.OtherLines = InRange(item, "otherLines", StageLimits.OtherLines);
+                o.SungColor = GetColor(item, "sungColor", o.SungColor);
+                o.SungGlow = InRange(item, "sungGlow", StageLimits.SungGlow);
+                o.SungLift = InRange(item, "sungLift", StageLimits.SungLift);
+                o.HideFlat = GetBool(item, "hideFlat", true);
+            }
             o.Depth = InRange(item, "depth", StageLimits.Depth);
             o.Bevel = InRange(item, "bevel", StageLimits.Bevel);
             o.Finish = GetEnum(item, "finish", o.Finish);

@@ -24,6 +24,8 @@ public sealed class StageMesh
     public float[] Corners => _corners.ToArray();
     public uint[] Triangles => _triangles.ToArray();
     public int TriangleCount => _triangles.Count / 3;
+    /// <summary>How much memory it takes, in numbers of 4 bytes.</summary>
+    public int Size => _corners.Count + _triangles.Count;
     public Vector3 Min { get; private set; } = new(float.MaxValue);
     public Vector3 Max { get; private set; } = new(float.MinValue);
     public bool IsEmpty => _triangles.Count == 0;
@@ -41,8 +43,9 @@ public sealed class StageMesh
 
     void Quad(uint a, uint b, uint c, uint d) { Triangle(a, b, c); Triangle(a, c, d); }
 
-    public static StageMesh For(StageObject o, string text) => o.Kind == StageKind.Text
-        ? Text(text, o.Font, o.Weight, (float)o.Depth, (float)o.Bevel)
+    /// <param name="font">The font of letters that don't choose their own.</param>
+    public static StageMesh For(StageObject o, string text, FontFamily? font = null) => o.Kind == StageKind.Text
+        ? Text(text, o.Font.Length > 0 || font is null ? new FontFamily(o.Font.Length > 0 ? o.Font : "Segoe UI") : font, o.Weight, (float)o.Depth, (float)o.Bevel)
         : Shape(o.Shape, (float)o.Depth, (float)o.Bevel);
 
     public static StageMesh Shape(StageShape shape, float depth, float bevel) => shape switch
@@ -65,19 +68,35 @@ public sealed class StageMesh
     // Solid letters
 
     /// <summary>Solid letters: the outline comes from the font, overlaps are merged and the edges are rounded.</summary>
-    public static StageMesh Text(string text, string font, string weight, float depth, float bevel)
+    public static StageMesh Text(string text, FontFamily font, string weight, float depth, float bevel)
     {
-        const double em = 100;
         if (string.IsNullOrWhiteSpace(text)) return new StageMesh();
-        var formatted = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-            new Typeface(new FontFamily(font.Length > 0 ? font : "Segoe UI"), FontStyles.Normal, WeightOf(weight), FontStretches.Normal),
-            em, Brushes.Black, 1);
-        var flat = formatted.BuildGeometry(new System.Windows.Point(0, 0))?.GetFlattenedPathGeometry(0.15, ToleranceType.Absolute);
+        var flat = Lay(text, Face(font, weight)).BuildGeometry(new System.Windows.Point(0, 0))?.GetFlattenedPathGeometry(0.15, ToleranceType.Absolute);
         if (flat is null || flat.Bounds.IsEmpty) return new StageMesh();
-        var cx = (flat.Bounds.Left + flat.Bounds.Right) / 2;
-        var cy = (flat.Bounds.Top + flat.Bounds.Bottom) / 2;
-        var fit = Math.Min(1, MaxTextWidth / Math.Max(0.01, flat.Bounds.Width / em));
+        var middle = new System.Windows.Point((flat.Bounds.Left + flat.Bounds.Right) / 2, (flat.Bounds.Top + flat.Bounds.Bottom) / 2);
+        return Letters(flat, middle, Math.Min(1, MaxTextWidth / Math.Max(0.01, flat.Bounds.Width / em)), weight, depth, bevel, rings: 3);
+    }
 
+    /// <summary>One word of the lyrics: it starts at 0 and stands on its base line, so words make a row. Lighter than a title.</summary>
+    public static StageMesh Word(string text, Typeface face, string weight, float depth, float bevel)
+    {
+        var laid = Lay(text, face);
+        var flat = laid.BuildGeometry(new System.Windows.Point(0, 0))?.GetFlattenedPathGeometry(0.3, ToleranceType.Absolute);
+        return flat is null || flat.Bounds.IsEmpty ? new StageMesh() : Letters(flat, new System.Windows.Point(0, laid.Baseline), 1, weight, depth, bevel, rings: 2);
+    }
+
+    /// <summary>How far a text reaches, in letter sizes, spaces included.</summary>
+    public static float Advance(string text, Typeface face) => (float)(Lay(text, face).WidthIncludingTrailingWhitespace / em);
+
+    public static Typeface Face(FontFamily font, string weight) => new(font, FontStyles.Normal, WeightOf(weight), FontStretches.Normal);
+
+    const double em = 100;
+
+    static FormattedText Lay(string text, Typeface face) => new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, em, Brushes.Black, 1);
+
+    static StageMesh Letters(PathGeometry flat, System.Windows.Point origin, double fit, string weight, float depth, float bevel, int rings)
+    {
+        var (cx, cy) = (origin.X, origin.Y);
         var tess = new Tess();
         foreach (var figure in flat.Figures)
         {
@@ -108,7 +127,7 @@ public sealed class StageMesh
         }
         // A thin letter cannot hold a wide round edge.
         var room = weight switch { "Light" => 0.016f, "Normal" => 0.026f, "Medium" => 0.032f, "SemiBold" => 0.038f, _ => 0.046f };
-        return Extrude(contours, Math.Max(0.02f, depth) * (float)fit, bevel * room * (float)fit, rings: 3);
+        return Extrude(contours, Math.Max(0.02f, depth) * (float)fit, bevel * room * (float)fit, rings);
     }
 
     static FontWeight WeightOf(string weight) => weight switch

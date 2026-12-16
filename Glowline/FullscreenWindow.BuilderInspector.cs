@@ -82,14 +82,16 @@ public partial class FullscreenWindow
         BuildElementActions(host, () => DuplicateSceneLayer(l.Id), () => DeleteSceneLayer(l.Id));
     }
 
-    void BuildElementActions(Panel host, Action copy, Action remove)
+    /// <param name="copy">Null when there can be only one of it.</param>
+    void BuildElementActions(Panel host, Action? copy, Action remove)
     {
-        var actions = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(0, 22, 0, 0) };
+        var actions = new System.Windows.Controls.Primitives.UniformGrid { Columns = copy is null ? 1 : 2, Margin = new Thickness(0, 22, 0, 0) };
         var duplicate = new Button { Content = Loc.T("SceneDuplicate"), Margin = new Thickness(0, 0, 3, 0), Padding = new Thickness(8, 8, 8, 8), Style = (Style)FindResource("SettingsAction") };
         var delete = new Button { Content = Loc.T("SceneDelete"), Margin = new Thickness(3, 0, 0, 0), Padding = new Thickness(8, 8, 8, 8), Style = (Style)FindResource("SettingsAction") };
-        duplicate.Click += (_, __) => copy();
+        duplicate.Click += (_, __) => copy?.Invoke();
         delete.Click += (_, __) => remove();
-        actions.Children.Add(duplicate);
+        if (copy is null) delete.Margin = new Thickness(0);
+        else actions.Children.Add(duplicate);
         actions.Children.Add(delete);
         host.Children.Add(actions);
     }

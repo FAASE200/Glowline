@@ -1,6 +1,6 @@
 # Glowline Director: plan
 
-Date: 2026-12-15. Base: Glowline 1.0.2 (`75c52c7`). Status: **step 1 passed (2026-12-15); step 2 not started, no app code changed.**
+Date: 2026-12-15. Base: Glowline 1.0.2 (`75c52c7`). Status: **steps 1, 2, 3 and 5 done (2026-12-15); next: step 4 (`.glb` models).**
 
 **Goal:** turn the design editor into Glowline Director, a real stage with 3D text, 3D models, 3D lyrics, lights and a camera that moves with the song.
 
@@ -95,7 +95,15 @@ Throwaway app, RTX 3050 Laptop, 1920×1080 at 165 Hz, 4x antialiasing, shadows a
 - 3D quality belongs to the computer, not to the design. Automatic is the default: it reads the card, times a hidden test picture once and steps down by itself if the card falls behind while playing.
 - Designs with 3D or timed elements are exported as `.glow` schema 2, so 1.0.2 and older refuse them with a clear message. The rest stay in schema 1.
 - Measured here (RTX 3050 6GB Laptop, 1920x1080 at 165 Hz): Ultra, 0.6 to 1.4 ms of the card per picture, 82 pictures per second, about half of one processor core for the whole app.
-- Not done yet: 3D lyrics, `.glb` models, shots with transitions, multi-select, new built-in 3D designs. Not tested: integrated graphics, AMD, two monitors, sleep and wake, remote desktop.
+- Not done yet: `.glb` models, shots with transitions, multi-select, new built-in 3D designs. Not tested: integrated graphics, AMD, two monitors, sleep and wake, remote desktop.
+
+## Step 3: 3D lyrics, done (2026-12-15)
+
+- The lyrics are one more object of the stage (only one per design), so they take its materials, light, camera, place, reactions and parts of the song. Time, splitting, rows and places are in `StageLyrics.cs` (Core, with tests); the letters and the moment in `Rendering/Stage/LyricStage.cs`.
+- The color crosses each word as it is sung, and the word jumps forward. Songs without word times light the whole line. Four changes of line: slide, tunnel, drum and cut. 1 to 5 lines.
+- Letters are made on their own thread, two lines ahead. The flat lyrics step aside only when the solid ones are ready, and come back when the lyrics aren't synced, the 3D quality is a still picture or the card fails.
+- Checked with made-up verses in Latin, Cyrillic, Japanese, Chinese, Korean and Arabic (right to left). At double speed: 82 pictures per second, longest wait between two pictures 19 to 31 ms, 0.6 to 1.1 ms of the card.
+- Not in 3D: backing vocals, romanized text, translation, page mode, marker and clicking a line to jump to it.
 
 ## Limits and safety
 

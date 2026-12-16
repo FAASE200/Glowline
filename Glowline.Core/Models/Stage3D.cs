@@ -1,10 +1,12 @@
 namespace Glowline.Models;
 
 // Saved as numbers: new values go at the end.
-public enum StageKind { Text, Shape }
+public enum StageKind { Text, Shape, Lyrics }
 public enum StageShape { Cube, Sphere, Torus, Cylinder, Cone, Capsule, Gem, Star, Heart, Card, Disc, Knot }
 public enum StageFinish { Matte, Plastic, Metal, Chrome, Neon, Glass }
 public enum StageLight { Studio, Sunset, Neon, Ice, Soft }
+/// <summary>How one lyric line gives way to the next.</summary>
+public enum StageLineMotion { Slide, Tunnel, Drum, Cut }
 public enum StageCameraMove { Still, Sway, Orbit, Push, Drift }
 
 /// <summary>
@@ -27,6 +29,15 @@ public static class StageLimits
     public static readonly StudioRange Spin = new(-180, 180, 0);
     public static readonly StudioRange Sway = new(0, 1, 0);
 
+    // 3D lyrics.
+    public const int MaxLines = 5;
+    public const int DefaultLines = 3;
+    public static readonly StudioRange LineWidth = new(2, 12, 6.5);
+    public static readonly StudioRange LineGap = new(0, 2, 0.35);
+    public static readonly StudioRange SungGlow = new(0, 4, 0.6);
+    public static readonly StudioRange SungLift = new(0, 1, 0.4);
+    public static readonly StudioRange OtherLines = new(0, 1, 0.45);
+
     public static readonly StudioRange Fov = new(15, 90, 40);
     public static readonly StudioRange Distance = new(2, 20, 6.2);
     public static readonly StudioRange Yaw = new(-180, 180, 0);
@@ -39,7 +50,7 @@ public static class StageLimits
     public static readonly StudioRange Order = new(-1000, 1000, -1);
 }
 
-/// <summary>One thing on the 3D stage: solid letters or a solid shape, which may wear the song's cover.</summary>
+/// <summary>One thing on the 3D stage: solid letters, a solid shape (which may wear the song's cover) or the lyrics.</summary>
 public sealed class StageObject
 {
     public string Id { get; set; } = SceneLayer.NewId();
@@ -58,6 +69,22 @@ public sealed class StageObject
     public StageShape Shape { get; set; } = StageShape.Cube;
     /// <summary>The shape wears the song's cover.</summary>
     public bool Cover { get; set; }
+
+    // Lyrics (one object per stage): the synced lines of the song, lit word by word.
+    public int Lines { get; set; } = StageLimits.DefaultLines;
+    /// <summary>Longer lines continue below.</summary>
+    public double LineWidth { get; set; } = StageLimits.LineWidth.Default;
+    public double LineGap { get; set; } = StageLimits.LineGap.Default;
+    public VisualizerTextAlign LineAlign { get; set; } = VisualizerTextAlign.Center;
+    public StageLineMotion LineMotion { get; set; } = StageLineMotion.Slide;
+    /// <summary>How visible the lines around the current one are.</summary>
+    public double OtherLines { get; set; } = StageLimits.OtherLines.Default;
+    public string SungColor { get; set; } = "#FFFFFF";
+    public double SungGlow { get; set; } = StageLimits.SungGlow.Default;
+    /// <summary>How much a word jumps forward as it is sung.</summary>
+    public double SungLift { get; set; } = StageLimits.SungLift.Default;
+    /// <summary>The flat lyrics step aside while these are shown.</summary>
+    public bool HideFlat { get; set; } = true;
 
     /// <summary>How thick letters and flat shapes are.</summary>
     public double Depth { get; set; } = StageLimits.Depth.Default;
@@ -110,6 +137,15 @@ public sealed class StageObject
         if (!Enum.IsDefined(Shape)) Shape = StageShape.Cube;
         if (!Enum.IsDefined(Finish)) Finish = StageFinish.Plastic;
         Color = isHexColor(Color) ? Color : "#FFFFFF";
+        Lines = Math.Clamp(Lines, 1, StageLimits.MaxLines);
+        LineWidth = StageLimits.LineWidth.Clamp(LineWidth);
+        LineGap = StageLimits.LineGap.Clamp(LineGap);
+        if (LineAlign is not (VisualizerTextAlign.Left or VisualizerTextAlign.Center or VisualizerTextAlign.Right)) LineAlign = VisualizerTextAlign.Center;
+        if (!Enum.IsDefined(LineMotion)) LineMotion = StageLineMotion.Slide;
+        OtherLines = StageLimits.OtherLines.Clamp(OtherLines);
+        SungColor = isHexColor(SungColor) ? SungColor : "#FFFFFF";
+        SungGlow = StageLimits.SungGlow.Clamp(SungGlow);
+        SungLift = StageLimits.SungLift.Clamp(SungLift);
         Depth = StageLimits.Depth.Clamp(Depth);
         Bevel = StageLimits.Bevel.Clamp(Bevel);
         Roughness = StageLimits.Unit.Clamp(Roughness);
@@ -164,6 +200,10 @@ public sealed class Stage3D
 
     public bool HasObjects => Objects.Count > 0;
 
+    /// <summary>The lyrics of the stage, if it has them (never more than one).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public StageObject? Lyrics => Objects.FirstOrDefault(o => o.Kind == StageKind.Lyrics);
+
     public Stage3D Clone()
     {
         var copy = (Stage3D)MemberwiseClone();
@@ -178,6 +218,7 @@ public sealed class Stage3D
         foreach (var o in (Objects ?? new List<StageObject>()).Where(o => o is not null).Take(StageLimits.MaxObjects))
         {
             if (!o.Normalize(isHexColor, cleanFont)) continue;
+            if (o.Kind == StageKind.Lyrics && kept.Any(k => k.Kind == StageKind.Lyrics)) continue;
             if (!ids.Add(o.Id)) { o.Id = SceneLayer.NewId(); ids.Add(o.Id); }
             kept.Add(o);
         }

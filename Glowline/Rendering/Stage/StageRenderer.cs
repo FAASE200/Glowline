@@ -16,7 +16,10 @@ using static Vortice.Direct3D11.D3D11;
 namespace Glowline.Rendering.Stage;
 
 /// <summary>One object ready to draw: its body, its place and how visible it is now.</summary>
-public readonly record struct StageItem(StageObject Object, string MeshKey, Func<StageMesh> Build, Matrix4x4 World, float Glow, float Opacity);
+public readonly record struct StageItem(StageObject Object, string MeshKey, Func<StageMesh> Build, Matrix4x4 World, float Glow, float Opacity, StageSung Lit = default);
+
+/// <summary>The part of a word that is already sung: another color up to a point along the word.</summary>
+public readonly record struct StageSung(Vector3 Color, float Amount, float Edge, float Slope, float Glow);
 
 /// <summary>
 /// Draws the 3D stage into a BGRA picture with premultiplied alpha, so it can sit between flat layers.
@@ -28,7 +31,7 @@ public sealed class StageRenderer : IDisposable
     struct Data
     {
         public Matrix4x4 World, ViewProjection, LightViewProjection;
-        public Vector4 Cam, Light, LightColor, BaseMetal, Surface, Wear, Sky, Ground, Key, Side, Rim, KeyDir, SideDir, RimDir;
+        public Vector4 Cam, Light, LightColor, BaseMetal, Surface, Wear, Sky, Ground, Key, Side, Rim, KeyDir, SideDir, RimDir, Sung;
     }
 
     sealed class Body : IDisposable
@@ -275,6 +278,12 @@ public sealed class StageRenderer : IDisposable
         return hex.Length == 7 ? new Vector4(Channel(hex, 1), Channel(hex, 3), Channel(hex, 5), w) : new Vector4(1, 1, 1, w);
     }
 
+    public static Vector3 Light(string hex)
+    {
+        var c = Linear(hex);
+        return new Vector3(c.X, c.Y, c.Z);
+    }
+
     static (float Roughness, float Metal, float Glow) FinishOf(StageObject o)
     {
         var r = (float)o.Roughness;
@@ -345,7 +354,8 @@ public sealed class StageRenderer : IDisposable
         data.World = item.World;
         data.BaseMetal = Linear(item.Object.Color, metal);
         data.Surface = new(roughness, glow + item.Glow, item.Opacity, item.Object.Finish == StageFinish.Glass ? 1 : 0);
-        data.Wear = new(item.Object.Cover && item.Object.Kind == StageKind.Shape && _coverSrv is not null ? 1 : 0, 0, 0, 0);
+        data.Wear = new(item.Object.Cover && item.Object.Kind == StageKind.Shape && _coverSrv is not null ? 1 : 0, item.Lit.Amount, item.Lit.Edge, item.Lit.Slope);
+        data.Sung = new(item.Lit.Color, item.Lit.Glow);
         _c.UpdateSubresource(data, _data);
         _c.IASetVertexBuffer(0, body.Corners!, StageMesh.Stride * 4);
         _c.IASetIndexBuffer(body.Triangles!, Format.R32_UInt, 0);
@@ -440,7 +450,7 @@ public sealed class StageRenderer : IDisposable
         }
         _clear.Sort((a, b) => b.Distance.CompareTo(a.Distance));
         // A few spare bodies make blinking objects and undo instant.
-        if (_bodies.Count > items.Count + 12)
+        if (_bodies.Count > items.Count + 40)
             foreach (var key in _bodies.Where(p => !p.Value.Used).Select(p => p.Key).ToList())
             {
                 _bodies[key].Dispose();

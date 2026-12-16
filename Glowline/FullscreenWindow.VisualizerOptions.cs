@@ -129,7 +129,7 @@ public partial class FullscreenWindow
             ? ParseColor(Visualizer.LyricsHighlightColor)
             : ink;
 
-    static string CaseText(string text, VisualizerTextCase textCase) => textCase switch
+    internal static string CaseText(string text, VisualizerTextCase textCase) => textCase switch
     {
         VisualizerTextCase.Upper => text.ToUpper(CultureInfo.CurrentCulture),
         VisualizerTextCase.Lower => text.ToLower(CultureInfo.CurrentCulture),

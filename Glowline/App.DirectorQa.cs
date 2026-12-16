@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -114,6 +115,134 @@ public partial class App
         window.DebugSetStage(new Stage3D());
         window.DebugSetVisualizer(false, null, editing: false);
         await Task.Delay(400);
+    }
+
+    /// <summary>Made-up verses, with a time for every word when asked.</summary>
+    static IReadOnlyList<LrcLine> DemoLyrics(bool timed, params string[] verses) => verses.Select((verse, i) =>
+    {
+        var start = 2 + i * 2.4;
+        var words = verse.Split(' ');
+        return new LrcLine
+        {
+            Time = start, Text = verse,
+            Words = timed ? words.Select((w, k) => new LrcWord { Time = start + k * 1.9 / words.Length, Text = w + " " }).ToList() : null,
+        };
+    }).ToList();
+
+    static async Task SnapshotLyrics3DAsync(FullscreenWindow window, string dir)
+    {
+        void Shot(string name)
+        {
+            using (window.DebugStillStage())
+            {
+                window.UpdateLayout();
+                SnapshotWindow(window, Path.Combine(dir, $"lyrics3d-{name}.png"), Colors.Black);
+            }
+            Log.Write($"lyrics3d {name}: flat hidden={window.DebugFlatLyricsHidden} {window.DebugStage()}");
+        }
+
+        var english = DemoLyrics(true, "Paper boats are sailing home", "Over rooftops made of light", "Every window hums a little tune for anyone still walking in the rain tonight",
+            "Hold the lantern", "Count the sparks", "Morning keeps a chair for you", "Paper boats are sailing home", "Nobody is late", "Here we go");
+        var lines = english;
+        var position = 9.0;
+        window.DebugStageLyrics(() => (lines, position));
+        window.DebugSetVisualizer(true, "", editing: false);
+        window.DebugEditVisualizer(v => v.Layers.Clear());
+        window.DebugResize(1600, 900);
+
+        static Stage3D Scene(Action<StageObject>? more = null)
+        {
+            var stage = new Stage3D();
+            var o = new StageObject { Name = "Lyrics", Kind = StageKind.Lyrics, Weight = "Bold", Color = "#8E97B8", SungColor = "#FFB638", Roughness = 0.3, Depth = 0.2, Sway = 0.15 };
+            more?.Invoke(o);
+            stage.Objects.Add(o);
+            return stage;
+        }
+
+        window.DebugSetStage(Scene());
+        await Task.Delay(1500);
+        foreach (var (at, name) in new[] { (0.5, "intro"), (3.0, "slide"), (4.7, "change"), (7.9, "long") })
+        {
+            position = at;
+            await Task.Delay(1100);
+            Shot(name);
+        }
+        position = 10.1;
+        foreach (var motion in Enum.GetValues<StageLineMotion>())
+        {
+            window.DebugSetStage(Scene(o => { o.LineMotion = motion; o.Lines = motion == StageLineMotion.Cut ? 1 : 5; o.Scale = motion == StageLineMotion.Cut ? 1.6 : 1; }));
+            await Task.Delay(900);
+            Shot("motion-" + motion.ToString().ToLowerInvariant());
+        }
+        foreach (var finish in Enum.GetValues<StageFinish>())
+        {
+            window.DebugSetStage(Scene(o => { o.Finish = finish; o.Lines = 3; o.Scale = 1.2; o.RotationY = -18; }));
+            await Task.Delay(700);
+            Shot("finish-" + finish.ToString().ToLowerInvariant());
+        }
+
+        position = 5.4;
+        window.DebugSetStage(Scene());
+        foreach (var (name, timed, verses) in new[]
+        {
+            ("japanese", false, new[] { "紙の舟が帰る", "屋根の上の光の中を、ゆっくりと進んでいく。だれもいない夜の町", "歌が聞こえる" }),
+            ("chinese", false, new[] { "纸船慢慢回家", "穿过屋顶上的灯光", "窗户轻轻唱歌" }),
+            ("korean", true, new[] { "종이배가 집으로 가네", "지붕 위 불빛을 지나", "창문이 노래하네" }),
+            ("russian", true, new[] { "Бумажный кораблик плывёт домой", "Над крышами из света", "Окно тихонько поёт" }),
+            ("arabic", true, new[] { "قارب من ورق يعود", "فوق سطوح من نور", "نافذة تغني" }),
+            ("spanish", true, new[] { "¿Quién dejó la luz?", "Barquitos de papel, ¡volvé, mañana!", "Ñandú y pingüino" }),
+        })
+        {
+            lines = DemoLyrics(timed, verses);
+            await Task.Delay(900);
+            Shot(name);
+        }
+
+        // While the song plays: the pace, and one picture in the middle of a change of line.
+        lines = english;
+        foreach (var motion in new[] { StageLineMotion.Slide, StageLineMotion.Tunnel, StageLineMotion.Drum })
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            window.DebugStageLyrics(() => (lines, clock.Elapsed.TotalSeconds * 2));
+            window.DebugSetStage(Scene(o => { o.LineMotion = motion; o.Lines = 5; }));
+            Log.Write($"lyrics3d pace {motion}: " + await window.DebugStagePaceAsync(8000));
+        }
+        position = 4.3;
+        window.DebugStageLyrics(() => (lines, position));
+        await Task.Delay(800);
+        position = 4.5;
+        await Task.Delay(130);
+        Shot("between");
+
+        // A song nobody synced, and the still picture: the flat lyrics are there.
+        StageQualityService.Choose(StageQualityLevel.Still);
+        await Task.Delay(1200);
+        Shot("still-quality");
+        StageQualityService.Choose(StageQualityLevel.Auto);
+
+        // With a cover and in the Director.
+        var full = DemoStage();
+        full.Objects.RemoveAt(0);
+        full.Objects.Insert(0, Scene(o => { o.X = 1.1; o.LineWidth = 4.4; o.LineAlign = VisualizerTextAlign.Left; o.LineMotion = StageLineMotion.Drum; }).Objects[0]);
+        full.Objects.RemoveAll(o => o.Name == "Ring");
+        position = 5.6;
+        window.DebugSetVisualizer(true, null, editing: true);
+        window.DebugSetStage(full, 0);
+        window.DebugDirectorTab("Stage:Objects");
+        await Task.Delay(2500);
+        Shot("director");
+        window.DebugScrollInspector(520);
+        await Task.Delay(300);
+        Shot("director-scrolled");
+        window.DebugDirectorTab("Text");
+        window.DebugResize(960, 680);
+        await Task.Delay(1000);
+        Shot("director-960x680");
+        window.DebugStageLyrics(null);
+        window.DebugSetStage(new Stage3D());
+        window.DebugSetVisualizer(false, null, editing: false);
+        await Task.Delay(400);
+        Log.Write("lyrics3d flat back: " + !window.DebugFlatLyricsHidden);
     }
 
     static Stage3D DemoStage()

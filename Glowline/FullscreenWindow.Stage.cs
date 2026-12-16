@@ -37,6 +37,17 @@ public partial class FullscreenWindow
     readonly ReactionEngine _stageReactions = new();
     readonly StageGovernor _stageGovernor = new();
 
+    // The 3D lyrics: where they are now (for picking and framing) and whether the flat ones stepped aside.
+    LyricStage? _lyricStage;
+    Matrix4x4 _lyricWorld = Matrix4x4.Identity;
+    bool _lyricShown;
+    /// <summary>Made-up lyrics for the snapshot run.</summary>
+    Func<(IReadOnlyList<LrcLine> Lines, double Position)>? _lyricProbe;
+    bool _flatLyricsHidden;
+    double _lyricMissing;
+    (string Font, string File, FontFamily Family) _stageFont = ("", "", new FontFamily("Segoe UI"));
+    (string Text, IReadOnlyList<LrcLine> Lines) _lyricSample = ("", Array.Empty<LrcLine>());
+
     // The parts of the song that is playing, shared by the layers, the stage and the timeline.
     IReadOnlyList<SongSection> _sections = Array.Empty<SongSection>();
     (int Count, double First, double Last, double Duration) _sectionsKey = (-1, 0, 0, 0);
@@ -101,6 +112,7 @@ public partial class FullscreenWindow
 
     void CloseStage()
     {
+        CloseStageLyrics();
         if (_stage is null) return;
         VisualizerCanvas.Children.Remove(_stage);
         _stage.Dispose();
@@ -141,8 +153,17 @@ public partial class FullscreenWindow
         _stageDirty = true;
     }
 
-    static string StageMeshKey(StageObject o, string text) => o.Kind == StageKind.Text
-        ? string.Create(CultureInfo.InvariantCulture, $"t|{text}|{o.Font}|{o.Weight}|{o.Depth:F3}|{o.Bevel:F3}")
+    /// <summary>Letters of the stage without a font of their own use the one of the lyrics.</summary>
+    FontFamily StageFont()
+    {
+        var v = Visualizer;
+        if (_stageFont.Font != v.LyricsFont || _stageFont.File != v.LyricsFontFile)
+            _stageFont = (v.LyricsFont, v.LyricsFontFile, VisualizerFontFamily() ?? new FontFamily("Segoe UI"));
+        return _stageFont.Family;
+    }
+
+    static string StageMeshKey(StageObject o, string text, FontFamily font) => o.Kind == StageKind.Text
+        ? string.Create(CultureInfo.InvariantCulture, $"t|{text}|{(o.Font.Length > 0 ? o.Font : font.Source)}|{o.Weight}|{o.Depth:F3}|{o.Bevel:F3}")
         : string.Create(CultureInfo.InvariantCulture, $"s|{o.Shape}|{o.Depth:F3}|{o.Bevel:F3}");
 
     /// <summary>Puts every object where it is at this moment and draws the picture when it is due.</summary>
@@ -180,16 +201,25 @@ public partial class FullscreenWindow
         var aspect = VisualizerLayer.ActualWidth / Math.Max(1, VisualizerLayer.ActualHeight);
         _stageView = StageMath.Camera(Stage, aspect, _stageTime, frame.Beat, still);
         _stageItems.Clear();
+        var font = StageFont();
+        var lyricsReady = false;
+        _lyricShown = false;
         foreach (var o in Stage.Objects)
         {
             if (!o.Visible) continue;
+            if (o.Kind == StageKind.Lyrics)
+            {
+                // Lit word by word, they need motion: a still picture leaves the flat lyrics in their place.
+                if (live) lyricsReady = AddStageLyrics(o, font, frame, elapsed);
+                continue;
+            }
             var presence = PresenceNow(o.Moments, o.Id == _selectedStageId);
             if (still) presence = presence > 0.5 ? 1 : presence > 0.2 ? 0.3 : 0;
             if (presence <= 0.002) continue;
             var pose = still || o.Reactions.Count == 0 ? LayerPose.Neutral : _stageReactions.Evaluate(o.Reactions, frame, elapsed);
             var text = o.Kind == StageKind.Text ? SongText(o.Text, o.Case).Replace('\n', ' ') : "";
             if (text.Length > 80) text = text[..80];
-            _stageItems.Add(new StageItem(o, StageMeshKey(o, text), () => StageMesh.For(o, text),
+            _stageItems.Add(new StageItem(o, StageMeshKey(o, text, font), () => StageMesh.For(o, text, font),
                 StageMath.World(o, pose, _stageTime, presence, still),
                 (float)(o.Glow + pose.Glow * 1.5),
                 (float)(Math.Clamp(o.Opacity + pose.OpacityAdd, 0, 1) * presence)));
@@ -199,12 +229,17 @@ public partial class FullscreenWindow
         {
             // A still picture is drawn again only when something in it changed.
             var key = string.Join(',', _stageItems.Select(i => i.Object.Id + (i.Opacity > 0.5 ? "" : "-")));
+            SyncFlatLyrics(false, 1);
             if (!_stageDirty && key == _stageStillKey) return;
             _stageStillKey = key;
         }
         _stageDirty = false;
         if (!_stage.Draw(Stage, _stageView, _stageItems, _stageSize.Width, _stageSize.Height, settings, live, software: noCard))
+        {
             _stageDirty = true;
+            if (_stage.GaveUp) lyricsReady = false;
+        }
+        SyncFlatLyrics(lyricsReady, elapsed);
         if (_visualizerEditing) UpdateStageSelection();
 
         if (live && _lyrics.IsPlaying && StageQualityService.Choice == StageQualityLevel.Auto && _stage.Renderer is { } renderer)
@@ -237,12 +272,84 @@ public partial class FullscreenWindow
         return true;
     }
 
+    // ------------------------------------------------------------------ 3D lyrics
+
+    /// <summary>Adds the lyric lines of this moment. False when there is nothing to take the place of the flat lyrics.</summary>
+    bool AddStageLyrics(StageObject o, FontFamily font, in AudioFrame frame, double elapsed)
+    {
+        var lines = _lines;
+        var position = _lyrics.GetAdjustedPosition();
+        var index = -1;
+        if (_lyricProbe is { } probe)
+        {
+            (lines, position) = probe();
+            index = lines.TakeWhile(l => l.Time <= position).Count() - 1;
+        }
+        else if (_lyrics.State == LyricsState.Synced && lines.Count > 0) index = _lyrics.GetLineIndex(position);
+        else if (_visualizerEditing)
+        {
+            // Without a song there is still something to work on.
+            var text = Loc.T("StageLyricsSample");
+            if (_lyricSample.Text != text) _lyricSample = (text, text.Split('/').Select(t => new LrcLine { Text = t.Trim() }).ToList());
+            (lines, index) = (_lyricSample.Lines, _lyricSample.Lines.Count / 2);
+        }
+        else return false;
+
+        var pose = o.Reactions.Count == 0 ? LayerPose.Neutral : _stageReactions.Evaluate(o.Reactions, frame, elapsed);
+        var presence = PresenceNow(o.Moments, o.Id == _selectedStageId);
+        _lyricWorld = StageMath.World(o, pose, _stageTime, presence);
+        _lyricShown = true;
+        _lyricStage ??= new LyricStage(CaseText);
+        var style = new LyricStyle(o.Font.Length > 0 ? new FontFamily(o.Font + ", Segoe UI") : font, o.Weight, (float)o.Depth, (float)o.Bevel, (float)o.LineWidth, o.LineAlign, o.Case);
+        return _lyricStage.Fill(_stageItems, o, style, lines, index, position, elapsed, _lyricWorld,
+            (float)(o.Glow + pose.Glow * 1.5), (float)(Math.Clamp(o.Opacity + pose.OpacityAdd, 0, 1) * presence));
+    }
+
+    void CloseStageLyrics()
+    {
+        _lyricStage?.Dispose();
+        _lyricStage = null;
+        _lyricShown = false;
+        ShowFlatLyrics(true);
+    }
+
+    /// <summary>The flat lyrics leave when the solid ones are there, and come back when they are missing for a moment.</summary>
+    void SyncFlatLyrics(bool ready, double dt)
+    {
+        _lyricMissing = ready ? 0 : _lyricMissing + dt;
+        if (ready && Stage.Lyrics is { HideFlat: true }) ShowFlatLyrics(false);
+        else if (_lyricMissing > 0.3 || Stage.Lyrics is not { HideFlat: true, Visible: true }) ShowFlatLyrics(true);
+    }
+
+    void ShowFlatLyrics(bool shown)
+    {
+        if (_flatLyricsHidden == !shown) return;
+        _flatLyricsHidden = !shown;
+        VisualizerLyricsFx.Opacity = VisualizerLyricsVeil.Opacity = shown ? 1 : 0;
+        // What is not seen is not clicked either.
+        VisualizerLyricsFx.IsHitTestVisible = shown;
+        VisualizerLyricsHandle.Visibility = shown && _visualizerEditing ? Visibility.Visible : Visibility.Collapsed;
+        RebuildTimeline();
+    }
+
     // ------------------------------------------------------------------ picking
+
+    /// <summary>The box of an object and its place in the stage; null while it is not drawn.</summary>
+    (Vector3 Min, Vector3 Max, Matrix4x4 World)? StageBox(string id)
+    {
+        if (_lyricShown && Stage.Lyrics is { } lyrics && lyrics.Id == id)
+        {
+            var (min, max) = LyricStage.Box(lyrics);
+            return (min, max, _lyricWorld);
+        }
+        var index = _stageItems.FindIndex(i => i.Object.Id == id);
+        return index >= 0 && _stage?.Renderer?.Bounds(_stageItems[index].MeshKey) is { } box ? (box.Min, box.Max, _stageItems[index].World) : null;
+    }
 
     /// <summary>The object under a point of the picture, the nearest one first.</summary>
     string? PickStage(Point p)
     {
-        if (_stage?.Renderer is not { } renderer || _stageItems.Count == 0) return null;
+        if (_stage?.Renderer is not { } renderer) return null;
         var (origin, direction) = _stageView.Ray(p.X / Math.Max(1, VisualizerLayer.ActualWidth), p.Y / Math.Max(1, VisualizerLayer.ActualHeight));
         string? best = null;
         var distance = float.MaxValue;
@@ -253,6 +360,9 @@ public partial class FullscreenWindow
             distance = at;
             best = item.Object.Id;
         }
+        // Between its words the lyrics can be grabbed too, unless something else is there.
+        if (best is null && _lyricShown && Stage.Lyrics is { Locked: false } lyrics && StageBox(lyrics.Id) is { } area
+            && StageMath.HitBox(origin, direction, area.World, area.Min, area.Max) is not null) best = lyrics.Id;
         return best;
     }
 
@@ -306,8 +416,7 @@ public partial class FullscreenWindow
     /// <summary>The frame follows the object as the camera and the object move.</summary>
     void UpdateStageSelection()
     {
-        var index = _visualizerEditing && _visualizerActive && _selectedStageId is not null ? _stageItems.FindIndex(i => i.Object.Id == _selectedStageId) : -1;
-        if (index < 0 || _stage?.Renderer?.Bounds(_stageItems[index].MeshKey) is not { } box)
+        if (!_visualizerEditing || !_visualizerActive || SelectedStageObject is not { } selected || StageBox(selected.Id) is not { } box)
         {
             if (_stageFrame is not null) _stageFrame.Visibility = Visibility.Collapsed;
             return;
@@ -318,7 +427,7 @@ public partial class FullscreenWindow
         for (var i = 0; i < 8; i++)
         {
             var corner = new Vector3((i & 1) == 0 ? box.Min.X : box.Max.X, (i & 2) == 0 ? box.Min.Y : box.Max.Y, (i & 4) == 0 ? box.Min.Z : box.Max.Z);
-            if (_stageView.Project(Vector3.Transform(corner, _stageItems[index].World)) is { } p) rect.Union(new Point(p.X * w, p.Y * h));
+            if (_stageView.Project(Vector3.Transform(corner, box.World)) is { } p) rect.Union(new Point(p.X * w, p.Y * h));
         }
         if (rect.IsEmpty || !double.IsFinite(rect.Width + rect.Height) || rect.Width > w * 20)
         {
@@ -329,7 +438,7 @@ public partial class FullscreenWindow
         rect.Inflate(pad, pad);
         _stageRect = rect;
         var size = HandleSize / _editorScale;
-        var locked = _stageItems[index].Object.Locked;
+        var locked = selected.Locked;
         _stageOutline!.Width = rect.Width;
         _stageOutline.Height = rect.Height;
         _stageOutline.StrokeThickness = 1.5 / _editorScale;
@@ -522,6 +631,7 @@ public partial class FullscreenWindow
         new("StageText", () => new StageObject { Text = Loc.T("StageTextDefault"), Finish = StageFinish.Metal, Color = "#FFC46B", Roughness = 0.2, Sway = 0.4 }),
         new("StageSongTitle", () => new StageObject { Text = "{title}", Finish = StageFinish.Chrome, Color = "#E8ECFF", Roughness = 0.3, Sway = 0.4 }),
         new("StageNeonText", () => new StageObject { Text = Loc.T("StageTextDefault"), Finish = StageFinish.Neon, Color = "#FF3D9A", Depth = 0.1, Weight = "Bold", Sway = 0.3 }),
+        new("StageLyrics", () => new StageObject { Kind = StageKind.Lyrics, Weight = "Bold", Color = "#8E97B8", SungColor = "#FFB638", Roughness = 0.3, Depth = 0.2, Sway = 0.15 }),
         new("StageCover", () => Solid(StageShape.Card, StageFinish.Plastic, "#1B1D26", o => { o.Cover = true; o.RotationY = -18; o.Sway = 0.5; o.Bob = 0.4; o.Depth = 0.3; })),
         new("StageRecord", () => Solid(StageShape.Disc, StageFinish.Plastic, "#17171C", o => { o.Cover = true; o.RotationY = -24; o.SpinZ = -40; o.Roughness = 0.45; })),
         new("StageCoverCube", () => Solid(StageShape.Cube, StageFinish.Plastic, "#1B1D26", o => { o.Cover = true; o.RotationX = 18; o.SpinY = 24; o.Bevel = 0.2; })),
@@ -547,6 +657,13 @@ public partial class FullscreenWindow
     /// <summary>Adds an object in the middle of the stage and selects it.</summary>
     internal StageObject? AddStageObject(StagePreset preset)
     {
+        // The lyrics are there once: asking again goes to them.
+        if (preset.Key == "StageLyrics" && Stage.Lyrics is { } already)
+        {
+            already.Visible = Stage.Visible = true;
+            StageStructureChanged(already.Id);
+            return already;
+        }
         if (StageIsFull()) return null;
         var o = preset.Create();
         var name = Loc.T(preset.Key);
@@ -554,8 +671,7 @@ public partial class FullscreenWindow
         o.Name = same == 1 ? name : $"{name} {same}";
         // Each new one lands a little aside, so it never hides inside the one before.
         var step = Stage.Objects.Count % 5;
-        o.X = step * 0.35;
-        o.Y = step * -0.2;
+        if (o.Kind != StageKind.Lyrics) (o.X, o.Y) = (step * 0.35, step * -0.2);
         // The first one brings the stage in right behind the lyrics, in front of the rest.
         if (Stage.Objects.Count == 0) Stage.Order = StageLimits.Order.Clamp(Visualizer.LyricsOrder - 0.5);
         Stage.Objects.Add(o);
@@ -583,7 +699,7 @@ public partial class FullscreenWindow
 
     internal void DuplicateStageObject(string id)
     {
-        if (Stage.Objects.FirstOrDefault(o => o.Id == id) is not { } source || StageIsFull()) return;
+        if (Stage.Objects.FirstOrDefault(o => o.Id == id) is not { } source || source.Kind == StageKind.Lyrics || StageIsFull()) return;
         var copy = source.Clone();
         copy.Id = SceneLayer.NewId();
         copy.X = StageLimits.Position.Clamp(copy.X + 0.5);

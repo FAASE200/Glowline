@@ -164,6 +164,11 @@ internal static partial class SelfTest
             stage.Objects.Add(new StageObject { Name = "Title", Text = "{title}", Finish = StageFinish.Chrome, Color = "#12AB34", X = 1.25, RotationY = -30, SpinZ = 12, Moments = SongMoments.Verses });
             stage.Objects.Add(new StageObject { Kind = StageKind.Shape, Shape = StageShape.Heart, Cover = true, Scale = 2, Locked = true });
             stage.Objects[1].Reactions.Add(new SceneReaction { Source = ReactionSource.Bass, Target = ReactionTarget.Scale, Amount = 0.4 });
+            stage.Objects.Add(new StageObject
+            {
+                Kind = StageKind.Lyrics, Lines = 5, LineWidth = 7.5, LineGap = 0.8, LineAlign = VisualizerTextAlign.Left, LineMotion = StageLineMotion.Drum,
+                OtherLines = 0.2, SungColor = "#AB34CD", SungGlow = 1.75, SungLift = 0.9, HideFlat = false,
+            });
             var solidFile = Path.Combine(root, "solid.glow");
             GlowPackageService.ExportAsync(solid, null, solidFile).GetAwaiter().GetResult();
             var solidBack = GlowPackageService.ImportAsync(solidFile).GetAwaiter().GetResult().Profile.Visualizer;
@@ -185,7 +190,8 @@ internal static partial class SelfTest
             }
             static int Schema(string file) => System.Text.Json.JsonDocument.Parse(Manifest(file)).RootElement.GetProperty("schemaVersion").GetInt32();
             check(Schema(solidFile) == 2 && Schema(package) == 1, "only designs that need the Director ask for a newer version");
-            foreach (var (was, now) in new[] { ("\"scale\": 2", "\"scale\": 9000"), ("\"#12AB34\"", "\"red\""), ("\"distance\": 7.5", "\"distance\": -1") })
+            foreach (var (was, now) in new[] { ("\"scale\": 2", "\"scale\": 9000"), ("\"#12AB34\"", "\"red\""), ("\"distance\": 7.5", "\"distance\": -1"),
+                ("\"lines\": 5", "\"lines\": 500"), ("\"lineAlign\": \"Left\"", "\"lineAlign\": \"Justify\""), ("\"kind\": \"Shape\"", "\"kind\": \"Lyrics\"") })
             {
                 var text = Manifest(solidFile);
                 var spaced = text.Contains(was);

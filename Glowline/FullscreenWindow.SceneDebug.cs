@@ -88,16 +88,34 @@ public partial class FullscreenWindow
     }
 
     /// <summary>Pictures per second of the 3D stage and the share of one processor core the app used meanwhile.</summary>
-    public async Task<string> DebugStagePaceAsync()
+    public async Task<string> DebugStagePaceAsync(int milliseconds = 3000)
     {
         if (_stage is not { } stage) return "no stage";
         using var process = System.Diagnostics.Process.GetCurrentProcess();
         var (pictures, cpu, clock) = (stage.Pictures, process.TotalProcessorTime, System.Diagnostics.Stopwatch.StartNew());
-        await Task.Delay(3000);
+        // The longest wait between two pictures: a verse change must not be felt.
+        double longest = 0, last = 0;
+        var seen = stage.Pictures;
+        void Watch(object? sender, EventArgs e)
+        {
+            if (stage.Pictures == seen) return;
+            seen = stage.Pictures;
+            var at = clock.Elapsed.TotalMilliseconds;
+            if (last > 0) longest = Math.Max(longest, at - last);
+            last = at;
+        }
+        System.Windows.Media.CompositionTarget.Rendering += Watch;
+        await Task.Delay(milliseconds);
+        System.Windows.Media.CompositionTarget.Rendering -= Watch;
         process.Refresh();
         var seconds = clock.Elapsed.TotalSeconds;
-        return FormattableString.Invariant($"{(stage.Pictures - pictures) / seconds:F1} pictures/s, cpu {(process.TotalProcessorTime - cpu).TotalSeconds / seconds * 100:F0}% of one core, {process.WorkingSet64 >> 20} MB");
+        return FormattableString.Invariant($"{(stage.Pictures - pictures) / seconds:F1} pictures/s, longest wait {longest:F0} ms, cpu {(process.TotalProcessorTime - cpu).TotalSeconds / seconds * 100:F0}% of one core, {process.WorkingSet64 >> 20} MB");
     }
+
+    /// <summary>Feeds the 3D lyrics; null gives them back to the song.</summary>
+    public void DebugStageLyrics(Func<(IReadOnlyList<LrcLine> Lines, double Position)>? probe) => _lyricProbe = probe;
+
+    public bool DebugFlatLyricsHidden => _flatLyricsHidden;
 
     public void DebugAddStage(string key)
     {
@@ -232,6 +250,33 @@ public partial class FullscreenWindow
         DeleteStageObject(Stage.Objects[1].Id);
         DeleteStageObject(Stage.Objects[0].Id);
         Check(!Stage.HasObjects && _stage is null, "without 3D objects the engine is gone");
+
+        // 3D lyrics: only once, they take the place of the flat ones and give it back.
+        // (Changes closer than a moment are one undo step, hence the waits.)
+        await Task.Delay(1200);
+        DebugAddStage("StageLyrics");
+        await Task.Delay(1200);
+        var solid = Stage.Lyrics;
+        Check(solid is not null && _selectedStageId == solid.Id && _stageItems.Count > 0, "the 3D lyrics are added and drawn: " + DebugStage());
+        Check(_flatLyricsHidden && VisualizerLyricsHandle.Visibility == Visibility.Collapsed, "the flat lyrics step aside");
+        Check(_stageFrame is { Visibility: Visibility.Visible }, "the 3D lyrics have a frame");
+        Check(PickStage(middle) == solid?.Id, "a click in the middle finds the lyrics");
+        DebugAddStage("StageLyrics");
+        if (solid is not null) DuplicateStageObject(solid.Id);
+        Check(Stage.Objects.Count == 1, "there is only one of them");
+        if (solid is not null) solid.HideFlat = false;
+        await Task.Delay(200);
+        Check(!_flatLyricsHidden, "both kinds of lyrics can be shown");
+        if (solid is not null) solid.HideFlat = true;
+        await Task.Delay(200);
+        Check(_flatLyricsHidden, "and the flat ones hidden again");
+        UndoVisualizer();
+        await Task.Delay(400);
+        Check(!Stage.HasObjects && !_flatLyricsHidden && VisualizerLyricsFx.Opacity == 1, $"undo brings the flat lyrics back (objects {Stage.Objects.Count}, hidden {_flatLyricsHidden})");
+        DebugAddStage("StageLyrics");
+        await Task.Delay(500);
+        if (Stage.Lyrics is { } gone) DeleteStageObject(gone.Id);
+        Check(!Stage.HasObjects && !_flatLyricsHidden && VisualizerLyricsHandle.Visibility == Visibility.Visible, "deleting them brings the flat lyrics back");
 
         // The interface tokens the menus are drawn with.
         var app = Application.Current.Resources;
