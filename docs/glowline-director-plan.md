@@ -91,7 +91,7 @@ Throwaway app, RTX 3050 Laptop, 1920×1080 at 165 Hz, 4x antialiasing, shadows a
 
 - The Director replaces the old editor: library on the left (Designs, Background, Elements, Text, 3D, Sound), the picture in the middle, the settings of what is selected on the right, the song below.
 - 3D stage in the app: text, cover, record and 12 shapes, 6 materials, 5 lights, 5 camera movements, sound reactions. Data in `Stage3D.cs`, engine in `Glowline/Rendering/Stage/`.
-- The timeline uses the parts of each song (intro, lyrics, breaks, ending), not fixed seconds, so one design fits every song.
+- The timeline uses the parts of each song (intro, verses, breaks, ending), not fixed seconds, so one design fits every song. It is only for the 3D stage (see below).
 - 3D quality belongs to the computer, not to the design. Automatic is the default: it reads the card, times a hidden test picture once and steps down by itself if the card falls behind while playing.
 - Designs with 3D or timed elements are exported as `.glow` schema 2, so 1.0.2 and older refuse them with a clear message. The rest stay in schema 1.
 - Measured here (RTX 3050 6GB Laptop, 1920x1080 at 165 Hz): Ultra, 0.6 to 1.4 ms of the card per picture, 82 pictures per second, about half of one processor core for the whole app.
@@ -104,6 +104,20 @@ Throwaway app, RTX 3050 Laptop, 1920×1080 at 165 Hz, 4x antialiasing, shadows a
 - Letters are made on their own thread, two lines ahead. The flat lyrics step aside only when the solid ones are ready, and come back when the lyrics aren't synced, the 3D quality is a still picture or the card fails.
 - Checked with made-up verses in Latin, Cyrillic, Japanese, Chinese, Korean and Arabic (right to left). At double speed: 82 pictures per second, longest wait between two pictures 19 to 31 ms, 0.6 to 1.1 ms of the card.
 - Not in 3D: backing vocals, romanized text, translation, page mode, marker and clicking a line to jump to it.
+
+## 3D animation and its timeline, done (2026-12-15)
+
+- The timeline has the camera and the 3D objects, with one clip for each part of the song. Lyrics, credits, flat elements and the background moved to a list in the Elements tab.
+- A clip has an entrance (7), a movement (8), an amount and a speed. The camera can have another place and movement in each part and glides between them.
+- It all depends on the place in the song only (`StageAnimation.cs`, with tests that run whole songs looking for jumps), so dragging the timeline shows exactly what will be seen. With the song paused, the clip that was picked plays for 5 seconds.
+- A song without synced lyrics counts as one long Verses part.
+
+## MCP server for AI apps, done (2026-12-15)
+
+- `Glowline.exe mcp` is a stdio server made with the official C# SDK. It passes every call to the open Glowline through a named pipe of the Windows user. 13 tools, described in `docs/mcp.md`.
+- Off by default; the switch, the texts to connect and some ideas are in the AI tab of the Director.
+- Values go through the parser of the `.glow` files. What the user had is copied to the library before it is replaced, and locked objects are respected.
+- The pictures the AI gets are drawn apart, with a made-up song, so neither the lyrics nor the song leave the computer.
 
 ## Limits and safety
 

@@ -1024,6 +1024,24 @@ public static class GlowPackageService
         sb.Append("]}");
     }
 
+    /// <summary>A 3D stage as it is written in a .glow.</summary>
+    internal static string StageJson(Stage3D stage)
+    {
+        var sb = new StringBuilder();
+        AppendStage(sb, stage);
+        return sb.ToString()[",\"stage\":".Length..];
+    }
+
+    /// <summary>Reads a 3D stage with the checks of an imported .glow.</summary>
+    internal static Stage3D ReadStage(System.Text.Json.Nodes.JsonObject stage)
+    {
+        using var json = JsonDocument.Parse(new System.Text.Json.Nodes.JsonObject { ["stage"] = stage }.ToJsonString());
+        var v = new DesignVisualizer();
+        ParseStage(json.RootElement, v);
+        v.Stage.Normalize(VisualizerMediaStore.IsHexColor, VisualizerMediaStore.SanitizeFontName);
+        return v.Stage;
+    }
+
     static void ParseStage(JsonElement vis, DesignVisualizer v)
     {
         v.Stage = new Stage3D();
@@ -1099,7 +1117,7 @@ public static class GlowPackageService
             o.Bevel = InRange(item, "bevel", StageLimits.Bevel);
             o.Finish = GetEnum(item, "finish", o.Finish);
             o.Color = GetColor(item, "color", o.Color);
-            o.Roughness = InRange(item, "roughness", StageLimits.Unit);
+            o.Roughness = InRange(item, "roughness", StageLimits.Roughness);
             o.Glow = InRange(item, "glow", StageLimits.Glow);
             o.Opacity = InRange(item, "opacity", StageLimits.Opacity);
             o.X = InRange(item, "x", StageLimits.Position);
@@ -1331,7 +1349,7 @@ public static class GlowPackageService
         if (el.ValueKind != JsonValueKind.Number || !el.TryGetDouble(out var v) || !double.IsFinite(v))
             throw new InvalidDataException($"The field '{name}' must be a finite number.");
         if (v < min || v > max)
-            throw new InvalidDataException($"The field '{name}' is out of range [{min}, {max}] (value: {v.ToString(CultureInfo.InvariantCulture)}).");
+            throw new InvalidDataException(FormattableString.Invariant($"The field '{name}' is out of range [{min}, {max}] (value: {v})."));
         return v;
     }
 

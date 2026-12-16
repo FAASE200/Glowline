@@ -29,6 +29,7 @@
     <PackageReference Include="Vortice.Direct3D9" Version="3.9.0" />
     <PackageReference Include="Vortice.D3DCompiler" Version="3.9.0" />
     <PackageReference Include="LibTessDotNet" Version="1.1.15" />
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.4.1" />
     <ProjectReference Include="..\Glowline.Core\Glowline.Core.csproj" />
   </ItemGroup>
 

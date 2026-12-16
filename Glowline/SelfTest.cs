@@ -582,6 +582,7 @@ internal static partial class SelfTest
             }
 
             RunVisualizerChecks(Check);
+            RunAiChecks(Check);
         RunVisualizerOptionChecks(Check);
             RunSecurityChecks(Check);
 

@@ -39,7 +39,7 @@ public partial class App
         await Task.Delay(1400);
         Shot("clip-camera");
         window.DebugSelectClip(DemoTitle, SongMoments.Intro);
-        foreach (var tab in new[] { "Designs", "Background", "Elements", "Text", "Stage:Objects", "Stage:Scene", "Stage:Quality", "Sound" })
+        foreach (var tab in new[] { "Designs", "Background", "Elements", "Text", "Stage:Objects", "Stage:Scene", "Stage:Quality", "Sound", "Ai" })
         {
             window.DebugDirectorTab(tab);
             await Task.Delay(1100);
@@ -251,6 +251,27 @@ public partial class App
         window.DebugSetVisualizer(false, null, editing: false);
         await Task.Delay(400);
         Log.Write("lyrics3d flat back: " + !window.DebugFlatLyricsHidden);
+    }
+
+    static async Task SnapshotMcpAsync(FullscreenWindow window, string dir)
+    {
+        window.DebugResize(1920, 1080);
+        window.DebugSetVisualizer(true, "", editing: true);
+        window.DebugDirectorTab("Ai");
+        await Task.Delay(1500);
+        Settings.Settings.AiAccess = true;
+        window.SyncAiAccess();
+        window.DebugDirectorTab("Ai");
+        File.WriteAllText(Path.Combine(dir, "ready"), "");
+        for (var i = 0; i < 1800 && !File.Exists(Path.Combine(dir, "stop")); i++) await Task.Delay(100);
+        await Task.Delay(1500);
+        using (window.DebugStillStage())
+        {
+            window.UpdateLayout();
+            SnapshotWindow(window, Path.Combine(dir, "mcp-result.png"), Colors.Black);
+        }
+        Settings.Settings.AiAccess = false;
+        window.SyncAiAccess();
     }
 
     const string DemoTitle = "demotitle";

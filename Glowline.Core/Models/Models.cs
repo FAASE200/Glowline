@@ -217,4 +217,7 @@ public sealed class AppSettings
     public double StageAutoMs { get; set; }
     /// <summary>The tour of the Director was shown (it replaced the older design editor).</summary>
     public bool DirectorTourDone { get; set; }
+
+    /// <summary>AI apps on this computer may edit the visualizer (the MCP server). Off until the user turns it on.</summary>
+    public bool AiAccess { get; set; }
 }

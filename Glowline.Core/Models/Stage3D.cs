@@ -26,6 +26,7 @@ public static class StageLimits
     public static readonly StudioRange Glow = new(0, 6, 0);
     public static readonly StudioRange Unit = new(0, 1, 0.5);
     public static readonly StudioRange Opacity = new(0, 1, 1);
+    public static readonly StudioRange Roughness = new(0, 1, 0.35);
     public static readonly StudioRange Spin = new(-180, 180, 0);
     public static readonly StudioRange Sway = new(0, 1, 0);
 
@@ -96,7 +97,7 @@ public sealed class StageObject
     // Look.
     public StageFinish Finish { get; set; } = StageFinish.Plastic;
     public string Color { get; set; } = "#FFFFFF";
-    public double Roughness { get; set; } = 0.35;
+    public double Roughness { get; set; } = StageLimits.Roughness.Default;
     public double Glow { get; set; }
     public double Opacity { get; set; } = 1;
 
@@ -154,7 +155,7 @@ public sealed class StageObject
         SungLift = StageLimits.SungLift.Clamp(SungLift);
         Depth = StageLimits.Depth.Clamp(Depth);
         Bevel = StageLimits.Bevel.Clamp(Bevel);
-        Roughness = StageLimits.Unit.Clamp(Roughness);
+        Roughness = StageLimits.Roughness.Clamp(Roughness);
         Glow = StageLimits.Glow.Clamp(Glow);
         Opacity = StageLimits.Opacity.Clamp(Opacity);
         X = StageLimits.Position.Clamp(X);

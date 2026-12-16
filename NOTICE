@@ -23,5 +23,9 @@ Third-party software used by this project includes:
 - LibTessDotNet, Copyright (c) Remi Gillig, licensed under the MIT License;
   it is based on the tessellator by Silicon Graphics, Inc., published under the
   SGI Free Software License B (version 2.0).
+- ModelContextProtocol.Core (the MCP C# SDK), licensed under the Apache
+  License, Version 2.0.
+- Microsoft.Extensions.AI.Abstractions and the other Microsoft.Extensions
+  libraries it uses, licensed under the MIT License.
 
 Refer to the respective packages for their full license texts.

@@ -15,7 +15,7 @@ namespace Glowline;
 // the settings of what is selected on the right and the song at the bottom. The picture is the visualizer itself, made smaller.
 public partial class FullscreenWindow
 {
-    enum DirectorTab { Designs, Background, Elements, Text, Stage, Sound }
+    enum DirectorTab { Designs, Background, Elements, Text, Stage, Sound, Ai }
 
     const double DirectorTop = 50;
     const double DirectorTransport = 48;
@@ -53,6 +53,7 @@ public partial class FullscreenWindow
             (DirectorTab.Text, "", "SceneKindText"),
             (DirectorTab.Stage, "", "DirectorTab3D"),
             (DirectorTab.Sound, "", "SceneSoundTitle"),
+            (DirectorTab.Ai, "\uE99A", "DirectorTabAi"),
         })
         {
             var button = new RadioButton
@@ -139,6 +140,11 @@ public partial class FullscreenWindow
             DirectorPart.Visibility = room.Width < 420 ? Visibility.Collapsed : Visibility.Visible;
         }
         _editorScale = scale;
+        if (_directorOpen && _clipColumns != ClipColumns)
+        {
+            _clipColumns = ClipColumns;
+            Dispatcher.BeginInvoke(RebuildDock);
+        }
         VisualizerLayer.Clip = _directorOpen ? new RectangleGeometry(new Rect(0, 0, w, h), 8 / scale, 8 / scale) : null;
         _stageDirty = true;
 
@@ -239,6 +245,9 @@ public partial class FullscreenWindow
                 break;
             case DirectorTab.Sound:
                 BuildControls(_libraryLoaders, () => BuildSoundTab(DirectorDynamic));
+                break;
+            case DirectorTab.Ai:
+                BuildControls(_libraryLoaders, () => BuildAiTab(DirectorDynamic));
                 break;
         }
     }

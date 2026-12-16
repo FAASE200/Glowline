@@ -204,13 +204,13 @@ public sealed class TimelineLanes : TimelinePart
             if (Model.Sections.Count == 0)
             {
                 // Without synced lyrics the song is one long part.
-                if (Span(0, Model.Duration, top, height) is { } rect) Clip(dc, rect, row, SongMoments.Verses, ink);
+                if (Span(0, Model.Duration, top, height) is { } rect) DrawClip(dc, rect, row, SongMoments.Verses, ink);
             }
             else
                 foreach (var section in Model.Sections)
                 {
                     if (Span(section.Start, section.End, top, height) is not { } rect) continue;
-                    if (row.Fixed || (section.Kind & row.Moments) != 0) Clip(dc, rect, row, section.Kind, ink);
+                    if (row.Fixed || (section.Kind & row.Moments) != 0) DrawClip(dc, rect, row, section.Kind, ink);
                     else if (rect.Width > 4)
                     {
                         var pen = new Pen(Tint(row.Hue, row.Selected && row.Part == section.Kind ? 1 : 0.4), 1) { DashStyle = new DashStyle(new double[] { 3, 3 }, 0) };
@@ -223,7 +223,7 @@ public sealed class TimelineLanes : TimelinePart
             dc.DrawText(Words(Model.EmptyText, 11.5, Tone("SettingsMuted"), ActualWidth - 16), new Point(8, Model.Rows.Count * RowHeight + 12));
     }
 
-    void Clip(DrawingContext dc, Rect rect, TimelineRow row, SongMoments part, Brush ink)
+    void DrawClip(DrawingContext dc, Rect rect, TimelineRow row, SongMoments part, Brush ink)
     {
         rect = new Rect(rect.X, rect.Y, Math.Max(2, rect.Width - 1.5), rect.Height);
         var animated = row.Clips.TryGetValue(part, out var name);

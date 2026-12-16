@@ -66,8 +66,15 @@ public partial class App : Application
         var dataDirOverride = Environment.GetEnvironmentVariable("GLOWLINE_DATA_DIR");
         if (!string.IsNullOrWhiteSpace(dataDirOverride))
             StoragePaths.DataDirectory = dataDirOverride;
-        else
-            LegacyMigration.Run();
+        if (Services.Mcp.McpProcess.Asked(e.Args))
+        {
+            // Started by an AI app: no window and no settings, only its standard input and output.
+            try { Task.Run(Services.Mcp.McpProcess.RunAsync).GetAwaiter().GetResult(); }
+            catch (Exception ex) { Log.Write("mcp process: " + ex.Message); }
+            Environment.Exit(0);
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(dataDirOverride)) LegacyMigration.Run();
         Loc.Initialize(AppLanguage.English);
 
         var applyTarget = GetArgValue(e.Args, "--apply-update");
@@ -295,6 +302,7 @@ public partial class App : Application
         Primary = new FullscreenWindow(Settings, Media, Lyrics, CoverArt, AnimatedCover);
         Primary.OpenPrimary();
         SplashScreen.Close();
+        if (!SnapshotMode) Primary.SyncAiAccess();
         if (!SnapshotMode) ScheduleOnboarding();
         if (!SnapshotMode)
         {
@@ -935,6 +943,8 @@ public partial class App : Application
 
             // GLOWLINE_QA_DIRECTOR=1 captures the Director with a 3D design: every tab, every shape and finish, both themes, playing.
             if (Environment.GetEnvironmentVariable("GLOWLINE_QA_DIRECTOR") == "1") await SnapshotDirectorAsync(fullscreen, dir);
+            // GLOWLINE_QA_MCP=1 opens the line for AI apps until the file "stop" appears in the folder of the pictures.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_MCP") == "1") await SnapshotMcpAsync(fullscreen, dir);
 
             // GLOWLINE_QA_LYRICS3D=1 captures the 3D lyrics: every change of line, several scripts and how smooth they run.
             if (Environment.GetEnvironmentVariable("GLOWLINE_QA_LYRICS3D") == "1") await SnapshotLyrics3DAsync(fullscreen, dir);

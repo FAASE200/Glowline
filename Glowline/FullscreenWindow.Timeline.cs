@@ -275,6 +275,10 @@ public partial class FullscreenWindow
         return position;
     }
 
+    // In a small window the inspector is narrow and three names in a row would be cut.
+    int _clipColumns;
+    int ClipColumns => VisualizerLayer.ActualWidth < 1560 ? 2 : 3;
+
     void ClipPartPicker(Panel host)
     {
         VizSegments(host, "StageClipPart", SongMomentKinds.Select(m => (m, (object)MomentName(m))).ToArray(), 2, () => _clipPart, v =>
@@ -301,8 +305,8 @@ public partial class FullscreenWindow
             PlayClipPreview();
             if (rename) RebuildTimeline();
         }
-        VizSegments(host, "StageClipEnter", Enum.GetValues<StageEnter>().Select(e => (e, (object)EnterName(e))).ToArray(), 3, () => Clip().Enter, v => Change(c => c.Enter = v, true), "StageClipEnterTip");
-        VizSegments(host, "StageClipMotion", Enum.GetValues<StageMotion>().Select(m => (m, (object)MotionName(m))).ToArray(), 3, () => Clip().Motion, v => Change(c => c.Motion = v, true));
+        VizSegments(host, "StageClipEnter", Enum.GetValues<StageEnter>().Select(e => (e, (object)EnterName(e))).ToArray(), ClipColumns, () => Clip().Enter, v => Change(c => c.Enter = v, true), "StageClipEnterTip");
+        VizSegments(host, "StageClipMotion", Enum.GetValues<StageMotion>().Select(m => (m, (object)MotionName(m))).ToArray(), ClipColumns, () => Clip().Motion, v => Change(c => c.Motion = v, true));
         VizSlider(host, "StageClipAmount", 0, 100, () => Clip().Amount * 100, v => Change(c => c.Amount = v / 100, false), Percent);
         VizSlider(host, "StageClipSpeed", 10, 400, () => Clip().Speed * 100, v => Change(c => c.Speed = v / 100, false), Percent);
     }
@@ -336,7 +340,7 @@ public partial class FullscreenWindow
                 Dispatcher.BeginInvoke(RefreshDockValues);
             }
         });
-        VizSegments(host, "StageMoveTitle", Enum.GetValues<StageCameraMove>().Select(m => (m, (object)CameraMoveName(m))).ToArray(), 3, () => Clip().Move, v => Change(c => c.Move = v, true));
+        VizSegments(host, "StageMoveTitle", Enum.GetValues<StageCameraMove>().Select(m => (m, (object)CameraMoveName(m))).ToArray(), ClipColumns, () => Clip().Move, v => Change(c => c.Move = v, true));
         VizSlider(host, "StageDistance", 200, 2000, () => Clip().Distance * 100, v => Change(c => c.Distance = v / 100), v => (v / 100).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture));
         VizSlider(host, "StageYaw", -180, 180, () => Clip().Yaw, v => Change(c => c.Yaw = Math.Round(v)), Degrees);
         VizSlider(host, "StagePitch", -80, 80, () => Clip().Pitch, v => Change(c => c.Pitch = Math.Round(v)), Degrees);
