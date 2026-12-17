@@ -287,31 +287,35 @@ public partial class FullscreenWindow
         }, v => (Math.Round(v / 5) * 5 / 100).ToString("0.##", CultureInfo.CurrentCulture) + "×", "VisualizerSpeedTip");
     }
 
+    /// <summary>The color of the lyrics as the row of colors knows it; empty when the background decides it.</summary>
+    string LyricsInkHex() => Visualizer.LyricsColorMode switch
+    {
+        VisualizerLyricsColorMode.Auto => "",
+        VisualizerLyricsColorMode.White => "#FFFFFF",
+        VisualizerLyricsColorMode.Black => "#141418",
+        _ => Visualizer.LyricsColor,
+    };
+
+    void SetLyricsInk(string hex)
+    {
+        var v = Visualizer;
+        if (hex.Length == 0) v.LyricsColorMode = VisualizerLyricsColorMode.Auto;
+        else if (hex.Equals("#FFFFFF", StringComparison.OrdinalIgnoreCase)) v.LyricsColorMode = VisualizerLyricsColorMode.White;
+        else if (hex.Equals("#141418", StringComparison.OrdinalIgnoreCase)) v.LyricsColorMode = VisualizerLyricsColorMode.Black;
+        else
+        {
+            v.LyricsColorMode = VisualizerLyricsColorMode.Custom;
+            v.LyricsColor = hex;
+        }
+        if (hex.Length == 0) MeasureVisualizerContrast(force: true);
+        RepaintVisualizerInk();
+        PersistVisualizer();
+    }
+
     void BuildLyricsOptions()
     {
         var ink = VizColorRow(VisualizerInkChoices, VisualizerInkPickerHost, "VisualizerTextAuto", "VisualizerTextAutoTip",
-            () => Visualizer.LyricsColorMode switch
-            {
-                VisualizerLyricsColorMode.Auto => "",
-                VisualizerLyricsColorMode.White => "#FFFFFF",
-                VisualizerLyricsColorMode.Black => "#141418",
-                _ => Visualizer.LyricsColor,
-            },
-            hex =>
-            {
-                var v = Visualizer;
-                if (hex.Length == 0) v.LyricsColorMode = VisualizerLyricsColorMode.Auto;
-                else if (hex.Equals("#FFFFFF", StringComparison.OrdinalIgnoreCase)) v.LyricsColorMode = VisualizerLyricsColorMode.White;
-                else if (hex.Equals("#141418", StringComparison.OrdinalIgnoreCase)) v.LyricsColorMode = VisualizerLyricsColorMode.Black;
-                else
-                {
-                    v.LyricsColorMode = VisualizerLyricsColorMode.Custom;
-                    v.LyricsColor = hex;
-                }
-                if (hex.Length == 0) MeasureVisualizerContrast(force: true);
-                RepaintVisualizerInk();
-                PersistVisualizer();
-            });
+            LyricsInkHex, SetLyricsInk);
         _ = ink;
 
         VizSwitch(VisualizerLyricsMore, "VisualizerNoGlide", () => Visualizer.LyricsNoGlide, value =>
@@ -1021,6 +1025,8 @@ public partial class FullscreenWindow
     {
         button.BorderThickness = new Thickness(selected ? thickness : 1);
         if (selected) button.SetResourceReference(BorderBrushProperty, "SettingsInk");
+        // White on a white panel still has an edge.
+        else if (!App.IsDirector) button.SetResourceReference(BorderBrushProperty, "SettingsThumbStroke");
         else button.BorderBrush = new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF));
     }
 
@@ -1444,6 +1450,8 @@ public partial class FullscreenWindow
     {
         VisualizerUndoButton.IsEnabled = _visualizerUndo.Count > 0;
         DirectorRedoButton.IsEnabled = _visualizerRedo.Count > 0;
+        if (_simpleUndo is not null) _simpleUndo.IsEnabled = _visualizerUndo.Count > 0;
+        if (_simpleRedo is not null) _simpleRedo.IsEnabled = _visualizerRedo.Count > 0;
         if (_directorOpen) UpdateDirectorSong();
     }
 

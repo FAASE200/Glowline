@@ -35,6 +35,24 @@ public partial class FullscreenWindow
         $"light={LightCoverBorder.Width:0} dark={DarkCoverBorder.Width:0} panel={DarkInfoPanel.Width:0} " +
         $"lightProgress={LightProgress.Width:0} darkProgress={DarkProgress.Width:0} active={_animatedReady}";
 
+    internal void DebugShowDesign(DesignVisualizer design)
+    {
+        Visualizer.CopyFrom(design);
+        ReapplyWholeVisualizer();
+    }
+
+    /// <summary>One thing right before the work of each frame and another right after it.</summary>
+    internal void DebugAroundFrames(EventHandler before, EventHandler after, bool on)
+    {
+        CompositionTarget.Rendering -= OnFrame;
+        if (on) CompositionTarget.Rendering += before;
+        else CompositionTarget.Rendering -= before;
+        CompositionTarget.Rendering += OnFrame;
+        if (on) CompositionTarget.Rendering += after;
+        else CompositionTarget.Rendering -= after;
+        _frameHooked = true;
+    }
+
     public string DebugState()
     {
         var sb = new System.Text.StringBuilder();

@@ -63,6 +63,7 @@ public sealed class SoundSenseService : IDisposable
     readonly float[] _rawBands = new float[SpectrumAnalyzer.Bands];
     readonly float[] _bands = new float[SpectrumAnalyzer.Bands];
     long _lastFftAt;
+    long _bandsWantedAt;
 
     public double Bpm
     {
@@ -298,6 +299,8 @@ public sealed class SoundSenseService : IDisposable
     {
         var now = Stopwatch.GetTimestamp();
         if (now - _lastFftAt < Stopwatch.Frequency / 70) return;
+        // Only a spectrum looks at the bands; without one there is nothing to work out.
+        if (now - Volatile.Read(ref _bandsWantedAt) > Stopwatch.Frequency) return;
         _lastFftAt = now;
         _spectrum.Compute(_sampleRate, _rawBands);
         lock (_gate)
@@ -315,6 +318,7 @@ public sealed class SoundSenseService : IDisposable
     /// <summary>Copies the current frequency bands (0..1, low to high). Returns how many were written; 0 when nothing is playing.</summary>
     public int CopyBands(Span<float> destination)
     {
+        Volatile.Write(ref _bandsWantedAt, Stopwatch.GetTimestamp());
         if (_disposedFlag)
         {
             destination.Clear();

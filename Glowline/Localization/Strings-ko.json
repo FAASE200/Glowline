@@ -905,5 +905,20 @@
   "LoopEaseHold": "점프",
   "LoopEaseIn": "빨라짐",
   "LoopEaseOut": "느려짐",
-  "LoopGlow": "자체 발광"
+  "LoopGlow": "자체 발광",
+  "SimpleTabLook": "디자인",
+  "SimpleTabSong": "노래",
+  "SimpleColors": "색상",
+  "SimpleColorsTip": "디자인 전체를 이 색으로 칠하기",
+  "SimpleSongHint": "팁: 곡 정보를 화면 어디로든 끌어다 놓으세요.",
+  "SimpleSide": "패널을 반대쪽으로 옮기기",
+  "SimpleDiscard": "취소",
+  "SimpleDiscardTip": "편집 전 상태로 되돌리기",
+  "DirectorAdBody": "더 필요하신가요? 레이어, 애니메이션, 도형, 효과를 갖춘 전용 디자인 앱이 있습니다.",
+  "DirectorAdMore": "자세히 알아보기",
+  "DirectorAdOpen": "Director에서 열기",
+  "WhatsNew110Fast": "더 빨리 시작하고 메모리를 약 절반만 사용하며, 음악이 멈추면 함께 쉽니다.",
+  "WhatsNew110Editor": "가사 위에서 바로 쓰는 간단한 디자인 편집기: 템플릿, 배경, 글꼴, 색상.",
+  "WhatsNew110Templates": "템플릿 9종과 색상 팔레트 12종을 클릭 한 번으로.",
+  "WhatsNew110Director": "Glowline Director: 레이어, 애니메이션, 효과로 디자인을 만드는 별도의 앱."
 }

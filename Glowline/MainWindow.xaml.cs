@@ -83,14 +83,8 @@ public partial class MainWindow : Window
     readonly LyricsService _lyrics;
     readonly CoverArtService _cover;
     readonly AnimatedArtworkService _animated;
-    readonly WinForms.NotifyIcon _tray;
-    readonly Drawing.Icon _trayIcon;
     readonly DispatcherTimer _uiTimer;
     readonly List<string> _diag = new();
-    WinForms.ToolStripMenuItem _trayOpenItem = null!;
-    WinForms.ToolStripMenuItem _traySettingsItem = null!;
-    WinForms.ToolStripMenuItem _trayModeItem = null!;
-    WinForms.ToolStripMenuItem _trayExitItem = null!;
     string _coverStatusKey = "CoverStaticDash";
     object?[] _coverStatusArgs = Array.Empty<object?>();
     string? _animStatusKey;
@@ -113,9 +107,7 @@ public partial class MainWindow : Window
     CancellationTokenSource? _animCts;
     string _animKey = "";
     bool _loading = true;
-    bool _allowClose;
     bool _trayHintShown;
-    bool _updateNotified;
     CancellationTokenSource? _searchCts;
 
     public MainWindow(
@@ -154,7 +146,6 @@ public partial class MainWindow : Window
         LoadSettingsIntoUi();
         UpdateCaptionGlyphs();
 
-        (_trayIcon, _tray) = BuildTray();
         if (App.Updates is not null)
         {
             App.Updates.Changed += OnUpdateChanged;
@@ -345,14 +336,13 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
-        if (!_allowClose && !App.IsExiting)
+        if (!App.IsExiting)
         {
             e.Cancel = true;
             if (!_trayHintShown)
             {
                 _trayHintShown = true;
-                _tray.ShowBalloonTip(2600, "Glowline", Loc.T("TrayHint"),
-                    WinForms.ToolTipIcon.None);
+                App.Tray?.Say(Loc.T("TrayHint"));
             }
             Topmost = false;
             Hide();
@@ -361,104 +351,16 @@ public partial class MainWindow : Window
         base.OnClosing(e);
     }
 
-    sealed class DarkMenuColors : WinForms.ProfessionalColorTable
-    {
-        static readonly Drawing.Color Background = Drawing.Color.FromArgb(28, 28, 31);
-        static readonly Drawing.Color Hover = Drawing.Color.FromArgb(45, 45, 50);
-
-        public override Drawing.Color ToolStripDropDownBackground => Background;
-        public override Drawing.Color MenuItemSelected => Hover;
-        public override Drawing.Color MenuItemSelectedGradientBegin => Hover;
-        public override Drawing.Color MenuItemSelectedGradientEnd => Hover;
-        public override Drawing.Color MenuItemBorder => Drawing.Color.Transparent;
-        public override Drawing.Color MenuBorder => Drawing.Color.FromArgb(60, 60, 66);
-        public override Drawing.Color ImageMarginGradientBegin => Background;
-        public override Drawing.Color ImageMarginGradientMiddle => Background;
-        public override Drawing.Color ImageMarginGradientEnd => Background;
-        public override Drawing.Color SeparatorDark => Drawing.Color.FromArgb(52, 52, 58);
-        public override Drawing.Color SeparatorLight => Background;
-        public override Drawing.Color CheckBackground => Hover;
-        public override Drawing.Color CheckSelectedBackground => Hover;
-    }
-
-    (Drawing.Icon, WinForms.NotifyIcon) BuildTray()
-    {
-        var icon = CreateTrayIcon();
-        var menu = new WinForms.ContextMenuStrip
-        {
-            ShowImageMargin = false,
-            BackColor = Drawing.Color.FromArgb(28, 28, 31),
-            ForeColor = Drawing.Color.FromArgb(245, 245, 247),
-            Renderer = new WinForms.ToolStripProfessionalRenderer(new DarkMenuColors()) { RoundedEdges = false },
-        };
-        _trayOpenItem = new WinForms.ToolStripMenuItem(Loc.T("TrayOpen"), null, (_, __) => ShowPrimary());
-        _traySettingsItem = new WinForms.ToolStripMenuItem(Loc.T("TraySettings"), null, (_, __) => ShowSettings());
-        _trayModeItem = new WinForms.ToolStripMenuItem(Loc.T("TrayToggleMode"), null,
-            (_, __) => App.Primary?.ToggleWindowedMode());
-        _trayExitItem = new WinForms.ToolStripMenuItem(Loc.T("TrayExit"), null, (_, __) => ExitApp());
-        menu.Items.Add(_trayOpenItem);
-        menu.Items.Add(_traySettingsItem);
-        menu.Items.Add(_trayModeItem);
-        menu.Items.Add(new WinForms.ToolStripSeparator());
-        menu.Items.Add(_trayExitItem);
-        foreach (WinForms.ToolStripItem item in menu.Items)
-            item.ForeColor = menu.ForeColor;
-
-        var tray = new WinForms.NotifyIcon
-        {
-            Icon = icon,
-            Text = "Glowline",
-            Visible = true,
-            ContextMenuStrip = menu,
-        };
-        tray.DoubleClick += (_, __) => ShowPrimary();
-        return (icon, tray);
-    }
-
-    static Drawing.Icon CreateTrayIcon()
-    {
-        using var bmp = new Drawing.Bitmap(32, 32);
-        using (var g = Drawing.Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            g.Clear(Drawing.Color.Transparent);
-            using var background = new Drawing.SolidBrush(Drawing.Color.FromArgb(255, 8, 8, 10));
-            using var path = new Drawing.Drawing2D.GraphicsPath();
-            path.AddArc(0, 0, 13, 13, 180, 90);
-            path.AddArc(19, 0, 13, 13, 270, 90);
-            path.AddArc(19, 19, 13, 13, 0, 90);
-            path.AddArc(0, 19, 13, 13, 90, 90);
-            path.CloseFigure();
-            g.FillPath(background, path);
-
-            int[] heights = { 126, 252, 378, 252, 126 };
-            var unit = 32.0 / 640.0;
-            var barWidth = 46 * unit;
-            var gap = 34 * unit;
-            var left = (32 - (barWidth * 5 + gap * 4)) / 2;
-            using var ink = new Drawing.SolidBrush(Drawing.Color.FromArgb(255, 245, 245, 247));
-            using var accent = new Drawing.SolidBrush(Drawing.Color.FromArgb(255, 255, 59, 48));
-            for (var i = 0; i < heights.Length; i++)
-            {
-                var height = heights[i] * unit;
-                var x = left + i * (barWidth + gap);
-                var y = (32 - height) / 2;
-                g.FillRectangle(i == 2 ? accent : ink, (float)x, (float)y, (float)barWidth, (float)height);
-            }
-        }
-
-        var handle = bmp.GetHicon();
-        try
-        {
-            return (Drawing.Icon)Drawing.Icon.FromHandle(handle).Clone();
-        }
-        finally
-        {
-            NativeMethods.DestroyIcon(handle);
-        }
-    }
 
     public void ShowPrimary() => App.ShowPrimaryWindow();
+
+    /// <summary>The window was built after the song started: shows what it would know if it had been there.</summary>
+    public void CatchUp()
+    {
+        if (_media.LastSnapshot is { } now) OnSnapshot(now);
+        LoadPlayers();
+        RefreshExtrasUi();
+    }
 
     public void ShowSettings()
     {
@@ -1229,10 +1131,6 @@ public partial class MainWindow : Window
         }
 
         RefreshExtrasUi();
-        _trayOpenItem.Text = Loc.T("TrayOpen");
-        _traySettingsItem.Text = Loc.T("TraySettings");
-        _trayModeItem.Text = Loc.T("TrayToggleMode");
-        _trayExitItem.Text = Loc.T("TrayExit");
 
         var loading = _loading;
         _loading = true;
@@ -1561,27 +1459,6 @@ public partial class MainWindow : Window
         }
 
         RefreshUpdateUi();
-        var state = App.Updates?.State;
-        if (state is { Phase: UpdatePhase.Ready } && !_updateNotified)
-        {
-            _updateNotified = true;
-            _tray.ShowBalloonTip(3500, "Glowline",
-                Loc.F("UpdateReadyBalloon", state.Info?.Version.ToString(3) ?? ""),
-                WinForms.ToolTipIcon.None);
-        }
-    }
-
-    /// <summary>Shows a Windows notification from the tray icon.</summary>
-    public void ShowNotice(string text)
-    {
-        try
-        {
-            _tray.ShowBalloonTip(3500, "Glowline", text, WinForms.ToolTipIcon.None);
-        }
-        catch (Exception ex)
-        {
-            Log.Write("notice: " + ex.Message);
-        }
     }
 
     void RefreshUpdateUi()
@@ -1651,15 +1528,5 @@ public partial class MainWindow : Window
         return builder.ToString().Trim();
     }
 
-    public void ExitApp(bool restartUpdate = false)
-    {
-        App.IsExiting = true;
-        _allowClose = true;
-        _settings.Save();
-        App.Updates?.ApplyPendingOnExit(restartUpdate);
-        _tray.Visible = false;
-        _tray.Dispose();
-        _trayIcon.Dispose();
-        Application.Current.Shutdown();
-    }
+    public void ExitApp(bool restartUpdate = false) => App.Quit(restartUpdate);
 }

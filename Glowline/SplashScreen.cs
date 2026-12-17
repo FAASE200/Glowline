@@ -22,7 +22,7 @@ namespace Glowline;
 /// </summary>
 internal static class SplashScreen
 {
-    const int MinimumVisibleMs = 900;
+    const int MinimumVisibleMs = 500;
 
     static Thread? _thread;
     static Dispatcher? _dispatcher;

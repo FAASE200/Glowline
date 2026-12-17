@@ -905,5 +905,20 @@
   "LoopEaseHold": "Salto",
   "LoopEaseIn": "Acelera",
   "LoopEaseOut": "Freia",
-  "LoopGlow": "Luz própria"
+  "LoopGlow": "Luz própria",
+  "SimpleTabLook": "Design",
+  "SimpleTabSong": "Música",
+  "SimpleColors": "Cores",
+  "SimpleColorsTip": "Pintar todo o design com estas cores",
+  "SimpleSongHint": "Dica: arraste os créditos para qualquer lugar da tela.",
+  "SimpleSide": "Mover o painel para o outro lado",
+  "SimpleDiscard": "Descartar",
+  "SimpleDiscardTip": "Deixar tudo como estava antes",
+  "DirectorAdBody": "Quer mais? Camadas, animações, formas e efeitos no nosso app de design completo.",
+  "DirectorAdMore": "Saiba mais",
+  "DirectorAdOpen": "Abrir no Director",
+  "WhatsNew110Fast": "Abre mais rápido, usa cerca de metade da memória e descansa com a música em pausa.",
+  "WhatsNew110Editor": "Um editor de design simples, direto sobre a letra: modelos, fundo, fonte e cores.",
+  "WhatsNew110Templates": "Nove modelos e doze paletas de cores, a um clique.",
+  "WhatsNew110Director": "Glowline Director: um app separado para criar designs com camadas, animações e efeitos."
 }

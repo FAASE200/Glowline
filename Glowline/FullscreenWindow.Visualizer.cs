@@ -72,8 +72,29 @@ public partial class FullscreenWindow
         SettingsEditVisualizerButton.Click += (_, __) =>
         {
             CloseSettingsPanel();
-            _ = EditInDirectorAsync();
+            OpenSimpleEditor();
         };
+        VisualizerLyricsHandle.MouseLeftButtonDown += LyricsHandle_MouseDown;
+        VisualizerLyricsHandle.MouseMove += LyricsHandle_MouseMove;
+        VisualizerLyricsHandle.MouseLeftButtonUp += LyricsHandle_MouseUp;
+        VisualizerLyricsHandle.LostMouseCapture += (_, __) => _lyricsDragging = false;
+        VisualizerCreditsHandle.MouseLeftButtonDown += CreditsHandle_MouseDown;
+        VisualizerCreditsHandle.MouseMove += CreditsHandle_MouseMove;
+        VisualizerCreditsHandle.MouseLeftButtonUp += CreditsHandle_MouseUp;
+        VisualizerCreditsHandle.LostMouseCapture += (_, __) => _creditsDragging = false;
+        VisualizerCreditsBox.SizeChanged += (_, __) => PlaceVisualizerCredits();
+        VisualizerBackgroundHit.MouseLeftButtonDown += BackgroundHit_MouseDown;
+        VisualizerBackgroundHit.MouseMove += BackgroundHit_MouseMove;
+        VisualizerBackgroundHit.MouseLeftButtonUp += BackgroundHit_MouseUp;
+        VisualizerBackgroundHit.LostMouseCapture += (_, __) => _backgroundDragging = false;
+        VisualizerBackgroundHit.MouseWheel += BackgroundHit_MouseWheel;
+        VisualizerLayer.SizeChanged += (_, __) => LayoutVisualizer();
+        AllowDrop = true;
+        DragOver += VisualizerDragOver;
+        Drop += VisualizerDrop;
+
+        // The editor below is the one of the Director.
+        if (!App.IsDirector) return;
         VisualizerDoneButton.Click += (_, __) => _ = SendToGlowlineAsync();
         WireDirector();
         WireVisualizerStyleOptions();
@@ -159,24 +180,6 @@ public partial class FullscreenWindow
             VisualizerSwatches.Children.Add(swatch);
         }
 
-        VisualizerLyricsHandle.MouseLeftButtonDown += LyricsHandle_MouseDown;
-        VisualizerLyricsHandle.MouseMove += LyricsHandle_MouseMove;
-        VisualizerLyricsHandle.MouseLeftButtonUp += LyricsHandle_MouseUp;
-        VisualizerLyricsHandle.LostMouseCapture += (_, __) => _lyricsDragging = false;
-        VisualizerCreditsHandle.MouseLeftButtonDown += CreditsHandle_MouseDown;
-        VisualizerCreditsHandle.MouseMove += CreditsHandle_MouseMove;
-        VisualizerCreditsHandle.MouseLeftButtonUp += CreditsHandle_MouseUp;
-        VisualizerCreditsHandle.LostMouseCapture += (_, __) => _creditsDragging = false;
-        VisualizerCreditsBox.SizeChanged += (_, __) => PlaceVisualizerCredits();
-        VisualizerBackgroundHit.MouseLeftButtonDown += BackgroundHit_MouseDown;
-        VisualizerBackgroundHit.MouseMove += BackgroundHit_MouseMove;
-        VisualizerBackgroundHit.MouseLeftButtonUp += BackgroundHit_MouseUp;
-        VisualizerBackgroundHit.LostMouseCapture += (_, __) => _backgroundDragging = false;
-        VisualizerBackgroundHit.MouseWheel += BackgroundHit_MouseWheel;
-        VisualizerLayer.SizeChanged += (_, __) => LayoutVisualizer();
-        AllowDrop = true;
-        DragOver += VisualizerDragOver;
-        Drop += VisualizerDrop;
     }
 
     // ------------------------------------------------------------------
@@ -822,7 +825,7 @@ public partial class FullscreenWindow
         _visualizerVideoReady = false;
         _visualizerVideoPlaying = false;
         VisualizerVideo.Opacity = 0;
-        App.MainWindowRef?.ShowNotice(Loc.T("VisualizerVideoFailed"));
+        App.Tray?.Say(Loc.T("VisualizerVideoFailed"));
     }
 
     bool ShouldRunVisualizer() =>
@@ -898,15 +901,15 @@ public partial class FullscreenWindow
 
     void ToggleVisualizerEditing()
     {
-        if (!App.IsDirector) _ = EditInDirectorAsync();
-        else if (_visualizerEditing) EndVisualizerEditing();
-        else BeginVisualizerEditing();
+        if (_visualizerEditing) EndVisualizerEditing();
+        else if (App.IsDirector) BeginVisualizerEditing();
+        else OpenSimpleEditor();
     }
 
     void BeginVisualizerEditing()
     {
-        // Designs are only made in the Director.
-        if (!App.IsDirector || !_visualizerActive || _visualizerEditing) return;
+        if (!_visualizerActive || _visualizerEditing) return;
+        if (!App.IsDirector) _simpleStart ??= (CloneVisualizer(Visualizer), OpenDesign);
         ShowWholeScreen(false);
         _visualizerEditing = true;
         StartVisualizerUndo();
@@ -916,12 +919,13 @@ public partial class FullscreenWindow
         VisualizerBackgroundHit.IsHitTestVisible = true;
         HintText.Visibility = Visibility.Collapsed;
         CloseSettingsPanel();
-        SetSceneEditing(true);
+        if (App.IsDirector) SetSceneEditing(true);
         ApplyChromeTheme();
         ApplyVisualizerCreditsStyle();
-        ShowDirector(true);
+        if (App.IsDirector) ShowDirector(true);
+        else ShowSimpleEditor(true);
         WakeChrome();
-        if (!_settings.Settings.DirectorTourDone && !App.SnapshotMode && !TourActive)
+        if (App.IsDirector && !_settings.Settings.DirectorTourDone && !App.SnapshotMode && !TourActive)
             Dispatcher.BeginInvoke(new Action(StartDesignTour), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
@@ -942,6 +946,12 @@ public partial class FullscreenWindow
         ApplyChromeTheme();
         ApplyVisualizerCreditsStyle();
         if (persist) PersistVisualizer();
+        if (!App.IsDirector)
+        {
+            if (persist && _visualizerActive && _simpleStart is { } start)
+                _simpleSave = KeepSimpleEditAsync(start.Design, CloneVisualizer(Visualizer), OpenDesign, CaptureVisualizerPreview());
+            ShowSimpleEditor(false);
+        }
         // The loop waits while editing; start a fresh round from here.
         StartCreditsLoopIfNeeded();
         ShowWholeScreen(true);
@@ -952,6 +962,12 @@ public partial class FullscreenWindow
     void OpenVisualizerMenu(VisualizerMenuKind kind)
     {
         if (!_visualizerEditing) return;
+        if (!App.IsDirector)
+        {
+            if (kind is not (VisualizerMenuKind.None or VisualizerMenuKind.Library))
+                ShowSimpleTab(kind == VisualizerMenuKind.Background ? SimpleTab.Background : kind == VisualizerMenuKind.Lyrics ? SimpleTab.Lyrics : SimpleTab.Song);
+            return;
+        }
         switch (kind)
         {
             case VisualizerMenuKind.Background:
@@ -979,6 +995,11 @@ public partial class FullscreenWindow
 
     void LoadVisualizerMenu()
     {
+        if (!App.IsDirector)
+        {
+            RefreshVisualizerLoaders();
+            return;
+        }
         _loadingVisualizerMenu = true;
         var v = Visualizer;
         VisualizerDimSlider.Value = Math.Round(Math.Clamp(v.BackgroundDim, 0, 0.85) * 100);

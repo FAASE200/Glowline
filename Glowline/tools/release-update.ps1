@@ -54,7 +54,7 @@ $releaseName = if (([version]$version).Major -lt 1) { "$tag Alpha" } else { "Glo
 
 if (-not $SkipBuild) {
     & dotnet publish $project -c Release -r win-x64 --self-contained true `
-        -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true `
+        -p:PublishSingleFile=true `
         -p:IncludeNativeLibrariesForSelfExtract=true -o $publishDir
     if ($LASTEXITCODE -ne 0) { throw 'La publicación portable falló' }
 

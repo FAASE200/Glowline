@@ -45,8 +45,18 @@ public partial class FullscreenWindow
         LightBackdropImage.Visibility = on ? Visibility.Hidden : Visibility.Visible;
     }
 
+    /// <summary>1 while the song plays; slows down to 0 when it is paused, and then nothing is drawn any more.</summary>
+    double _flowPace = 1;
+
+    bool CoverFlowSettling => !_lyrics.IsPlaying && _flowPace > 0 &&
+        (DarkCoverFlow.IsVisible || LightCoverFlow.IsVisible || VisualizerCoverFlow.IsVisible);
+
     void AdvanceCoverFlows(double dt)
     {
+        _flowPace = System.Math.Clamp(_flowPace + (_lyrics.IsPlaying ? dt : -dt) / 1.2, 0, 1);
+        if (_flowPace <= 0) return;
+        // Eased, so that it neither stops nor starts dead.
+        dt *= _flowPace * _flowPace * (3 - 2 * _flowPace);
         if (!_coverFlowsReady) return;
         var calm = App.Designs.Active.ReduceMotion;
         var step = calm ? 0 : dt;

@@ -252,6 +252,7 @@ sealed class ParticlesVisual : FrameworkElement
 
     SceneLayer _layer = new();
     readonly Brush[,] _colors = new Brush[2, Levels];
+    readonly Pen[,] _rims = new Pen[2, Levels];
     double _k = 1, _time;
     int _count;
 
@@ -267,6 +268,8 @@ sealed class ParticlesVisual : FrameworkElement
             {
                 _colors[n, i] = new SolidColorBrush(Color.FromArgb((byte)(c.A * (i + 1) / Levels), c.R, c.G, c.B));
                 _colors[n, i].Freeze();
+                _rims[n, i] = new Pen(_colors[n, i], Math.Max(1, layer.Size * k * 0.065));
+                _rims[n, i].Freeze();
             }
         InvalidateVisual();
     }
@@ -274,6 +277,8 @@ sealed class ParticlesVisual : FrameworkElement
     public void Show(double time)
     {
         if (time == _time) return;
+        // Stars only shine where they are: a few steps per second look the same as every refresh.
+        if (_layer.Particles == ParticleStyle.Stars && Math.Abs(time - _time) * _layer.Speed < 0.045) return;
         _time = time;
         InvalidateVisual();
     }
@@ -324,7 +329,7 @@ sealed class ParticlesVisual : FrameworkElement
                     dc.DrawEllipse(Level(color, Math.Min(glow * 1.4, life * 12)), null, at, size / 2 * (1 - life * 0.6), size / 2 * (1 - life * 0.6));
                     break;
                 case ParticleStyle.Bubbles:
-                    dc.DrawEllipse(Level(color, fade * 0.18), new Pen(Level(color, fade * 0.8), Math.Max(1, size * 0.07)), at, size, size);
+                    dc.DrawEllipse(Level(color, fade * 0.18), _rims[color, Step(fade * 0.8)], at, size, size);
                     dc.DrawEllipse(Level(color, fade * 0.9), null, new Point(at.X - size * 0.38, at.Y - size * 0.38), size * 0.16, size * 0.16);
                     break;
                 case ParticleStyle.Confetti:
@@ -347,5 +352,7 @@ sealed class ParticlesVisual : FrameworkElement
         }
     }
 
-    Brush Level(int color, double strength) => _colors[color, Math.Clamp((int)(strength * Levels), 0, Levels - 1)];
+    static int Step(double strength) => Math.Clamp((int)(strength * Levels), 0, Levels - 1);
+
+    Brush Level(int color, double strength) => _colors[color, Step(strength)];
 }

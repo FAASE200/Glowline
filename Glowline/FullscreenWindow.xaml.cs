@@ -228,6 +228,7 @@ public partial class FullscreenWindow : Window
         Closed += (_, __) =>
         {
             CompositionTarget.Rendering -= OnFrame;
+            _calmTimer?.Stop();
             _frameHooked = false;
             _lyrics.Changed -= OnLyricsChanged;
             _media.SnapshotChanged -= OnSnapshot;
@@ -253,9 +254,9 @@ public partial class FullscreenWindow : Window
         {
             CloseSettingsPanel();
             SetFullscreenMode(false);
-            App.MainWindowRef?.ShowSettings();
+            App.ShowSettings();
         };
-        SettingsExitButton.Click += (_, __) => App.MainWindowRef?.ExitApp();
+        SettingsExitButton.Click += (_, __) => App.Quit();
         SettingsAnimatedCheck.Checked += (_, __) => ApplyQuickAnimatedSetting();
         SettingsAnimatedCheck.Unchecked += (_, __) => ApplyQuickAnimatedSetting();
         SettingsSoundSenseCheck.Checked += (_, __) => ApplyQuickSoundSenseSetting();
@@ -884,18 +885,43 @@ public partial class FullscreenWindow : Window
     void SyncFrameLoop()
     {
         SyncVisualizerPlayback();
+        PickFrameSource();
+    }
+
+    DispatcherTimer? _calmTimer;
+
+    /// <summary>
+    /// While something moves, every refresh of the screen is a frame. With the song paused and nothing moving, a few looks
+    /// per second are enough, and not listening to the refreshes lets WPF, and the graphics card with it, rest.
+    /// </summary>
+    void PickFrameSource()
+    {
         var run = _isOpen && IsVisible && WindowState != WindowState.Minimized;
-        if (run == _frameHooked) return;
-        _frameHooked = run;
-        if (run)
+        var smooth = run && (_lyrics.IsPlaying || AnyMotion || CoverFlowSettling || _visualizerEditing && Mouse.LeftButton == MouseButtonState.Pressed);
+        if (smooth != _frameHooked)
         {
-            _lastFrame = MonotonicClock.Now;
-            CompositionTarget.Rendering += OnFrame;
+            _frameHooked = smooth;
+            if (smooth)
+            {
+                _lastFrame = MonotonicClock.Now;
+                CompositionTarget.Rendering += OnFrame;
+            }
+            else CompositionTarget.Rendering -= OnFrame;
         }
-        else
+        if (run && !smooth)
         {
-            CompositionTarget.Rendering -= OnFrame;
+            if (_calmTimer is null)
+            {
+                _calmTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(50) };
+                _calmTimer.Tick += OnFrame;
+            }
+            if (!_calmTimer.IsEnabled)
+            {
+                _lastFrame = MonotonicClock.Now;
+                _calmTimer.Start();
+            }
         }
+        else _calmTimer?.Stop();
     }
 
     void OnFrame(object? sender, EventArgs e)
@@ -910,9 +936,7 @@ public partial class FullscreenWindow : Window
         // Low resources: 60 fps is plenty for lyrics, and high refresh screens no longer double the work.
         if (App.LowResources && (now - _lastFrame).TotalMilliseconds < 15.5) return;
 
-        // Paused: nothing moves much, so there's no need to run at monitor speed.
-        // The loops have motion of their own, which would stutter at that pace.
-        if (!_lyrics.IsPlaying && !AnyMotion && (now - _lastFrame).TotalMilliseconds < 50) return;
+        PickFrameSource();
 
         // The user's frame rate limit (automatic = half of a fast screen's refresh rate: every property the lyrics
         // change makes WPF compose the whole view again, so on 120-240 Hz screens the full rate doubles the work).

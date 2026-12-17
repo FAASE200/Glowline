@@ -662,6 +662,9 @@ public partial class FullscreenWindow
             case System.Windows.Input.Key.Z when ctrl && shift:
                 RedoVisualizer();
                 return true;
+            // The small editor of Glowline has no more keys than these; the rest are the ones of the player.
+            case not System.Windows.Input.Key.None when !App.IsDirector:
+                return false;
             case System.Windows.Input.Key.S when ctrl:
                 _ = SaveDesignAsync();
                 return true;

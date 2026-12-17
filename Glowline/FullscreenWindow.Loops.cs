@@ -23,10 +23,19 @@ public partial class FullscreenWindow
     /// <summary>The moment of the key being edited, in the loop of what is selected.</summary>
     double? _keyAt;
 
-    bool LoopsRun => !_visualizerEditing || !_loopHeld && SelectedLoopKey is null;
+    bool LoopsRun => !App.IsDirector || !_visualizerEditing || !_loopHeld && SelectedLoopKey is null;
 
     /// <summary>Something moves on its own, whatever the song does.</summary>
-    bool AnyMotion => Visualizer.Layers.Any(l => l.Visible && (l.Loop is not null || l.Kind == SceneLayerKind.Particles));
+    bool AnyMotion
+    {
+        get
+        {
+            if (!_visualizerActive || !LoopsRun) return false;
+            foreach (var l in Visualizer.Layers)
+                if (l.Visible && (l.Loop is not null || l.Kind == SceneLayerKind.Particles)) return true;
+            return false;
+        }
+    }
 
     bool AnyLoop => Visualizer.Layers.Any(l => l is { Visible: true, Loop: not null });
 

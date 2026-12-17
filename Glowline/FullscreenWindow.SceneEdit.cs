@@ -409,7 +409,7 @@ public partial class FullscreenWindow
     /// <summary>Arrow keys nudge, Delete removes, Ctrl+D copies, PageUp / PageDown reorder. Returns true when the key was used.</summary>
     internal bool HandleSceneKey(KeyEventArgs e)
     {
-        if (!_visualizerEditing || !_visualizerActive || TourActive) return false;
+        if (!App.IsDirector || !_visualizerEditing || !_visualizerActive || TourActive) return false;
         // A number field in use has its own keys.
         if (Keyboard.FocusedElement is Controls.NumberField field && field.Wants(e.Key)) return false;
         if (HandleLoopKey(e)) return true;

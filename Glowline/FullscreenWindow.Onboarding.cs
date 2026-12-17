@@ -25,6 +25,13 @@ public partial class FullscreenWindow
     /// <summary>What each version brings, as (icon, text key). A version with no entry shows no card.</summary>
     static readonly Dictionary<string, (string Icon, string Key)[]> WhatsNewByVersion = new()
     {
+        ["1.1.0"] = new[]
+        {
+            ("\ue945", "WhatsNew110Fast"),
+            ("\ue70f", "WhatsNew110Editor"),
+            ("\ue790", "WhatsNew110Templates"),
+            ("\ue771", "WhatsNew110Director"),
+        },
         ["1.0.2"] = new[]
         {
             ("\ue91b", "WhatsNew102Cover"),

@@ -2,7 +2,7 @@ name: Release
 
 # When main gets a new version (Glowline.csproj) or its release notes
 # (docs/release-notes/<version>.md), this builds the Windows installer and the
-# portable app and creates a DRAFT GitHub release v<version>. GitHub creates
+# portable app, plus Glowline Director, and creates a DRAFT GitHub release v<version>. GitHub creates
 # the tag when the draft is published, which is a manual step: the in-app
 # updater only offers a build after someone has checked it.
 # Versions that are already published are skipped.
@@ -70,8 +70,14 @@ jobs:
         run: >
           dotnet publish Glowline/Glowline.csproj -c Release -r win-x64
           --self-contained true -p:PublishSingleFile=true
-          -p:EnableCompressionInSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true -o Glowline/publish
+
+      - name: Publish Glowline Director
+        if: steps.version.outputs.ready == 'true'
+        run: >
+          dotnet publish Glowline/Glowline.csproj -c Release -r win-x64
+          --self-contained true -p:PublishSingleFile=true -p:Director=true
+          -p:IncludeNativeLibrariesForSelfExtract=true -o Glowline/publish-director
 
       - name: Install WiX 5
         if: steps.version.outputs.ready == 'true'
@@ -93,6 +99,7 @@ jobs:
           $out = New-Item -ItemType Directory -Force release-assets
           Copy-Item "Glowline/publish/GlowlineSetup-$version.exe" $out
           Copy-Item "Glowline/publish/Glowline.exe" (Join-Path $out "Glowline-$version-portable.exe")
+          Copy-Item "Glowline/publish-director/GlowlineDirector.exe" (Join-Path $out "GlowlineDirector-$version.exe")
           Get-ChildItem $out | ForEach-Object {
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
             "{0,-36} {1}" -f $_.Name, $hash

@@ -905,5 +905,20 @@
   "LoopEaseHold": "ジャンプ",
   "LoopEaseIn": "加速",
   "LoopEaseOut": "減速",
-  "LoopGlow": "自ら光る"
+  "LoopGlow": "自ら光る",
+  "SimpleTabLook": "デザイン",
+  "SimpleTabSong": "曲",
+  "SimpleColors": "色",
+  "SimpleColorsTip": "デザイン全体をこの色にする",
+  "SimpleSongHint": "ヒント：クレジットは画面上の好きな場所へドラッグできます。",
+  "SimpleSide": "パネルを反対側へ移動",
+  "SimpleDiscard": "破棄",
+  "SimpleDiscardTip": "編集前の状態に戻す",
+  "DirectorAdBody": "もっと作り込むなら、レイヤーやアニメーション、図形、効果がそろった専用アプリへ。",
+  "DirectorAdMore": "詳しく見る",
+  "DirectorAdOpen": "Director で開く",
+  "WhatsNew110Fast": "起動が速くなり、メモリ使用量は約半分に。一時停止中は処理も休みます。",
+  "WhatsNew110Editor": "歌詞の上で使えるシンプルなデザインエディター：テンプレート、背景、フォント、色。",
+  "WhatsNew110Templates": "9種類のテンプレートと12種類のカラーパレットをワンクリックで。",
+  "WhatsNew110Director": "Glowline Director：レイヤー、アニメーション、効果でデザインを作る専用アプリ。"
 }

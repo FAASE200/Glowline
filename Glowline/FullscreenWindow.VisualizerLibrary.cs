@@ -125,7 +125,8 @@ public partial class FullscreenWindow
 
     async Task RefreshVisualizerLibraryAsync()
     {
-        ShowTemplatePictures();
+        if (!App.IsDirector) return;
+        ShowTemplatePictures(VisualizerTemplateItems);
         if (string.IsNullOrWhiteSpace(VisualizerLibraryName.Text))
             VisualizerLibraryName.Text = SuggestVisualizerName();
         IReadOnlyList<VisualizerLibraryEntry> entries;
@@ -163,10 +164,8 @@ public partial class FullscreenWindow
     }
 
     /// <summary>A built-in template: a small drawn sample of its look; a click puts it on screen.</summary>
-    FrameworkElement CreateTemplateCard(VisualizerTemplate template)
+    FrameworkElement CreateTemplateCard(VisualizerTemplate template, double cardWidth = 91)
     {
-        // Two side by side in the panel of the Director.
-        var cardWidth = App.IsDirector ? 91.0 : 126;
         var look = template.Create();
         var title = Loc.T("VisualizerTemplate" + template.Id);
         Brush background = VisualizerMediaStore.IsHexColor(look.BackgroundColor2)
@@ -202,16 +201,17 @@ public partial class FullscreenWindow
             ClipToBounds = true,
             Child = sample,
         };
-        var card = new StackPanel { Width = cardWidth, Margin = new Thickness(0, 0, App.IsDirector ? 6 : 8, 8) };
+        var card = new StackPanel { Width = cardWidth, Margin = new Thickness(0, 0, 6, 8) };
         card.Children.Add(thumb);
-        card.Children.Add(new TextBlock
+        var name = new TextBlock
         {
             Text = title,
             FontSize = 11.5,
             Margin = new Thickness(2, 4, 2, 0),
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Foreground = (Brush)FindResource("SettingsInk"),
-        });
+        };
+        name.SetResourceReference(TextBlock.ForegroundProperty, "SettingsInk");
+        card.Children.Add(name);
         var button = new Button
         {
             Content = card,

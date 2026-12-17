@@ -19,13 +19,40 @@ public partial class App
         {
             var track = new TrackInfo { Title = "Espresso", Artist = "Sabrina Carpenter", Album = "Short n' Sweet", DurationSeconds = 175 };
             Lyrics.OnSnapshot(new SessionSnapshot { Track = track, DurationSeconds = 175, PositionSeconds = 18, PlaybackStatus = "Paused", CapturedAt = DateTimeOffset.Now });
-            for (var i = 0; i < 32 && Lyrics.State is LyricsState.Idle or LyricsState.Searching; i++) await Task.Delay(250);
+            PerfMark("services ready");
+            for (var i = 0; i < 32 && !PerfRun && Lyrics.State is LyricsState.Idle or LyricsState.Searching; i++) await Task.Delay(250);
             Designs.Active.Visualizer.Enabled = true;
             var fullscreen = new FullscreenWindow(Settings, Media, Lyrics, CoverArt, AnimatedCover);
+            PerfMark("window built");
             fullscreen.OpenForSnapshot();
+            PerfMark("window open");
             await Task.Delay(500);
             fullscreen.DebugApplyArt(MakeTestArt(whiteCover: false));
             await Task.Delay(700);
+            if (PerfRun)
+            {
+                await RunPerfAsync(dir, fullscreen);
+                return;
+            }
+
+            // GLOWLINE_QA_WEB=1 makes the pictures for the website, with the sample song only.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_WEB") == "1")
+            {
+                Lyrics.Sample = new SampleSong();
+                fullscreen.DebugNoWords();
+                Lyrics.OnSnapshot(new SessionSnapshot());
+                fullscreen.DebugEditVisualizer(v => v.CopyFrom(VisualizerTemplates.All.First(t => t.Id == "Vinyl").Create()));
+                fullscreen.DebugSetVisualizer(true, null, editing: true);
+                await Task.Delay(6000);
+                foreach (var layer in new[] { 0, 1, 2, 3 })
+                {
+                    fullscreen.DebugSelectLayer(layer);
+                    await Task.Delay(600);
+                    SnapshotWindow(fullscreen, Path.Combine(dir, $"web-editor-{layer}.png"), Colors.Black);
+                }
+                foreach (var template in VisualizerTemplates.All)
+                    File.WriteAllBytes(Path.Combine(dir, $"web-{template.Id.ToLowerInvariant()}.png"), fullscreen.DebugDesignPicture(template.Create(), 1280, 720));
+            }
 
             // GLOWLINE_QA_SCENE=1 captures the builder: layers, the dock, the inspector and the sound reactions.
             if (Environment.GetEnvironmentVariable("GLOWLINE_QA_SCENE") == "1")

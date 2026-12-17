@@ -33,6 +33,9 @@ jobs:
       - name: Build the Windows app
         run: dotnet build Glowline/Glowline.csproj -c Release
 
+      - name: Build Glowline Director
+        run: dotnet build Glowline/Glowline.csproj -c Release -p:Director=true
+
       - name: Build the 0.9.30 bridge
         run: dotnet build Glowline.Bridge/Glowline.Bridge.csproj -c Release
 
@@ -41,7 +44,6 @@ jobs:
         run: >
           dotnet publish Glowline/Glowline.csproj -c Release -r win-x64
           --self-contained true -p:PublishSingleFile=true
-          -p:EnableCompressionInSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true -o publish
 
       - name: Upload artifact

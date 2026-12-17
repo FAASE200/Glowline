@@ -46,15 +46,13 @@ public partial class App
         Settings.ScheduleSave();
     }
 
-    public static void Quit()
+    public static void Quit(bool restartUpdate = false)
     {
-        if (MainWindowRef is { } main)
-        {
-            main.ExitApp();
-            return;
-        }
         IsExiting = true;
         Settings.Save();
+        Updates?.ApplyPendingOnExit(restartUpdate);
+        Tray?.Dispose();
+        Tray = null;
         Current.Shutdown();
     }
 

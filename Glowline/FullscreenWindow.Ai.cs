@@ -366,6 +366,23 @@ public partial class FullscreenWindow
         return stream.ToArray();
     }
 
+    bool _debugNoWords;
+
+    /// <summary>For the website: the design and its screen with no words of a song in them.</summary>
+    internal void DebugNoWords()
+    {
+        _debugNoWords = true;
+        VisualizerLyricsSlot.Visibility = Visibility.Hidden;
+    }
+
+    internal byte[] DebugDesignPicture(DesignVisualizer v, int width, int height)
+    {
+        var encoder = new PngBitmapEncoder { Frames = { BitmapFrame.Create(DrawDesign(v, width, height, 30, 3)) } };
+        using var stream = new MemoryStream();
+        encoder.Save(stream);
+        return stream.ToArray();
+    }
+
     BitmapSource DrawDesign(DesignVisualizer v, int width, int height, double place, double second)
     {
         var own = _coverColors;
@@ -445,7 +462,7 @@ public partial class FullscreenWindow
         for (var i = -1; i <= 1; i++)
             lines.Children.Add(new TextBlock
             {
-                Text = "La la la la la la la la", FontFamily = family, FontSize = size, FontWeight = FontWeights.SemiBold, Foreground = ink, TextWrapping = TextWrapping.Wrap,
+                Text = _debugNoWords ? " " : "La la la la la la la la", FontFamily = family, FontSize = size, FontWeight = FontWeights.SemiBold, Foreground = ink, TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, size * 0.25, 0, size * 0.25), Opacity = i == 0 ? 1 : Math.Clamp(v.LyricsInactiveOpacity, 0, 1),
                 TextAlignment = v.LyricsAlign switch { VisualizerTextAlign.Left => TextAlignment.Left, VisualizerTextAlign.Right => TextAlignment.Right, _ => TextAlignment.Center },
             });

@@ -905,5 +905,20 @@
   "LoopEaseHold": "Jump",
   "LoopEaseIn": "Speeds up",
   "LoopEaseOut": "Slows down",
-  "LoopGlow": "Own light"
+  "LoopGlow": "Own light",
+  "SimpleTabLook": "Design",
+  "SimpleTabSong": "Song",
+  "SimpleColors": "Colors",
+  "SimpleColorsTip": "Paint the whole design with these colors",
+  "SimpleSongHint": "Tip: drag the credits anywhere on the screen.",
+  "SimpleSide": "Move the panel to the other side",
+  "SimpleDiscard": "Discard",
+  "SimpleDiscardTip": "Leave everything as it was before editing",
+  "DirectorAdBody": "Want more? Layers, animations, shapes and effects, in our full design app.",
+  "DirectorAdMore": "Learn more",
+  "DirectorAdOpen": "Open in Director",
+  "WhatsNew110Fast": "Starts faster, uses about half the memory and rests while the music is paused.",
+  "WhatsNew110Editor": "A simple design editor, right over your lyrics: templates, background, font and colors.",
+  "WhatsNew110Templates": "Nine templates and twelve color palettes, one click away.",
+  "WhatsNew110Director": "Glowline Director: a separate app to build designs with layers, animations and effects."
 }

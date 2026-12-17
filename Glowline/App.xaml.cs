@@ -33,7 +33,20 @@ public partial class App : Application
     public static AnimatedArtworkService AnimatedCover { get; private set; } = null!;
     public static UpdateService? Updates { get; private set; }
     public static SoundSenseService? SoundSense { get; private set; }
+    /// <summary>The settings window, once somebody has opened it.</summary>
     public static MainWindow? MainWindowRef { get; private set; }
+    public static AppTray? Tray { get; private set; }
+
+    /// <summary>Opens the settings. The window is built the first time: it is half of the start, and most days nobody opens it.</summary>
+    public static void ShowSettings()
+    {
+        if (MainWindowRef is null)
+        {
+            MainWindowRef = new MainWindow(Settings, Media, Lyrics, CoverArt, AnimatedCover);
+            MainWindowRef.CatchUp();
+        }
+        MainWindowRef.ShowSettings();
+    }
     public static FullscreenWindow? Primary { get; private set; }
     public static GlobalHotkeyService? Hotkeys { get; private set; }
     public static NowPlayingHub? NowPlaying { get; private set; }
@@ -61,6 +74,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        PerfMark("framework ready");
         // Avoid blocking gen2 collections while lyrics animate; the app's heap is small.
         System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
         var dataDirOverride = Environment.GetEnvironmentVariable("GLOWLINE_DATA_DIR");
@@ -298,10 +312,16 @@ public partial class App : Application
             }
             return;
         }
-        MainWindowRef = new MainWindow(Settings, Media, Lyrics, CoverArt, AnimatedCover);
-
+        PerfMark("services ready");
         if (snapshotDir is not null)
         {
+            if (PerfRun)
+            {
+                Directory.CreateDirectory(snapshotDir);
+                _ = RunSnapshotAsync(snapshotDir);
+                return;
+            }
+            MainWindowRef = new MainWindow(Settings, Media, Lyrics, CoverArt, AnimatedCover);
             Directory.CreateDirectory(snapshotDir);
             MainWindowRef.ShowActivated = false;
             MainWindowRef.Left = -20000;
@@ -321,6 +341,7 @@ public partial class App : Application
             AppPair.RememberMe();
             if (openOnStart is not null) _ = Primary.OpenGlowFileAsync(openOnStart);
         }
+        Tray = new AppTray();
         _ = InitMediaAsync();
         Updates.StartAutoChecks();
         StartExtras();
@@ -652,15 +673,23 @@ public partial class App : Application
 
             Lyrics.OnSnapshot(Fake(18));
 
-            for (var i = 0; i < 32 && Lyrics.State is LyricsState.Idle or LyricsState.Searching; i++)
+            for (var i = 0; i < 32 && !PerfRun && Lyrics.State is LyricsState.Idle or LyricsState.Searching; i++)
                 await Task.Delay(250);
-            await Task.Delay(400);
+            if (!PerfRun) await Task.Delay(400);
 
+            PerfMark("going to build the lyrics window");
             var fullscreen = new FullscreenWindow(Settings, Media, Lyrics, CoverArt, AnimatedCover);
+            PerfMark("lyrics window built");
             fullscreen.OpenForSnapshot();
+            PerfMark("lyrics window open");
             await Task.Delay(500);
             fullscreen.DebugApplyArt(MakeTestArt(whiteCover: false));
             await Task.Delay(700);
+            if (PerfRun)
+            {
+                await RunPerfAsync(dir, fullscreen);
+                return;
+            }
             Log.Write("fullscreen state: " + fullscreen.DebugState());
             Log.Write("fullscreen backdrop: " + fullscreen.DebugBackdrop());
 
@@ -917,6 +946,35 @@ public partial class App : Application
 
             var handOver = await fullscreen.DebugHandOverAsync();
             Log.Write(handOver.Count == 0 ? "HANDOVER-QA OK" : "HANDOVER-QA FAIL: " + string.Join(" | ", handOver));
+
+            // What a normal start leaves for later: the icon next to the clock, and the settings window in the middle of a song.
+            using (var tray = new AppTray()) await Task.Delay(200);
+            var late = new MainWindow(Settings, Media, Lyrics, CoverArt, AnimatedCover);
+            late.CatchUp();
+            late.RefreshSettingsUi();
+            await Task.Delay(300);
+            Log.Write("LATE-QA OK");
+
+            var simple = await fullscreen.DebugSimpleAsync();
+            Log.Write(simple.Count == 0 ? "SIMPLE-QA OK" : "SIMPLE-QA FAIL: " + string.Join(" | ", simple));
+            // GLOWLINE_QA_SIMPLE=1 captures the pages of the small editor.
+            if (Environment.GetEnvironmentVariable("GLOWLINE_QA_SIMPLE") == "1")
+            {
+                fullscreen.DebugSimpleOpen();
+                foreach (var theme in new[] { InterfaceTheme.Dark, InterfaceTheme.Light })
+                {
+                    Settings.Settings.InterfaceTheme = theme;
+                    ThemePaletteService.SetInterfaceTheme(theme);
+                    fullscreen.ApplyInterfaceTheme();
+                    foreach (var tab in new[] { "Look", "Background", "Lyrics", "Song" })
+                    {
+                        fullscreen.DebugSimpleTab(tab);
+                        await Task.Delay(1500);
+                        SnapshotWindow(fullscreen, Path.Combine(dir, $"simple-{theme}-{tab}.png".ToLowerInvariant()), Colors.Black);
+                    }
+                }
+                await fullscreen.DebugSimpleDone();
+            }
 
             // GLOWLINE_QA_STYLES=1 captures the quick menu, the advanced menu and the builder in each theme.
             if (Environment.GetEnvironmentVariable("GLOWLINE_QA_STYLES") == "1")

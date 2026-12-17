@@ -138,7 +138,7 @@ public partial class FullscreenWindow
         SettingsCoverSizeText.Text = $"{(int)artwork.SizePercent}%";
         UpdateLightArtSize();
         App.MainWindowRef?.RefreshArtworkUi();
-        App.MainWindowRef?.PersistActiveDesign();
+        App.PersistActiveDesign();
     }
 
     void QuickAnimatedCoverSize_Changed(object sender, RoutedEventArgs e)
@@ -149,7 +149,7 @@ public partial class FullscreenWindow
         SettingsAnimatedCoverSizeText.Text = $"{(int)artwork.AnimatedSizePercent}%";
         UpdateLightArtSize();
         App.MainWindowRef?.RefreshArtworkUi();
-        App.MainWindowRef?.PersistActiveDesign();
+        App.PersistActiveDesign();
     }
 
     void ApplyQuickLyricsSource(LyricSource source)
@@ -295,6 +295,13 @@ public partial class FullscreenWindow
         var accent = palette.Accent;
         SetQuickPaletteBrush("SettingsIconTile", Color.FromArgb(0x24, accent.R, accent.G, accent.B));
         SetQuickPaletteBrush("SettingsIconInk", accent);
+        if (!App.IsDirector)
+        {
+            // The bars with a number of the small editor, in the colors of the rest of the app.
+            SetQuickPaletteBrush("FieldFill", Color.FromArgb(0x14, ink.R, ink.G, ink.B));
+            SetQuickPaletteBrush("FieldFillHover", Color.FromArgb(0x20, ink.R, ink.G, ink.B));
+            SetQuickPaletteBrush("FieldBar", Color.FromArgb(0x55, accent.R, accent.G, accent.B));
+        }
         RedrawTimeline();
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => Controls.SettingRow.UpdateAll(SettingsPanel));
     }

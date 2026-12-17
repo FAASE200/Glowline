@@ -905,5 +905,20 @@
   "LoopEaseHold": "Saut",
   "LoopEaseIn": "Accélère",
   "LoopEaseOut": "Ralentit",
-  "LoopGlow": "Lumière propre"
+  "LoopGlow": "Lumière propre",
+  "SimpleTabLook": "Style",
+  "SimpleTabSong": "Titre",
+  "SimpleColors": "Couleurs",
+  "SimpleColorsTip": "Peindre tout le design avec ces couleurs",
+  "SimpleSongHint": "Astuce : fais glisser les crédits où tu veux.",
+  "SimpleSide": "Déplacer le panneau de l’autre côté",
+  "SimpleDiscard": "Annuler",
+  "SimpleDiscardTip": "Tout remettre comme avant",
+  "DirectorAdBody": "Envie de plus ? Calques, animations, formes et effets dans notre appli de design complète.",
+  "DirectorAdMore": "En savoir plus",
+  "DirectorAdOpen": "Ouvrir dans Director",
+  "WhatsNew110Fast": "Démarre plus vite, utilise environ deux fois moins de mémoire et se repose quand la musique est en pause.",
+  "WhatsNew110Editor": "Un éditeur de design simple, directement sur tes paroles : modèles, fond, police et couleurs.",
+  "WhatsNew110Templates": "Neuf modèles et douze palettes de couleurs, en un clic.",
+  "WhatsNew110Director": "Glowline Director : une appli à part pour créer des designs avec calques, animations et effets."
 }

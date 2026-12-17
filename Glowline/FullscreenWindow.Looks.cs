@@ -200,6 +200,22 @@ public partial class FullscreenWindow
         return SampleButton(Loc.T("Palette" + palette.Id), back, 50, () => WholeDesign(palette.Paint));
     }
 
+    /// <summary>Only the colors, for the small editor of Glowline.</summary>
+    Button SmallPalette(ScenePalette palette)
+    {
+        var dots = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var hex in new[] { palette.Ink, palette.Main, palette.Second })
+            dots.Children.Add(new System.Windows.Shapes.Ellipse { Width = 12, Height = 12, Fill = new SolidColorBrush(ParseColor(hex)), Margin = new Thickness(2, 0, 2, 0) });
+        var button = new Button
+        {
+            Height = 34, Padding = new Thickness(0), Margin = new Thickness(0, 0, 5, 5), Content = dots, Style = (Style)FindResource("SettingsAction"),
+            Background = SceneShapes.Gradient(ParseColor(palette.Back), palette.Back2.Length > 0 ? ParseColor(palette.Back2) : null, 45, radial: false),
+            ToolTip = Loc.T("SimpleColorsTip"),
+        };
+        button.Click += (_, __) => WholeDesign(palette.Paint);
+        return button;
+    }
+
     static readonly string[] SurpriseLooks = { "Clean", "Neon", "Gradient", "Sticker", "Retro", "Spaced" };
 
     /// <summary>Other colors and other letters. Undo brings the last ones back.</summary>
@@ -230,9 +246,9 @@ public partial class FullscreenWindow
     static readonly Dictionary<string, BitmapSource> TemplatePictures = new();
 
     /// <summary>Draws the templates one by one while nothing else is happening; until then they show their colors.</summary>
-    void ShowTemplatePictures()
+    void ShowTemplatePictures(Panel host)
     {
-        foreach (var card in VisualizerTemplateItems.Children.OfType<Button>())
+        foreach (var card in host.Children.OfType<Button>())
         {
             if (card.Tag is not (VisualizerTemplate template, Border thumb)) continue;
             card.Tag = null;

@@ -172,7 +172,7 @@ public partial class MainWindow
         try
         {
             Clipboard.SetText(overlay.Url);
-            ShowNotice(Loc.T("ObsLinkCopied"));
+            App.Tray?.Say(Loc.T("ObsLinkCopied"));
         }
         catch (Exception ex)
         {

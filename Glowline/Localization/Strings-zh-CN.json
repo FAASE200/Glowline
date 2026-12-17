@@ -905,5 +905,20 @@
   "LoopEaseHold": "跳变",
   "LoopEaseIn": "加速",
   "LoopEaseOut": "减速",
-  "LoopGlow": "自发光"
+  "LoopGlow": "自发光",
+  "SimpleTabLook": "设计",
+  "SimpleTabSong": "歌曲",
+  "SimpleColors": "颜色",
+  "SimpleColorsTip": "用这些颜色为整个设计上色",
+  "SimpleSongHint": "提示：可将歌曲信息拖到屏幕任意位置。",
+  "SimpleSide": "将面板移到另一侧",
+  "SimpleDiscard": "放弃",
+  "SimpleDiscardTip": "恢复到编辑前的状态",
+  "DirectorAdBody": "想要更多？图层、动画、形状和特效，尽在完整的设计应用。",
+  "DirectorAdMore": "了解更多",
+  "DirectorAdOpen": "在 Director 中打开",
+  "WhatsNew110Fast": "启动更快，内存占用约减半，音乐暂停时也会休息。",
+  "WhatsNew110Editor": "直接在歌词上使用的简易设计编辑器：模板、背景、字体和颜色。",
+  "WhatsNew110Templates": "九款模板和十二种配色，一键即用。",
+  "WhatsNew110Director": "Glowline Director：独立应用，用图层、动画和特效制作设计。"
 }

@@ -244,7 +244,7 @@ public partial class FullscreenWindow
         var l = item.Layer;
         item.PoseDirty = true;
         item.Root.Visibility = !l.Visible ? Visibility.Collapsed : item.Presence > 0.001 ? Visibility.Visible : Visibility.Hidden;
-        item.Root.IsHitTestVisible = _visualizerEditing && !l.Locked;
+        item.Root.IsHitTestVisible = App.IsDirector && _visualizerEditing && !l.Locked;
         item.Root.Cursor = _visualizerEditing && !l.Locked ? Cursors.SizeAll : Cursors.Arrow;
 
         if (item.Frame is { } frame)
@@ -648,6 +648,8 @@ public partial class FullscreenWindow
         }
     }
 
+    double _liveTextCheck;
+
     internal void UpdateScene(double dt)
     {
         if (!_visualizerActive) return;
@@ -679,7 +681,13 @@ public partial class FullscreenWindow
         else if (live)
         {
             frame = sense!.Frame(_sceneTime);
-            haveBands = sense.CopyBands(bands) > 0;
+            // Asking for the bands is what makes them be worked out.
+            foreach (var item in _scene.Values)
+                if (item.Spectrum is not null)
+                {
+                    haveBands = sense.CopyBands(bands) > 0;
+                    break;
+                }
         }
         var hasSignal = haveBands || frame.Energy > 0.01f;
         _sceneDemo = false;
@@ -696,6 +704,9 @@ public partial class FullscreenWindow
         }
 
         UpdateBackgroundReaction(frame, calm ? 0 : dt);
+        _liveTextCheck += dt;
+        var liveText = _liveTextCheck > 0.08;
+        if (liveText) _liveTextCheck = 0;
         _sceneTextCheck += dt;
         if (_sceneTextCheck > 0.5)
         {
@@ -722,7 +733,7 @@ public partial class FullscreenWindow
                 // With nothing to measure, the editor shows how it will look.
                 progress.Show(length > 0 ? _lyrics.GetAdjustedPosition() / length : _visualizerEditing ? 0.4 : 0);
             }
-            if (item.LiveText) ShowText(item, SceneText(item.Layer));
+            if (item.LiveText && liveText) ShowText(item, SceneText(item.Layer));
             AdvanceGif(item, dt, calm);
             var pose = calm || held || item.Layer.Reactions.Count == 0
                 ? LayerPose.Neutral

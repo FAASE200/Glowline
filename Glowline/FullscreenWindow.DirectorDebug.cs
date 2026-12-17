@@ -142,8 +142,6 @@ public partial class FullscreenWindow
         Visualizer.Enabled = true;
         Visualizer.BackgroundDim = 0.44;
         OnDesignChanged();
-        BeginVisualizerEditing();
-        if (_visualizerEditing) fail.Add("Glowline does not edit designs itself");
         await EditInDirectorAsync();
         if (await Count() != had + 1) fail.Add("the design is kept before it is edited");
         await EditInDirectorAsync();

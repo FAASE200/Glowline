@@ -18,9 +18,36 @@
     <Description>Synced music lyrics for everyone.</Description>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.0.2</Version>
+    <Version>1.1.0</Version>
+    <!-- The whole interface is in the resources of Glowline; the translations of the messages of .NET are never seen. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <TieredPGO>false</TieredPGO>
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
+
+  <!-- How it is shipped: compiled ahead of time and not compressed, so that it starts sooner and Windows reads from the file
+       only what it uses, instead of unpacking all of it into memory every time. The installer is what makes it small. -->
+  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>none</DebugType>
+    <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 25 MB of descriptions of Windows of which only the media session is used. -->
+    <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
+    <PublishReadyToRunExclude Include="WinRT.Runtime.dll" />
+  </ItemGroup>
+
+  <!-- What debuggers and the designers of Visual Studio use has no place in the app. -->
+  <Target Name="LeaveToolsOut" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <_Tool Include="@(ResolvedFileToPublish)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)', '^(mscordaccore.*|mscordbi|Microsoft\.DiaSymReader\.Native\.amd64|System\.Windows\.Forms\.Design.*|System\.Design|System\.Drawing\.Design|createdump)$'))" />
+      <ResolvedFileToPublish Remove="@(_Tool)" />
+    </ItemGroup>
+  </Target>
 
   <!-- -p:Director=true: the same code as the editor, a program of its own. See Directory.Build.props. -->
   <PropertyGroup Condition="'$(Director)' == 'true'">

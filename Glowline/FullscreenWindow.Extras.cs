@@ -96,7 +96,7 @@ public partial class FullscreenWindow
                 index = _lyrics.GetLineIndex(_lyrics.GetAdjustedPosition());
             if (track is null || lines.Count == 0)
             {
-                App.MainWindowRef?.ShowNotice(Loc.T("ShareNothing"));
+                App.Tray?.Say(Loc.T("ShareNothing"));
                 return;
             }
 
@@ -120,7 +120,7 @@ public partial class FullscreenWindow
         catch (Exception ex)
         {
             Log.Write("share: " + ex);
-            App.MainWindowRef?.ShowNotice(Loc.T("ShareFailed"));
+            App.Tray?.Say(Loc.T("ShareFailed"));
         }
     }
 
